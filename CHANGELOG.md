@@ -8,6 +8,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - `plasma_params.domain.Domain`: the box (number of axes, bounds in metres, coordinates), which a code extends with its resolution.
+- `debye_length` and `plasma_frequency` take arrays (numpy, cupy) elementwise; numpy 2 or newer is required.
 - `plasma_params.domain.UniformGrid`: a `Domain` with `num_gridpoints` evenly spaced nodes per axis; `node_spacing` and `num_cells` count `n` cells on a periodic axis and `n - 1` on a bounded one, the periodic axes from flags or `FieldBCs.periodic_axes` (new). `Case.check_resolution` takes its spacing from a `UniformGrid` domain when `dx` is not given.
 - `plasma_params.timing.Timing`: the time axis from any two of `dt`, `t_end` and `num_steps`.
 - `plasma_params.species.Species`: a particle species, with mass and charge from the particle name, density, temperature, marker weight and particles per cell. A custom species has no particle: a name, a mass and a charge (`charge` in C or `charge_number`, any real number); `is_custom`, `is_electron` and `particle_data` tell what it is.

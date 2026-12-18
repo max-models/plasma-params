@@ -14,9 +14,10 @@ step.
 from __future__ import annotations
 
 import math
+import numbers
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from plasma_params.constants import (
     ELEMENTARY_CHARGE,
@@ -28,22 +29,45 @@ if TYPE_CHECKING:
     from plasma_params.species import Species
 
 
+def _is_number(value: Any) -> bool:
+    """Return whether ``value`` is a real number (Python or numpy scalar), not an array."""
+    return isinstance(value, numbers.Real)
+
+
+def _namespace(array: Any) -> Any:
+    """Return the array module of ``array`` (numpy, cupy, ...), by the array API."""
+    return array.__array_namespace__()
+
+
 def debye_length(
-    number_density: float, temperature: float, charge: float = ELEMENTARY_CHARGE
-) -> float:
+    number_density: Any, temperature: Any, charge: float = ELEMENTARY_CHARGE
+) -> Any:
     """Return ``sqrt(eps0 T / (n q^2))`` [m]; ``temperature`` in J, ``charge`` in C.
 
-    Infinite for a zero density or charge; zero for a zero temperature.
+    Infinite for a zero density or charge; zero for a zero temperature. Takes numbers or
+    arrays (numpy, cupy: anything with ``**`` and ``where``), elementwise; the Debye length
+    of several species combines as ``1 / lambda^2 = sum 1 / lambda_s^2``.
     """
     denominator = number_density * charge**2
-    if denominator == 0.0:
-        return math.inf
-    return math.sqrt(VACUUM_PERMITTIVITY * temperature / denominator)
+    if _is_number(denominator):
+        if denominator == 0.0:
+            return math.inf
+        return math.sqrt(VACUUM_PERMITTIVITY * temperature / denominator)
+    xp = _namespace(denominator)
+    zero = denominator == 0
+    safe = xp.where(zero, 1.0, denominator)
+    return xp.where(zero, math.inf, (VACUUM_PERMITTIVITY * temperature / safe) ** 0.5)
 
 
-def plasma_frequency(number_density: float, charge: float, mass: float) -> float:
-    """Return ``sqrt(n q^2 / (eps0 m))`` [rad/s]."""
-    return math.sqrt(number_density * charge**2 / (VACUUM_PERMITTIVITY * mass))
+def plasma_frequency(number_density: Any, charge: float, mass: float) -> Any:
+    """Return ``sqrt(n q^2 / (eps0 m))`` [rad/s], of numbers or arrays (elementwise).
+
+    The plasma frequency of several species combines as ``omega^2 = sum omega_s^2``.
+    """
+    squared = number_density * charge**2 / (VACUUM_PERMITTIVITY * mass)
+    if _is_number(squared):
+        return math.sqrt(squared)
+    return squared**0.5
 
 
 def cyclotron_frequency(charge: float, mass: float, magnetic_field: float) -> float:
