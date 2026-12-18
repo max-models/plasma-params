@@ -11,19 +11,28 @@ analysis](https://github.com/max-models/plasma-params/actions/workflows/static_a
 [![PyPI](https://img.shields.io/pypi/v/plasma-params.png)](https://pypi.org/project/plasma-params/)
 [![Python](https://img.shields.io/pypi/pyversions/plasma-params.png)](https://pypi.org/project/plasma-params/)
 
-Shared run parameters of plasma codes, extracted from picnic so that the
-other max-models packages
-([plasmacoll](https://github.com/max-models/plasmacoll) and others)
-describe a run with the same classes:
+Shared run parameters of plasma codes, so that picnic and the other
+max-models codes describe a run with the same classes. Each group is a
+module of its own:
 
 - **Units** (`plasma_params.units`): physical settings given as astropy
   quantities, strings such as `"0.1 ns"` or bare numbers, stored as
   plain floats in the unit a code declares.
-- **Boundary conditions** (`plasma_params.bc_params`): \``FieldBCs` and
+- **Boundary conditions** (`plasma_params.boundary`): `FieldBCs` and
   `ParticleBCs` (with `Dirichlet`, `Neumann`, `Periodic`, `ParticleBC`)
   for each face of a box, with values that are numbers, expressions of
   x, y, z and t (`SymbolicSpaceFunction`) or tabulated profiles
   (`FaceProfile`).
+- **Domain** (`plasma_params.domain`): the box, `Domain`, which a code
+  extends with its resolution.
+- **Time** (`plasma_params.timing`): `Timing`, from any two of `dt`,
+  `t_end` and `num_steps`.
+- **Species** (`plasma_params.species`): `Species`, with mass and charge
+  from the particle name.
+- **Loading** (`plasma_params.loading`): `InitialLoading`,
+  `DensityPerturbation`, `LoadingRegion`.
+- **Random numbers** (`plasma_params.rng`): `RandomParams`, the seed and
+  the generator.
 
 The classes only describe a run; each code decides what it supports.
 They read and write plain dictionaries, so the same setup works from
@@ -33,16 +42,16 @@ Documentation: <https://max-models.github.io/plasma-params/>
 
 ## Install
 
-With [uv](https://docs.astral.sh/uv/), from GitHub:
+With [uv](https://docs.astral.sh/uv/):
 
 ``` bash
-uv add "plasma-params @ git+https://github.com/max-models/plasma-params"
+uv add plasma-params
 ```
 
 or in an existing environment:
 
 ``` bash
-uv pip install "plasma-params @ git+https://github.com/max-models/plasma-params"
+uv pip install plasma-params
 ```
 
 ## Example
@@ -50,15 +59,15 @@ uv pip install "plasma-params @ git+https://github.com/max-models/plasma-params"
 ``` python
 import astropy.units as u
 
-from plasma_params import Dirichlet, FieldBCs, ParticleBCs, Periodic
-from plasma_params.units import to_unit
+from plasma_params import Dirichlet, Domain, FieldBCs, ParticleBCs, Species, Timing
 
-dt = to_unit("0.1 ns", "s")  # 1e-10
-
-field = FieldBCs(
-    x=(Dirichlet(5 * u.kV), Dirichlet(0.0)),
-)
+domain = Domain(ndim=1, upper_bound="2 cm")
+time = Timing(t_end="100 ns", num_steps=10000)  # dt = 10 ps
+field = FieldBCs(x=(Dirichlet(5 * u.kV), Dirichlet(0.0)))
 particles = ParticleBCs.absorbing(ndim=1)
+electrons = Species("e-", number_density="1e15 m^-3", temperature="3 eV")
+
+time.num_steps, time.dt  # 10000, 1e-11
 ```
 
 ## Development
