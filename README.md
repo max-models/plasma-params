@@ -1,23 +1,33 @@
+# plasma-params
+
+
 <!-- README.md is generated from README.qmd: edit the .qmd and run `make readme`. -->
 
 [![Tests](https://github.com/max-models/plasma-params/actions/workflows/test_pytest.yml/badge.svg)](https://github.com/max-models/plasma-params/actions/workflows/test_pytest.yml)
-[![Static analysis](https://github.com/max-models/plasma-params/actions/workflows/static_analysis.yml/badge.svg)](https://github.com/max-models/plasma-params/actions/workflows/static_analysis.yml)
+[![Static
+analysis](https://github.com/max-models/plasma-params/actions/workflows/static_analysis.yml/badge.svg)](https://github.com/max-models/plasma-params/actions/workflows/static_analysis.yml)
 [![Docs](https://github.com/max-models/plasma-params/actions/workflows/docs.yml/badge.svg)](https://max-models.github.io/plasma-params/)
 [![codecov](https://codecov.io/gh/max-models/plasma-params/branch/main/graph/badge.svg)](https://codecov.io/gh/max-models/plasma-params)
-[![PyPI](https://img.shields.io/pypi/v/plasma-params)](https://pypi.org/project/plasma-params/)
-[![Python](https://img.shields.io/pypi/pyversions/plasma-params)](https://pypi.org/project/plasma-params/)
+[![PyPI](https://img.shields.io/pypi/v/plasma-params.png)](https://pypi.org/project/plasma-params/)
+[![Python](https://img.shields.io/pypi/pyversions/plasma-params.png)](https://pypi.org/project/plasma-params/)
 
-Shared run parameters of plasma codes, extracted from picnic so that the other
-max-models packages ([plasmacoll](https://github.com/max-models/plasmacoll) and others) describe a run with the same classes:
+Shared run parameters of plasma codes, extracted from picnic so that the
+other max-models packages
+([plasmacoll](https://github.com/max-models/plasmacoll) and others)
+describe a run with the same classes:
 
-- **Units** (`plasma_params.units`): physical settings given as astropy quantities, strings such as
-  `"0.1 ns"` or bare numbers, stored as plain floats in the unit a code declares.
-- **Boundary conditions** (`plasma_params.bc_params`): ``FieldBCs` and `ParticleBCs` (with `Dirichlet`, `Neumann`, `Periodic`, `ParticleBC`) for each face of a
-  box, with values that are numbers, expressions of x, y, z and t (`SymbolicSpaceFunction`) or
-  tabulated profiles (`FaceProfile`).
+- **Units** (`plasma_params.units`): physical settings given as astropy
+  quantities, strings such as `"0.1 ns"` or bare numbers, stored as
+  plain floats in the unit a code declares.
+- **Boundary conditions** (`plasma_params.bc_params`): \``FieldBCs` and
+  `ParticleBCs` (with `Dirichlet`, `Neumann`, `Periodic`, `ParticleBC`)
+  for each face of a box, with values that are numbers, expressions of
+  x, y, z and t (`SymbolicSpaceFunction`) or tabulated profiles
+  (`FaceProfile`).
 
-The classes only describe a run; each code decides what it supports. They read and write plain
-dictionaries, so the same setup works from Python and from a YAML file.
+The classes only describe a run; each code decides what it supports.
+They read and write plain dictionaries, so the same setup works from
+Python and from a YAML file.
 
 Documentation: <https://max-models.github.io/plasma-params/>
 
@@ -25,19 +35,19 @@ Documentation: <https://max-models.github.io/plasma-params/>
 
 With [uv](https://docs.astral.sh/uv/), from GitHub:
 
-```bash
+``` bash
 uv add "plasma-params @ git+https://github.com/max-models/plasma-params"
 ```
 
 or in an existing environment:
 
-```bash
+``` bash
 uv pip install "plasma-params @ git+https://github.com/max-models/plasma-params"
 ```
 
 ## Example
 
-```python
+``` python
 import astropy.units as u
 
 from plasma_params import Dirichlet, FieldBCs, ParticleBCs, Periodic
@@ -53,27 +63,29 @@ particles = ParticleBCs.absorbing(ndim=1)
 
 ## Development
 
-Formatting and linting use [ruff](https://docs.astral.sh/ruff/), type checking
-[pyright](https://microsoft.github.io/pyright/), run by [pre-commit](https://pre-commit.com/)
-and in CI:
+Formatting and linting use [ruff](https://docs.astral.sh/ruff/), type
+checking [pyright](https://microsoft.github.io/pyright/), run by
+[pre-commit](https://pre-commit.com/) and in CI:
 
-```bash
+``` bash
 make lint     # ruff check, ruff format --check, pyright
 make test     # pytest with coverage
 ```
 
-Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/); see
+Commit messages follow [Conventional
+Commits](https://www.conventionalcommits.org/); see
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Build docs
 
-The documentation in `docs/` is an Astro + Starlight site: hand-written pages, the notebooks
-in `tutorials/` executed and published as pages, complete Python scripts in `examples/`
-published with their plots, and the API reference generated from the
-docstrings with [starlight-pydocs](https://ewels.github.io/starlight-pydocs/). It needs
+The documentation in `docs/` is an Astro + Starlight site: hand-written
+pages, the notebooks in `tutorials/` executed and published as pages,
+complete Python scripts in `examples/` published with their plots, and
+the API reference generated from the docstrings with
+[starlight-pydocs](https://ewels.github.io/starlight-pydocs/). It needs
 Node 22 or newer.
 
-```bash
+``` bash
 make docs-install     # npm packages and the Python docs extra
 make docs-notebooks   # execute tutorials/*.ipynb and convert them to pages
 make docs-examples    # run examples/*.py and publish their plots
@@ -83,17 +95,20 @@ make docs-build       # the static site in docs/dist
 
 ## Build the README
 
-`README.md` is rendered from `README.qmd` with [Quarto](https://quarto.org/):
+`README.md` is rendered from `README.qmd` with
+[Quarto](https://quarto.org/):
 
-```bash
+``` bash
 make readme
 ```
 
 ## Releases
 
-Before merging a release to `main`, update the version in `pyproject.toml`,
-`src/plasma_params/__init__.py` and `CITATION.cff` (including its release date), and add the release
-notes to `CHANGELOG.md`. The push to `main` creates a GitHub release with a `vX.Y.Z` tag and
-publishes the package to PyPI with trusted publishing (OIDC). The one-time PyPI and GitHub
-configuration is described in the
-[publishing tutorial](https://max-models.github.io/plasma-params/development/publishing/).
+Before merging a release to `main`, update the version in
+`pyproject.toml`, `src/plasma_params/__init__.py` and `CITATION.cff`
+(including its release date), and add the release notes to
+`CHANGELOG.md`. The push to `main` creates a GitHub release with a
+`vX.Y.Z` tag and publishes the package to PyPI with trusted publishing
+(OIDC). The one-time PyPI and GitHub configuration is described in the
+[publishing
+tutorial](https://max-models.github.io/plasma-params/development/publishing/).
