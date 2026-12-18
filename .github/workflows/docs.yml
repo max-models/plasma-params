@@ -33,6 +33,6 @@ jobs:
         example-scripts/rf-electrode/index.html
         api/plasma_params/index.html
         api/plasma_params/units/index.html
-        api/plasma_params/bc_params/index.html
+        api/plasma_params/boundary/index.html
         examples/units-and-boundaries/units_and_boundaries.ipynb
         example-scripts/rf-electrode/plot-1.png
