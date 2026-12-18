@@ -7,8 +7,8 @@
 [![PyPI](https://img.shields.io/pypi/v/plasma-params)](https://pypi.org/project/plasma-params/)
 [![Python](https://img.shields.io/pypi/pyversions/plasma-params)](https://pypi.org/project/plasma-params/)
 
-Shared run parameters of the max-models plasma codes ([picnic](https://github.com/max-models/picnic),
-[SAPIC](https://github.com/sapic-lpgp/sapic), [plasmacoll](https://github.com/max-models/plasmacoll) and others):
+Shared run parameters of plasma codes, extracted from picnic so that the other
+max-models packages ([plasmacoll](https://github.com/max-models/plasmacoll) and others) describe a run with the same classes:
 
 - **Units** (`plasma_params.units`): physical settings given as astropy quantities, strings such as
   `"0.1 ns"` or bare numbers, stored as plain floats in the unit a code declares.
