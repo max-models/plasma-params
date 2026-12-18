@@ -193,8 +193,8 @@ def test_particle_conditions():
     assert ParticleBCs.uniform(2) == ParticleBCs.absorbing(2)
     with pytest.raises(ValueError, match="unknown particle boundary"):
         ParticleBCs(x="bounce")
-    with pytest.raises(ValueError, match="periodic on both faces"):
-        ParticleBCs(x=("periodic", "kill"))
+    # a marker may wrap at one face and be mirrored at the other
+    assert ParticleBCs(x=("periodic", "reflect")).get_bc("x", "max") is ParticleBC.REFLECT
     with pytest.raises(ValueError, match="has min and max"):
         ParticleBCs.from_dict({"x": {"min": "kill"}})
     with pytest.raises(ValueError, match="along x, y and z"):

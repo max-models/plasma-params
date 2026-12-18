@@ -47,13 +47,6 @@ class ParticleBCs(AxisConditions):
                 f"{[bc.value for bc in ParticleBC]}"
             ) from error
 
-    def validate(self) -> None:
-        """Check that periodic faces come in pairs."""
-        for axis in self.axes:
-            lower, upper = self.pair(axis)
-            if (lower is ParticleBC.PERIODIC) != (upper is ParticleBC.PERIODIC):
-                raise ValueError(f"axis {axis} is periodic on both faces or neither")
-
     def get_bc(self, dir: str, side: str) -> ParticleBC:
         """Return the condition at the ``side`` (``"min"`` or ``"max"``) of ``dir``."""
         return super().get_bc(dir, side)

@@ -73,6 +73,18 @@ class Params:
         return dataclass_to_dict(self)
 
     @classmethod
+    def from_value(cls: type[_P], value: Any) -> _P | None:
+        """Return ``value`` as the group: ``None`` stays ``None``, a mapping is read with
+        :meth:`from_dict`, an instance is returned as it is."""
+        if value is None or isinstance(value, cls):
+            return value
+        if isinstance(value, dict):
+            return cls.from_dict(value)
+        raise TypeError(
+            f"{cls.group_name()} is a {cls.__name__} or its mapping, got {value!r}"
+        )
+
+    @classmethod
     def from_dict(cls: type[_P], params: dict[str, Any]) -> _P:
         """Build the group from :meth:`to_dict` output; unknown keys raise ``ValueError``."""
         names = {entry.name for entry in dataclasses.fields(cls)}  # type: ignore[arg-type]
