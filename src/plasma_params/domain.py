@@ -36,7 +36,8 @@ class Domain(Params):
 
     A scalar bound applies to every axis; bounds are lengths (metres, a Quantity or a string
     such as ``"5 mm"``) and are stored as one float per axis. ``coordinates`` is
-    ``"cartesian"`` (x, y, z) or ``"cylindrical"`` (the first axis is r)::
+    ``"cartesian"`` (x, y, z) or ``"cylindrical"`` (which axis is r is the code's convention;
+    picnic's is (z, r))::
 
         Domain(ndim=2, upper_bound=["5 cm", "2 cm"])
     """
@@ -70,8 +71,6 @@ class Domain(Params):
             raise ValueError(
                 f"coordinates are one of {COORDINATES}, got {self.coordinates!r}"
             )
-        if self.coordinates == "cylindrical" and self.lower_bound[0] < 0.0:
-            raise ValueError("the radius of a cylindrical domain starts at r >= 0")
 
     @property
     def axes(self) -> tuple[str, ...]:

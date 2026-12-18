@@ -29,7 +29,6 @@ def test_bounds_per_axis_from_scalars_and_strings():
         ({"ndim": 2, "upper_bound": [1.0]}, "needs 2 values"),
         ({"lower_bound": 1.0}, "must exceed"),
         ({"coordinates": "spherical"}, "coordinates are one of"),
-        ({"coordinates": "cylindrical", "lower_bound": -1.0}, "r >= 0"),
     ],
 )
 def test_invalid_domains(kwargs, match):
