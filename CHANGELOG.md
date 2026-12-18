@@ -13,6 +13,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `plasma_params.particle` (`plasma_params.particles`): particles by name (`"e-"`, `"Ar+"`, `"He-4 2+"`) with their mass, charge, element and isotope, moved from plasmacoll; it gives PlasmaPy's masses without PlasmaPy, which is no longer a dependency.
 - `plasma_params.constants`: the elementary charge, the electronvolt, the vacuum permittivity, the Boltzmann constant, the electron mass and the speed of light.
 - `Timing.t_start` (default 0) for a restart; `Timing.duration`.
+- `ParticleBCs` may leave faces unset (`x: {max: reflect}`); `over(default)` fills them from the run's conditions, and `is_complete`, `unset_faces` and `check_complete` tell what is missing.
+- `Species.particle_bcs`: a species' own conditions at the faces it names. `Species.temperatures(nvel)` and `thermal_speeds(nvel)`: per velocity component, from the loading's `temperatures` if given.
 - `plasma_params.loading`: `InitialLoading`, `DensityPerturbation` and `LoadingRegion`, moved from picnic.
 - `plasma_params.rng.RandomParams`: the seed and the bit generator, with independent streams per offset.
 - `Params.normalize`, the step between the unit conversion and `validate`, and `Params.from_value` (`None`, an instance or its mapping).

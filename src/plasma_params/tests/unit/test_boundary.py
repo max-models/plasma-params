@@ -197,7 +197,27 @@ def test_particle_conditions():
     assert (
         ParticleBCs(x=("periodic", "reflect")).get_bc("x", "max") is ParticleBC.REFLECT
     )
-    with pytest.raises(ValueError, match="has min and max"):
-        ParticleBCs.from_dict({"x": {"min": "kill"}})
+    with pytest.raises(ValueError, match="has min and/or max"):
+        ParticleBCs.from_dict({"x": {}})
+    with pytest.raises(ValueError, match="has min and/or max"):
+        ParticleBCs.from_dict({"x": {"low": "kill"}})
     with pytest.raises(ValueError, match="along x, y and z"):
         ParticleBCs.from_dict({"r": "kill"})
+
+
+def test_particle_bcs_with_unset_faces_over_the_run_s():
+    run = ParticleBCs(x="kill", y="periodic")
+    own = ParticleBCs.from_dict({"x": {"max": "reflect"}})
+    assert own.get_bc("x", "min") is None and not own.is_complete
+    assert own.unset_faces == ["x min"]
+    assert own.to_dict() == {"x": {"max": "reflect"}}
+    assert_roundtrip(own)
+    merged = own.over(run)
+    assert merged == ParticleBCs(x=("kill", "reflect"), y="periodic")
+    assert merged.is_complete
+    merged.check_complete()
+    assert run.over(run) == run
+    with pytest.raises(ValueError, match="no condition at x min"):
+        own.check_complete()
+    with pytest.raises(ValueError, match="which the run's"):
+        ParticleBCs(x="kill", y="kill").over(ParticleBCs(x="kill"))

@@ -36,9 +36,16 @@ class ParticleBCs(AxisConditions):
     ::
 
         ParticleBCs(x=(ParticleBC.REFLECT, "kill"), y=ParticleBC.PERIODIC)
+
+    A face may be left unset (``None``): a species' conditions then name only the faces
+    where it differs from the run's, and `over` fills in the rest::
+
+        ParticleBCs(x=(None, "reflect")).over(ParticleBCs.absorbing(1))  # x = (kill, reflect)
     """
 
-    def _condition(self, axis: str, condition: Any) -> ParticleBC:
+    def _condition(self, axis: str, condition: Any) -> ParticleBC | None:
+        if condition is None:
+            return None
         try:
             return ParticleBC(condition)
         except ValueError as error:
@@ -47,9 +54,48 @@ class ParticleBCs(AxisConditions):
                 f"{[bc.value for bc in ParticleBC]}"
             ) from error
 
-    def get_bc(self, dir: str, side: str) -> ParticleBC:
-        """Return the condition at the ``side`` (``"min"`` or ``"max"``) of ``dir``."""
+    def get_bc(self, dir: str, side: str) -> ParticleBC | None:
+        """Return the condition at the ``side`` (``"min"`` or ``"max"``) of ``dir``, None if unset."""
         return super().get_bc(dir, side)
+
+    @property
+    def unset_faces(self) -> list[str]:
+        """Return the faces without a condition, as ``"x min"``."""
+        return [
+            f"{axis} {side}"
+            for axis in self.axes
+            for side, bc in zip(SIDES, self.pair(axis), strict=True)
+            if bc is None
+        ]
+
+    @property
+    def is_complete(self) -> bool:
+        """Return whether every face of every axis has a condition."""
+        return not self.unset_faces
+
+    def check_complete(self) -> None:
+        """Raise `ValueError` if a face has no condition (the run's conditions need all)."""
+        if self.unset_faces:
+            raise ValueError(
+                f"particle boundaries have no condition at {', '.join(self.unset_faces)}"
+            )
+
+    def over(self, default: ParticleBCs) -> ParticleBCs:
+        """Return these conditions with every unset face (or axis) taken from ``default``."""
+        extra = set(self.axes) - set(default.axes)
+        if extra:
+            raise ValueError(
+                f"particle boundaries along {sorted(extra)}, which the run's "
+                f"({list(default.axes)}) do not have"
+            )
+        axes = {}
+        for axis in default.axes:
+            own = self.pair(axis) if axis in self.axes else (None, None)
+            axes[axis] = tuple(
+                base if mine is None else mine
+                for mine, base in zip(own, default.pair(axis), strict=True)
+            )
+        return ParticleBCs(**axes)
 
     @classmethod
     def uniform(
@@ -69,17 +115,22 @@ class ParticleBCs(AxisConditions):
         return cls.uniform(ndim, ParticleBC.PERIODIC)
 
     def to_dict(self) -> ConfigDict:
-        """Return ``{x: {min: kill, max: reflect}, ...}``."""
+        """Return ``{x: {min: kill, max: reflect}, ...}``, without the unset faces."""
         return {
             axis: {
-                side: bc.value for side, bc in zip(SIDES, self.pair(axis), strict=True)
+                side: bc.value
+                for side, bc in zip(SIDES, self.pair(axis), strict=True)
+                if bc is not None
             }
             for axis in self.axes
         }
 
     @classmethod
     def from_dict(cls, params: ConfigDict) -> ParticleBCs:
-        """Read ``{x: {min: kill, max: reflect}, ...}``; ``x: kill`` sets both faces."""
+        """Read ``{x: {min: kill, max: reflect}, ...}``; ``x: kill`` sets both faces.
+
+        A face left out (``x: {max: reflect}``) is unset.
+        """
         unknown = set(params) - {"x", "y", "z"}
         if unknown:
             raise ValueError(
@@ -88,10 +139,10 @@ class ParticleBCs(AxisConditions):
         axes = {}
         for axis, item in params.items():
             if isinstance(item, dict):
-                if set(item) != set(SIDES):
+                if not item or set(item) - set(SIDES):
                     raise ValueError(
-                        f"particle boundary '{axis}' has min and max, got {sorted(item)}"
+                        f"particle boundary '{axis}' has min and/or max, got {sorted(item)}"
                     )
-                item = (item["min"], item["max"])
+                item = (item.get("min"), item.get("max"))
             axes[axis] = item
         return cls(**axes)
