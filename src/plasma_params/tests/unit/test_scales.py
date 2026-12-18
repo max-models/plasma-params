@@ -18,6 +18,11 @@ from plasma_params.scales import (
 ELECTRONS = Species("e-", number_density="1e16 m^-3", temperature="2 eV")
 
 
+#: PlasmaPy before 2025 (the one Python 3.10 gets) uses the CODATA 2018 constants, which differ
+#: from ours (2022) by about 1e-9 relative
+CODATA_REL = 1e-8
+
+
 def test_the_scales_agree_with_plasmapy():
     plasmapy = pytest.importorskip("plasmapy")
     import astropy.units as u
@@ -27,17 +32,17 @@ def test_the_scales_agree_with_plasmapy():
     n, temperature = 1e16 * u.m**-3, 2 * u.eV
     assert plasmapy
     assert ELECTRONS.debye_length == pytest.approx(
-        Debye_length(temperature, n).si.value, rel=1e-10
+        Debye_length(temperature, n).si.value, rel=CODATA_REL
     )
     assert ELECTRONS.plasma_frequency == pytest.approx(
-        pp_plasma_frequency(n, "e-").si.value, rel=1e-10
+        pp_plasma_frequency(n, "e-").si.value, rel=CODATA_REL
     )
     ions = Species("Ar+")
     assert ions.cyclotron_frequency(0.1) == pytest.approx(
-        gyrofrequency(0.1 * u.T, "Ar+").si.value, rel=1e-10
+        gyrofrequency(0.1 * u.T, "Ar+").si.value, rel=CODATA_REL
     )
     assert ELECTRONS.cyclotron_frequency(-0.1) == pytest.approx(
-        gyrofrequency(0.1 * u.T, "e-").si.value, rel=1e-10
+        gyrofrequency(0.1 * u.T, "e-").si.value, rel=CODATA_REL
     )
 
 
