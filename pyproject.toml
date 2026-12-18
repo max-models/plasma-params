@@ -23,7 +23,7 @@ classifiers = [
 # max-models packages come from their devel branches through [tool.uv.sources]
 dependencies = [
   "astropy",
-  "numpy",
+  "numpy>=2",
   # the mass and charge of a species named by its particle ("e-", "Ar+"): imported only then
   # the expressions of boundary values (x, y, z, t): imported only when one is given
   "sympy",

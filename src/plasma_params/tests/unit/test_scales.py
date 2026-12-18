@@ -139,3 +139,25 @@ def test_limits_are_arguments():
 def test_invalid_arguments(kwargs, match):
     with pytest.raises(ValueError, match=match):
         resolution_issues([ELECTRONS], **kwargs)
+
+
+def test_the_scales_take_arrays_elementwise():
+    import numpy as np
+
+    from plasma_params.constants import ELECTRON_MASS, ELECTRON_VOLT
+    from plasma_params.scales import debye_length, plasma_frequency
+
+    density = np.array([1e16, 0.0, 4e16])
+    lengths = debye_length(density, 2 * ELECTRON_VOLT)
+    assert lengths[0] == pytest.approx(debye_length(1e16, 2 * ELECTRON_VOLT))
+    assert lengths[1] == np.inf
+    assert lengths[2] == pytest.approx(lengths[0] / 2)
+    frequencies = plasma_frequency(density, -ELEMENTARY_CHARGE, ELECTRON_MASS)
+    assert frequencies[2] == pytest.approx(2 * frequencies[0])
+    assert frequencies[1] == 0.0
+    # numpy scalars stay numbers
+    assert debye_length(np.float64(0.0), 1.0) == math.inf
+    # species combine as 1 / lambda^2 = sum 1 / lambda_s^2
+    hot, cold = debye_length(1e16, 2 * ELECTRON_VOLT), debye_length(1e16, ELECTRON_VOLT)
+    combined = (hot**-2 + cold**-2) ** -0.5
+    assert combined < cold

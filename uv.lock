@@ -3270,7 +3270,7 @@ requires-dist = [
     { name = "matplotlib", marker = "extra == 'docs'", specifier = ">=3.10.9" },
     { name = "nbclient", marker = "extra == 'docs'", specifier = ">=0.11" },
     { name = "nbformat", marker = "extra == 'docs'", specifier = ">=5.11.1" },
-    { name = "numpy" },
+    { name = "numpy", specifier = ">=2" },
     { name = "plasma-params", extras = ["docs", "test"], marker = "extra == 'dev'" },
     { name = "plasmapy", marker = "extra == 'test'" },
     { name = "pre-commit", marker = "extra == 'dev'" },

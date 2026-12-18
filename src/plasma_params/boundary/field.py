@@ -189,6 +189,11 @@ class FieldBCs(AxisConditions):
         """Return the condition at the ``side`` (``"min"`` or ``"max"``) of ``dir``."""
         return super().get_bc(dir, side)
 
+    @property
+    def periodic_axes(self) -> tuple[bool, ...]:
+        """Return whether each axis is periodic (periodic faces come in pairs)."""
+        return tuple(isinstance(self.pair(axis)[0], Periodic) for axis in self.axes)
+
     @classmethod
     def grounded(cls, ndim: int) -> FieldBCs:
         """Return 0 V on every face."""

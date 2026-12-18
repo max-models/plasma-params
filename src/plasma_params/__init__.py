@@ -4,7 +4,7 @@ Each group of parameters is in a module of its own:
 
 * `plasma_params.units`: quantities with units (``"0.1 ns"``, ``5 * u.kV``) to numbers,
 * `plasma_params.boundary`: the conditions on the faces of the box (`FieldBCs`, `ParticleBCs`),
-* `plasma_params.domain`: the box (`Domain`),
+* `plasma_params.domain`: the box (`Domain`) and a uniform grid on it (`UniformGrid`),
 * `plasma_params.timing`: the time axis (`Timing`),
 * `plasma_params.particles`: particles by name (`particle`: mass, charge, element),
 * `plasma_params.species`: the particle species (`Species`), also custom ones,
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     )
     from plasma_params.capabilities import Capabilities, UnsupportedError
     from plasma_params.case import Case
-    from plasma_params.domain import Domain
+    from plasma_params.domain import Domain, UniformGrid
     from plasma_params.loading import DensityPerturbation, InitialLoading, LoadingRegion
     from plasma_params.particles import Particle, particle
     from plasma_params.rng import RandomParams
@@ -67,6 +67,7 @@ _MODULES = {
     "Case": "case",
     "UnsupportedError": "capabilities",
     "Domain": "domain",
+    "UniformGrid": "domain",
     "DensityPerturbation": "loading",
     "InitialLoading": "loading",
     "LoadingRegion": "loading",
@@ -98,6 +99,7 @@ __all__ = [
     "Species",
     "SymbolicSpaceFunction",
     "Timing",
+    "UniformGrid",
     "UnsupportedError",
     "particle",
 ]

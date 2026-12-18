@@ -22,6 +22,7 @@ from plasma_params import (
     RandomParams,
     Species,
     Timing,
+    UniformGrid,
 )
 from plasma_params.rng import GENERATORS
 from plasma_params.testing import assert_roundtrip
@@ -207,6 +208,26 @@ def cases(draw):
 @given(domains())
 def test_domain(domain):
     assert_file_roundtrip(domain)
+
+
+@SETTINGS
+@given(domains(), st.data())
+def test_uniform_grid(domain, data):
+    counts = data.draw(
+        st.lists(st.integers(2, 10**6), min_size=domain.ndim, max_size=domain.ndim)
+    )
+    grid = UniformGrid(**domain.to_dict(), num_gridpoints=counts)
+    assert_file_roundtrip(grid)
+    periodic = data.draw(
+        st.lists(st.booleans(), min_size=domain.ndim, max_size=domain.ndim)
+    )
+    spacing = grid.node_spacing(periodic)
+    assert all(h > 0.0 for h in spacing)
+    # n nodes a spacing apart span the length on a bounded axis, one spacing more periodic
+    for h, n, length, wraps in zip(
+        spacing, grid.num_gridpoints, grid.lengths, periodic, strict=True
+    ):
+        assert (n if wraps else n - 1) * h == pytest.approx(length, rel=1e-12)
 
 
 @SETTINGS
