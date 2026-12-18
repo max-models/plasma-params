@@ -96,6 +96,17 @@ class Capabilities:
             if unknown:
                 raise ValueError(f"{name}: unknown {unknown}; known: {list(known)}")
 
+    def _particle_bc_problems(self, bcs: Any, prefix: str) -> list[str]:
+        """Return the unsupported faces of ``bcs`` (a `ParticleBCs` or None); unset ones pass."""
+        if bcs is None:
+            return []
+        return [
+            f"{prefix}particle boundary {axis}/{side}: {bc.value}"
+            for axis in bcs.axes
+            for side, bc in zip(SIDES, bcs.pair(axis), strict=True)
+            if bc is not None and bc.value not in self.particle_bcs
+        ]
+
     def problems(self, case: Case) -> list[str]:
         """Return each feature of ``case`` the code does not support, as a sentence."""
         problems: list[str] = []
@@ -122,13 +133,10 @@ class Capabilities:
                         problems.append(f"{face}: a value given as {kind}")
                     if bc.is_time_dependent and not self.time_dependent_fields:
                         problems.append(f"{face}: a time-dependent value")
-        if case.particle_bcs is not None:
-            for axis in case.particle_bcs.axes:
-                for side, bc in zip(SIDES, case.particle_bcs.pair(axis), strict=True):
-                    if bc.value not in self.particle_bcs:
-                        problems.append(f"particle boundary {axis}/{side}: {bc.value}")
+        problems += self._particle_bc_problems(case.particle_bcs, "")
         for species in case.species:
             who = f"species {species.name!r}"
+            problems += self._particle_bc_problems(species.particle_bcs, f"{who}: ")
             if species.is_custom and not self.custom_species:
                 problems.append(f"{who}: a custom species (no particle)")
             loading = species.loading

@@ -53,6 +53,14 @@ def test_one_error_lists_every_problem():
     assert isinstance(error, ValueError)
 
 
+def test_the_particle_boundaries_of_a_species():
+    own = ParticleBCs(x=(None, "reflect"))
+    code = Capabilities(code="no reflection", particle_bcs=("kill", "periodic"))
+    assert code.problems(_case(species=[Species("e-", particle_bcs=own)])) == [
+        "species 'e-': particle boundary x/max: reflect"
+    ]
+
+
 def test_dimensions_and_coordinates():
     code = Capabilities(code="line", ndim=1, nvel=1, coordinates="cartesian")
     case = _case(

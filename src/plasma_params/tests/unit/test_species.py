@@ -2,7 +2,7 @@
 
 import pytest
 
-from plasma_params import InitialLoading, Species
+from plasma_params import InitialLoading, ParticleBCs, Species
 from plasma_params.constants import ELEMENTARY_CHARGE
 from plasma_params.testing import assert_roundtrip
 
@@ -117,3 +117,31 @@ def test_a_particle_with_overrides():
     assert_roundtrip(half)
     assert not Species("p+").is_electron
     assert Species("Ar").charge_number == 0.0
+
+
+def test_a_species_has_its_own_particle_bcs():
+    electrons = Species("e-", particle_bcs={"x": {"max": "reflect"}})
+    assert electrons.particle_bcs == ParticleBCs(x=(None, "reflect"))
+    assert electrons.to_dict()["particle_bcs"] == {"x": {"max": "reflect"}}
+    assert_roundtrip(electrons)
+    run = ParticleBCs.absorbing(1)
+    assert electrons.particle_bcs.over(run) == ParticleBCs(x=("kill", "reflect"))
+    with pytest.raises(TypeError, match="particle_bcs is a ParticleBCs"):
+        Species("e-", particle_bcs=["kill"])
+
+
+def test_temperatures_per_velocity_component():
+    plain = Species("e-", temperature="2 eV")
+    assert plain.temperatures(3) == pytest.approx((2 * ELEMENTARY_CHARGE,) * 3)
+    assert plain.thermal_speeds(1) == pytest.approx((plain.thermal_speed,))
+    hot = Species(
+        "e-",
+        temperature="2 eV",
+        loading={"temperatures": ["1 eV", "4 eV", "4 eV"]},
+    )
+    assert hot.temperatures(3) == pytest.approx(
+        (ELEMENTARY_CHARGE, 4 * ELEMENTARY_CHARGE, 4 * ELEMENTARY_CHARGE)
+    )
+    assert hot.thermal_speeds(3)[1] == pytest.approx(2 * hot.thermal_speeds(3)[0])
+    with pytest.raises(ValueError, match="3 values for 2 velocity components"):
+        hot.temperatures(2)

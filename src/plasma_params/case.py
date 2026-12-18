@@ -87,6 +87,28 @@ class Case(Params):
                 "inconsistent case:\n" + "\n".join(f"  - {p}" for p in problems)
             )
 
+    def _periodicity_problems(
+        self, particle_bcs: ParticleBCs | None, who: str
+    ) -> list[str]:
+        """Return the axes where the field and ``particle_bcs`` disagree on periodicity."""
+        if self.field_bcs is None or particle_bcs is None:
+            return []
+        problems = []
+        for axis in self.field_bcs.axes:
+            if axis not in particle_bcs.axes:
+                continue
+            field_periodic = isinstance(self.field_bcs.pair(axis)[0], Periodic)
+            particle_periodic = all(
+                bc == ParticleBC.PERIODIC for bc in particle_bcs.pair(axis)
+            )
+            if field_periodic != particle_periodic:
+                problems.append(
+                    f"axis {axis}: the field is "
+                    f"{'' if field_periodic else 'not '}periodic, {who} "
+                    f"{'are' if particle_periodic else 'are not'} periodic on both faces"
+                )
+        return problems
+
     def problems(self) -> list[str]:
         """Return each inconsistency between the groups, as a sentence."""
         problems: list[str] = []
@@ -99,18 +121,25 @@ class Case(Params):
                 problems.append(
                     f"{name} are along {list(bcs.axes)}, the domain has {list(axes)}"
                 )
-        if self.field_bcs is not None and self.particle_bcs is not None:
-            for axis in set(self.field_bcs.axes) & set(self.particle_bcs.axes):
-                field_periodic = isinstance(self.field_bcs.pair(axis)[0], Periodic)
-                particle_periodic = all(
-                    bc == ParticleBC.PERIODIC for bc in self.particle_bcs.pair(axis)
+        if self.particle_bcs is not None and not self.particle_bcs.is_complete:
+            problems.append(
+                f"particle_bcs leave faces unset: {self.particle_bcs.unset_faces}"
+            )
+        problems += self._periodicity_problems(self.particle_bcs, "the particles")
+        for s in self.species:
+            own = s.particle_bcs
+            if own is None:
+                continue
+            outside = sorted(set(own.axes) - set(axes))
+            if outside:
+                problems.append(
+                    f"species {s.name!r}: particle_bcs along {outside}, the domain has "
+                    f"{list(axes)}"
                 )
-                if field_periodic != particle_periodic:
-                    problems.append(
-                        f"axis {axis}: the field is "
-                        f"{'' if field_periodic else 'not '}periodic, the particles "
-                        f"{'are' if particle_periodic else 'are not'} periodic on both faces"
-                    )
+            elif self.particle_bcs is not None:
+                problems += self._periodicity_problems(
+                    own.over(self.particle_bcs), f"species {s.name!r}"
+                )
         names = [s.name for s in self.species]
         repeated = sorted({n for n in names if names.count(n) > 1})
         if repeated:

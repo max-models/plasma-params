@@ -13,11 +13,13 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `plasma_params.particle` (`plasma_params.particles`): particles by name (`"e-"`, `"Ar+"`, `"He-4 2+"`) with their mass, charge, element and isotope, moved from plasmacoll; it gives PlasmaPy's masses without PlasmaPy, which is no longer a dependency.
 - `plasma_params.constants`: the elementary charge, the electronvolt, the vacuum permittivity, the Boltzmann constant, the electron mass and the speed of light.
 - `Timing.t_start` (default 0) for a restart; `Timing.duration`.
-- `plasma_params.case.Case`: the groups of a run together (domain, timing, species, field and particle boundaries, random numbers, `nvel`), read from and written to one mapping, and checked against each other: the boundaries along the axes of the domain, periodic field axes with periodic particles, distinct species names, loadings that fit `ndim` and `nvel`. `Case.group_classes` lets a code use its own groups.
+- `plasma_params.case.Case`: the groups of a run together (domain, timing, species, field and particle boundaries, random numbers, `nvel`), read from and written to one mapping, and checked against each other: the boundaries along the axes of the domain, periodic field axes with periodic particles (also for the faces a species sets itself), complete run particle boundaries, species boundaries along the domain axes, distinct species names, loadings that fit `ndim` and `nvel`. `Case.group_classes` lets a code use its own groups.
 - `plasma_params.capabilities.Capabilities`: what a code supports; `Case.check(capabilities)` raises one `UnsupportedError` that lists every unsupported feature.
 - `plasma_params.scales`: Debye length (per species and total), plasma and cyclotron frequencies, also as `Species` properties, and `resolution_issues` / `Case.check_resolution(dx)`: the Debye length, plasma and cyclotron frequency, particle and light CFL and markers-per-Debye-length criteria a grid spacing and a time step breach.
 - `Domain.check_region(region)`: a `LoadingRegion` inside the box.
 - The example "Checks of a case"; "A run in YAML" uses `Case`.
+- `ParticleBCs` may leave faces unset (`x: {max: reflect}`); `over(default)` fills them from the run's conditions, and `is_complete`, `unset_faces` and `check_complete` tell what is missing.
+- `Species.particle_bcs`: a species' own conditions at the faces it names. `Species.temperatures(nvel)` and `thermal_speeds(nvel)`: per velocity component, from the loading's `temperatures` if given.
 - `plasma_params.loading`: `InitialLoading`, `DensityPerturbation` and `LoadingRegion`, moved from picnic.
 - `plasma_params.rng.RandomParams`: the seed and the bit generator, with independent streams per offset.
 - `Params.normalize`, the step between the unit conversion and `validate`, and `Params.from_value` (`None`, an instance or its mapping).

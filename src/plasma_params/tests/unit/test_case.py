@@ -141,6 +141,26 @@ def test_species_is_a_list():
         _case().species_named("p+")
 
 
+def test_the_particle_boundaries_of_a_species():
+    own = ParticleBCs(x=(None, "reflect"))
+    case = _case(species=[Species("e-", particle_bcs=own), Species("Ar+")])
+    assert case.species_named("e-").particle_bcs == own
+    with pytest.raises(ValueError, match="species 'e-': particle_bcs along \\['z'\\]"):
+        _case(
+            species=[
+                Species("e-", particle_bcs=ParticleBCs(x="kill", y="kill", z="kill"))
+            ]
+        )
+    with pytest.raises(
+        ValueError, match="axis y: the field is periodic, species 'e-' are not periodic"
+    ):
+        _case(species=[Species("e-", particle_bcs=ParticleBCs(x="kill", y="reflect"))])
+    with pytest.raises(
+        ValueError, match=r"particle_bcs leave faces unset: \['x min'\]"
+    ):
+        _case(particle_bcs=ParticleBCs(x=(None, "kill"), y="periodic"))
+
+
 def test_a_half_periodic_particle_axis_is_allowed():
     bcs = ParticleBCs(x="kill", y=(ParticleBC.REFLECT, ParticleBC.PERIODIC))
     case = _case(field_bcs=FieldBCs.grounded(2), particle_bcs=bcs)
