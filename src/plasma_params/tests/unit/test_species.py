@@ -3,7 +3,7 @@
 import pytest
 
 from plasma_params import InitialLoading, Species
-from plasma_params.species import ELEMENTARY_CHARGE
+from plasma_params.constants import ELEMENTARY_CHARGE
 from plasma_params.testing import assert_roundtrip
 
 
@@ -42,7 +42,7 @@ def test_the_file_form_leaves_out_what_the_particle_gives():
     assert_roundtrip(ions)
     heavy = Species("Ar+", mass="1e-25 kg")
     assert heavy.to_dict()["mass"] == "1e-25 kg" and "charge" not in heavy.to_dict()
-    assert heavy.derived == ("charge",)
+    assert heavy.derived == ("charge", "charge_number")
     assert_roundtrip(heavy)
     custom = Species(name="heavy", mass="1e-25 kg", charge="1.6e-19 C")
     assert_roundtrip(custom)
@@ -56,6 +56,12 @@ def test_the_file_form_leaves_out_what_the_particle_gives():
     ("kwargs", "match"),
     [
         ({"name": "x"}, "give a particle"),
+        ({"name": "x", "mass": 1.0}, "give a particle"),
+        ({"particle": "Xx+"}, "unknown element"),
+        (
+            {"name": "x", "mass": 1.0, "charge": 1.0, "charge_number": 1},
+            "give one of them",
+        ),
         ({"mass": 1.0, "charge": 0.0}, "needs a name"),
         ({"name": "x", "mass": -1.0, "charge": 0.0}, "mass must be > 0"),
         ({"particle": "e-", "number_density": -1.0}, "number_density must be >= 0"),
@@ -72,3 +78,42 @@ def test_invalid_species(kwargs, match):
 def test_the_loading_is_an_initial_loading():
     with pytest.raises(TypeError, match="loading is an InitialLoading"):
         Species("e-", loading=[1])
+
+
+def test_a_custom_species_has_a_mass_and_a_charge():
+    dust = Species(name="dust", mass="1e-15 kg", charge_number=-1000)
+    assert dust.is_custom and not dust.is_electron and dust.particle_data is None
+    assert dust.charge == pytest.approx(-1000 * ELEMENTARY_CHARGE)
+    assert dust.to_dict() == {
+        "name": "dust",
+        "mass": "1e-15 kg",
+        "charge_number": -1000.0,
+        "number_density": "0 m^-3",
+        "temperature": "0 eV",
+    }
+    assert_roundtrip(dust)
+    # a charge in C gives the charge number, which need not be whole
+    unit = Species(name="unit", mass=1.0, charge=1.0)
+    assert unit.charge_number == pytest.approx(1 / ELEMENTARY_CHARGE)
+    assert "charge_number" not in unit.to_dict()
+    assert_roundtrip(unit)
+    # both, when they agree
+    both = Species(
+        name="x", mass=1.0, charge_number=0.5, charge=0.5 * ELEMENTARY_CHARGE
+    )
+    assert both.derived == ()
+    assert_roundtrip(both)
+
+
+def test_a_particle_with_overrides():
+    electrons = Species("electron", mass="1e-29 kg")
+    assert electrons.is_electron and not electrons.is_custom
+    assert electrons.particle_data.symbol == "e-"
+    assert electrons.charge_number == -1.0
+    half = Species("Ar+", charge_number=0.5)
+    assert half.charge == pytest.approx(0.5 * ELEMENTARY_CHARGE)
+    assert half.derived == ("mass", "charge")
+    assert half.to_dict()["charge_number"] == 0.5
+    assert_roundtrip(half)
+    assert not Species("p+").is_electron
+    assert Species("Ar").charge_number == 0.0

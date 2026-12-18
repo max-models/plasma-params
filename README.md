@@ -27,8 +27,9 @@ module of its own:
   extends with its resolution.
 - **Time** (`plasma_params.timing`): `Timing`, from any two of `dt`,
   `t_end` and `num_steps`.
-- **Species** (`plasma_params.species`): `Species`, with mass and charge
-  from the particle name.
+- **Species** (`plasma_params.species`, `plasma_params.particles`):
+  `Species`, with mass and charge from the particle name
+  (`particle("Ar+")`), or a custom species with its own mass and charge.
 - **Loading** (`plasma_params.loading`): `InitialLoading`,
   `DensityPerturbation`, `LoadingRegion`.
 - **Random numbers** (`plasma_params.rng`): `RandomParams`, the seed and
