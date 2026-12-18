@@ -74,8 +74,10 @@ class Params:
 
     @classmethod
     def from_value(cls: type[_P], value: Any) -> _P | None:
-        """Return ``value`` as the group: ``None`` stays ``None``, a mapping is read with
-        :meth:`from_dict`, an instance is returned as it is."""
+        """Return ``value`` as the group, or ``None`` for ``None``.
+
+        A mapping is read with :meth:`from_dict`, an instance is returned as it is.
+        """
         if value is None or isinstance(value, cls):
             return value
         if isinstance(value, dict):
