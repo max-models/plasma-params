@@ -42,6 +42,7 @@ def test_the_file_form_leaves_out_what_the_particle_gives():
     assert_roundtrip(ions)
     heavy = Species("Ar+", mass="1e-25 kg")
     assert heavy.to_dict()["mass"] == "1e-25 kg" and "charge" not in heavy.to_dict()
+    assert heavy.derived == ("charge",)
     assert_roundtrip(heavy)
     custom = Species(name="heavy", mass="1e-25 kg", charge="1.6e-19 C")
     assert_roundtrip(custom)

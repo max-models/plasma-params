@@ -44,3 +44,12 @@ def test_unknown_key_and_group_name():
 def test_not_a_dataclass():
     with pytest.raises(TypeError):
         Params().to_dict()
+
+
+def test_from_value():
+    tree = Tree(level=1)
+    assert Tree.from_value(None) is None
+    assert Tree.from_value(tree) is tree
+    assert Tree.from_value({"level": 1}) == tree
+    with pytest.raises(TypeError, match="Tree is a Tree or its mapping"):
+        Tree.from_value(3)

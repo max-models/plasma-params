@@ -80,7 +80,7 @@ class Species(Params):
                     derived.append(key)
         self._derived = tuple(derived)
         if isinstance(self.loading, dict):
-            self.loading = InitialLoading.from_dict(self.loading)
+            self.loading = InitialLoading.from_value(self.loading)
         if self.weight is not None:
             self.weight = float(self.weight)
         if self.particles_per_cell is not None:
@@ -114,6 +114,11 @@ class Species(Params):
             raise TypeError(
                 f"species {self.name!r}: loading is an InitialLoading or its mapping"
             )
+
+    @property
+    def derived(self) -> tuple[str, ...]:
+        """Return the fields that came from ``particle`` (``"mass"``, ``"charge"``)."""
+        return self._derived
 
     @property
     def charge_number(self) -> float:
