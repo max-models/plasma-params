@@ -246,3 +246,17 @@ print("ok")
 """
     src = str(Path(__file__).resolve().parents[3])
     assert "ok" in run_in_fake_cupy_subprocess(code, env={"PYTHONPATH": src}).stdout
+
+
+def test_with_unit_exact():
+    from plasma_params.units import to_unit, with_unit_exact
+
+    assert with_unit_exact(None, "eV", "J") is None
+    assert with_unit_exact(0.0, "eV", "J") == "0 eV"
+    assert with_unit_exact([25.0, 1.0], "eV", "J") == [
+        with_unit_exact(25.0, "eV", "J"),
+        with_unit_exact(1.0, "eV", "J"),
+    ]
+    assert to_unit(with_unit_exact(25.0, "eV", "J"), "J") == 25.0
+    assert with_unit_exact(1e-9, "ns", "s") == "1 ns"
+    assert with_unit_exact(to_unit("0.03 eV", "J"), "eV", "J") == "0.03 eV"

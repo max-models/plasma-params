@@ -88,6 +88,11 @@ class Timing(Params):
             self._set("dt", self.duration / self.num_steps)
         elif self.t_end is None:
             self._set("t_end", self.t_start + self.num_steps * self.dt)
+            if steps_to_reach(self.duration, self.dt) != self.num_steps:
+                raise ValueError(
+                    f"{self.num_steps} steps of dt = {self.dt} s after t_start = "
+                    f"{self.t_start} s are lost in floating point: give t_end"
+                )
 
     def validate(self) -> None:
         """Check that the three agree."""

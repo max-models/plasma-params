@@ -230,6 +230,58 @@ class FaceProfile:
 
 BoundaryValue = float | SymbolicSpaceFunction | FaceProfile
 
+#: the schema of ``{"func": {...}}``, an expression of x, y, z and t
+FUNC_SCHEMA: ConfigDict = {
+    "type": "object",
+    "properties": {
+        "expression": {"type": "string"},
+        "unit": {"type": ["string", "null"]},
+        "length_unit": {"type": "string"},
+    },
+    "required": ["expression"],
+    "additionalProperties": False,
+}
+#: the schema of ``{"profile": {...}}``, a tabulated value
+PROFILE_SCHEMA: ConfigDict = {
+    "type": "object",
+    "properties": {
+        "coordinate": {"type": "string"},
+        "points": {"type": "array", "items": {"type": "number"}},
+        "values": {"type": "array", "items": {"type": "number"}},
+        "unit": {"type": ["string", "null"]},
+    },
+    "additionalProperties": False,
+}
+
+
+def value_schema(unit: str, *, side_types: tuple[str, ...] = ()) -> ConfigDict:
+    """Return the schema of one face's value in its file form.
+
+    ``{value: ...}``, ``{func: ...}`` or ``{profile: ...}``; with ``side_types`` also a bare
+    value and a ``type`` key, as the faces of `FieldBCs` are written.
+    """
+    from plasma_params.schema import quantity
+
+    properties: ConfigDict = {}
+    if side_types:
+        properties["type"] = {"enum": list(side_types)}
+    one_of = [
+        {
+            "type": "object",
+            "properties": {**properties, key: schema},
+            "required": [key],
+            "additionalProperties": False,
+        }
+        for key, schema in (
+            ("value", quantity(unit)),
+            ("func", FUNC_SCHEMA),
+            ("profile", PROFILE_SCHEMA),
+        )
+    ]
+    if side_types:
+        one_of.insert(0, quantity(unit))
+    return {"oneOf": one_of}
+
 
 def _is_number(value: ConfigValue) -> bool:
     try:

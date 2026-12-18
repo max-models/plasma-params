@@ -4,7 +4,7 @@ import astropy.units as u
 import pytest
 
 from plasma_params import DensityPerturbation, InitialLoading, LoadingRegion
-from plasma_params.loading import ELECTRON_VOLT
+from plasma_params.constants import ELECTRON_VOLT
 from plasma_params.testing import assert_roundtrip
 
 

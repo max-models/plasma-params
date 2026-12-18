@@ -221,3 +221,10 @@ def test_particle_bcs_with_unset_faces_over_the_run_s():
         own.check_complete()
     with pytest.raises(ValueError, match="which the run's"):
         ParticleBCs(x="kill", y="kill").over(ParticleBCs(x="kill"))
+
+
+def test_an_axis_with_both_faces_unset_reads_back():
+    # found by the property-based round trips: y: {} was written and refused
+    bcs = ParticleBCs(x=("kill", None), y=(None, None), z="reflect")
+    assert bcs.to_dict()["y"] == {"min": None, "max": None}
+    assert_roundtrip(bcs)

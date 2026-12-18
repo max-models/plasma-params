@@ -21,13 +21,12 @@ from typing import Any
 
 from plasma_params._types import ConfigDict
 from plasma_params.base import Params
-from plasma_params.constants import ELECTRON_VOLT
-from plasma_params.units import to_unit, unit_field, with_unit
+from plasma_params.units import to_unit, unit_field, with_unit, with_unit_exact
 
 
 def temperatures_to_eV(temperatures: tuple[float, ...]) -> list[str]:
     """Return temperatures [J] as the strings of a file, in eV."""
-    return [with_unit(t / ELECTRON_VOLT, "eV") for t in temperatures]
+    return with_unit_exact(list(temperatures), "eV", "J")
 
 
 @dataclass(frozen=True)
@@ -155,6 +154,19 @@ class InitialLoading(Params):
             raise ValueError("velocity_bases need a quiet start (quiet: true)")
         if not (math.isfinite(self.jitter) and self.jitter >= 0.0):
             raise ValueError(f"jitter must be finite and >= 0, got {self.jitter}")
+
+    @classmethod
+    def json_schema(cls) -> ConfigDict:
+        """Return the schema of the file form: speeds and temperatures with their units."""
+        from plasma_params.schema import dataclass_schema, quantity
+
+        return dataclass_schema(
+            cls,
+            {
+                "drift": quantity("m/s", per_axis=True),
+                "temperatures": quantity("J", per_axis=True),
+            },
+        )
 
     def check(self, species: str, ndim: int, nvel: int) -> None:
         """Raise unless the loading fits a species of ``ndim`` axes and ``nvel`` velocities."""

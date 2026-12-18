@@ -76,6 +76,19 @@ class Domain(Params):
                 f"coordinates are one of {COORDINATES}, got {self.coordinates!r}"
             )
 
+    @classmethod
+    def json_schema(cls) -> dict[str, Any]:
+        """Return the schema of the file form, with the allowed ``ndim`` and coordinates."""
+        from plasma_params.schema import dataclass_schema
+
+        return dataclass_schema(
+            cls,
+            {
+                "ndim": {"enum": [1, 2, 3], "default": 1},
+                "coordinates": {"enum": list(COORDINATES), "default": "cartesian"},
+            },
+        )
+
     @property
     def axes(self) -> tuple[str, ...]:
         """Return the names of the axes, ``("x", "y")`` in 2D."""
