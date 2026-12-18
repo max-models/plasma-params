@@ -25,7 +25,7 @@ def test_the_two_stream_case():
     assert omega_pe * case.timing.dt == pytest.approx(0.1, rel=2e-3)
     drifts = [s.loading.drift_of(2)[0] for s in electrons]
     assert drifts == pytest.approx([1e7, -1e7])
-    assert case.output == Output(every=50, products=["phi", "number_density"])
+    assert case.output == Output(every=50, products=["potential", "number_density"])
     assert Case.from_dict(case.to_dict()) == case
 
 
