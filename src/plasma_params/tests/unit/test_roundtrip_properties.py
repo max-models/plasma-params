@@ -16,6 +16,7 @@ from plasma_params import (
     InitialLoading,
     LoadingRegion,
     Neumann,
+    Output,
     ParticleBC,
     ParticleBCs,
     Periodic,
@@ -178,9 +179,24 @@ def boundaries(draw, ndim=None):
     return FieldBCs(*field_axes), ParticleBCs(*particle_axes)
 
 
+#: product names as a code might use them
+product_names = st.text("abcdefgh_", min_size=1, max_size=8)
+outputs = st.builds(
+    Output,
+    path=st.one_of(st.none(), st.text("abc/_", min_size=1, max_size=8)),
+    every=st.integers(1, 10**9),
+    products=st.one_of(st.none(), st.lists(product_names, max_size=4, unique=True)),
+)
+
+
 @st.composite
 def cases(draw):
     domain = draw(domains())
+    if draw(st.booleans()):  # a domain with nodes reads back as a UniformGrid
+        counts = draw(
+            st.lists(st.integers(2, 10**6), min_size=domain.ndim, max_size=domain.ndim)
+        )
+        domain = UniformGrid(**domain.to_dict(), num_gridpoints=counts)
     field_bcs, particle_bcs = draw(boundaries(domain.ndim))
     names = draw(
         st.lists(st.text("abcdefgh", min_size=1, max_size=6), max_size=3, unique=True)
@@ -201,6 +217,7 @@ def cases(draw):
                 ),
             )
         ),
+        output=draw(st.one_of(st.none(), outputs)),
     )
 
 
@@ -270,6 +287,12 @@ def test_species(s):
 )
 def test_random_params(random):
     assert_file_roundtrip(random)
+
+
+@SETTINGS
+@given(outputs)
+def test_output(output):
+    assert_file_roundtrip(output)
 
 
 @SETTINGS
