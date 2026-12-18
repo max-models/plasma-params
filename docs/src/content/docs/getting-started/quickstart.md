@@ -1,6 +1,6 @@
 ---
 title: Quickstart
-description: Units and boundary conditions in a few lines.
+description: The parameter groups of a run in a few lines.
 ---
 
 First, ensure that `plasma-params` is [installed](/plasma-params/getting-started/installation/).
@@ -27,5 +27,19 @@ field = FieldBCs(
 )
 particles = ParticleBCs.absorbing(ndim=1)
 ```
+
+## Domain, time and species
+
+```python
+from plasma_params import Domain, RandomParams, Species, Timing
+
+domain = Domain(ndim=2, upper_bound=["5 cm", "2 cm"])
+time = Timing(t_end="10 ns", num_steps=1000)  # dt = 10 ps
+electrons = Species("e-", number_density="1e16 m^-3", temperature="2 eV")
+random = RandomParams(seed=7)
+```
+
+Every group writes its configuration-file form with `to_dict()` and reads it back with
+`from_dict()`. The [examples](/plasma-params/examples/) show each group in a notebook.
 
 See the [API reference](/plasma-params/api/plasma_params/) for every class and function.

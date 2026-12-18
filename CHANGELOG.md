@@ -5,6 +5,26 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `plasma_params.domain.Domain`: the box (number of axes, bounds in metres, coordinates), which a code extends with its resolution.
+- `plasma_params.timing.Timing`: the time axis from any two of `dt`, `t_end` and `num_steps`.
+- `plasma_params.species.Species`: a particle species, with mass and charge from the particle name (PlasmaPy), density, temperature, marker weight and particles per cell.
+- `plasma_params.loading`: `InitialLoading`, `DensityPerturbation` and `LoadingRegion`, moved from picnic.
+- `plasma_params.rng.RandomParams`: the seed and the bit generator, with independent streams per offset.
+- `Params.normalize`, the step between the unit conversion and `validate`, and `Params.from_value` (`None`, an instance or its mapping).
+- The examples "Domain and time", "Species and loading" and "A run in YAML".
+
+### Changed
+
+- The boundary conditions moved from `plasma_params.bc_params` to the package `plasma_params.boundary` (`values`, `field`, `particle`, `axes`). `Dirichlet`, `Neumann`, `Periodic`, `FieldBCs` and `ParticleBCs` are frozen `Params` dataclasses: they compare equal by value and round-trip through `to_dict` and `from_dict`.
+- A constant boundary value is stored as a float in the unit of the condition (`Dirichlet("5 kV").value == 5000.0`); an expression stays a `SymbolicSpaceFunction`, a table a `FaceProfile`. `FieldBoundaryCondition.default_unit` is the unit.
+- `SymbolicSpaceFunction` takes an expression only (a constant is a float), compares by expression and units, and raises `ValueError` for a coordinate the expression needs but was not given, or for symbols other than x, y, z and t.
+
+### Fixed
+
+- `FieldBCs.from_dict` raises `ValueError` (not `AssertionError`) for an axis without `min` or `max`, names value, func and profile in its errors, and rejects keys other than x, y and z.
+
 ## [0.1.0] - 2026-12-18
 
 ### Added
