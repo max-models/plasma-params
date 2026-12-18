@@ -145,3 +145,12 @@ def test_temperatures_per_velocity_component():
     assert hot.thermal_speeds(3)[1] == pytest.approx(2 * hot.thermal_speeds(3)[0])
     with pytest.raises(ValueError, match="3 values for 2 velocity components"):
         hot.temperatures(2)
+
+
+@pytest.mark.parametrize("temperature", [25.0, 1971139359808563.0, 213876637858041.0])
+def test_a_temperature_in_eV_reads_back_exactly(temperature):
+    # found by the property-based round trips: J -> eV -> J moved these by an ulp
+    species = Species(name="a", mass=1.0, charge_number=1, temperature=temperature)
+    assert Species.from_dict(species.to_dict()).temperature == temperature
+    loading = InitialLoading(temperatures=[0.0, temperature, 1.0])
+    assert InitialLoading.from_dict(loading.to_dict()) == loading

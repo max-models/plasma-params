@@ -9,12 +9,14 @@ from plasma_params._types import Array, ConfigDict, ConfigValue
 from plasma_params.base import Params
 from plasma_params.boundary.axes import AxisConditions
 from plasma_params.boundary.values import (
+    AXES,
     SIDES,
     BoundaryValue,
     FaceProfile,
     SymbolicSpaceFunction,
     boundary_value,
     evaluate_value,
+    value_schema,
     value_to_dict,
 )
 
@@ -82,6 +84,15 @@ class FieldBoundaryCondition(Params):
     def from_dict(cls, params: ConfigDict) -> Any:
         """Read the form of :meth:`to_dict`."""
         return cls(params)  # type: ignore[arg-type]
+
+    @classmethod
+    def json_schema(cls) -> ConfigDict:
+        """Return the schema of ``{value: ...}``, ``{func: ...}`` or ``{profile: ...}``."""
+        return {
+            "title": cls.__name__,
+            "description": f"A condition on the potential, in {cls.default_unit}.",
+            **value_schema(cls.default_unit),
+        }
 
     def __repr__(self) -> str:
         """Return the type and the value."""
@@ -209,6 +220,32 @@ class FieldBCs(AxisConditions):
                 entry[key] = side["value"] if list(side) == ["value"] else side
             params[axis] = entry
         return params
+
+    @classmethod
+    def json_schema(cls) -> ConfigDict:
+        """Return the schema of ``{x: {type, min, max}, ...}``."""
+        face = {
+            "anyOf": [
+                value_schema("V", side_types=("dirichlet", "neumann")),
+                value_schema("V/m", side_types=("dirichlet", "neumann")),
+            ]
+        }
+        axis = {
+            "type": "object",
+            "properties": {
+                "type": {"enum": ["dirichlet", "neumann", "periodic"]},
+                "min": face,
+                "max": face,
+            },
+            "additionalProperties": False,
+        }
+        return {
+            "type": "object",
+            "title": "FieldBCs",
+            "description": "The condition on the potential at each face, per axis.",
+            "properties": {name: axis for name in AXES},
+            "additionalProperties": False,
+        }
 
     @classmethod
     def from_dict(cls, params: ConfigDict) -> FieldBCs:

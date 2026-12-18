@@ -15,13 +15,14 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from plasma_params import scales
 from plasma_params._types import ConfigDict
 from plasma_params.base import Params
 from plasma_params.boundary.particle import ParticleBCs
-from plasma_params.constants import ELECTRON_VOLT, ELEMENTARY_CHARGE
+from plasma_params.constants import ELEMENTARY_CHARGE
 from plasma_params.loading import InitialLoading
 from plasma_params.particles import Particle, particle
-from plasma_params.units import unit_field, with_unit
+from plasma_params.units import unit_field, with_unit, with_unit_exact
 
 
 @dataclass
@@ -160,6 +161,23 @@ class Species(Params):
         assert self.mass is not None
         return (self.temperature / self.mass) ** 0.5
 
+    @property
+    def debye_length(self) -> float:
+        """Return the Debye length of the species, ``sqrt(eps0 T / (n q^2))`` [m]."""
+        assert self.charge is not None
+        return scales.debye_length(self.number_density, self.temperature, self.charge)
+
+    @property
+    def plasma_frequency(self) -> float:
+        """Return the plasma frequency of the species, ``sqrt(n q^2 / (eps0 m))`` [rad/s]."""
+        assert self.charge is not None and self.mass is not None
+        return scales.plasma_frequency(self.number_density, self.charge, self.mass)
+
+    def cyclotron_frequency(self, magnetic_field: float) -> float:
+        """Return ``|q| B / m`` [rad/s] in a field of ``magnetic_field`` [T]."""
+        assert self.charge is not None and self.mass is not None
+        return scales.cyclotron_frequency(self.charge, self.mass, magnetic_field)
+
     def temperatures(self, nvel: int) -> tuple[float, ...]:
         """Return the temperature [J] of each of ``nvel`` velocity components.
 
@@ -197,7 +215,7 @@ class Species(Params):
         if "charge_number" not in self._derived:
             params["charge_number"] = self.charge_number
         params["number_density"] = with_unit(self.number_density, "m^-3")
-        params["temperature"] = with_unit(self.temperature / ELECTRON_VOLT, "eV")
+        params["temperature"] = with_unit_exact(self.temperature, "eV", "J")
         if self.weight is not None:
             params["weight"] = self.weight
         if self.particles_per_cell is not None:

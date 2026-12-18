@@ -71,3 +71,8 @@ def test_times_is_an_array():
     times = Timing(dt=0.1, num_steps=3).times()
     assert isinstance(times, np.ndarray) and times.shape == (3,)
     assert Timing(dt=0.1, num_steps=0).times().shape == (0,)
+
+
+def test_steps_lost_in_floating_point_after_t_start():
+    with pytest.raises(ValueError, match="lost in floating point: give t_end"):
+        Timing(dt=1e-30, t_start=1.0, num_steps=5)

@@ -115,14 +115,46 @@ class ParticleBCs(AxisConditions):
         return cls.uniform(ndim, ParticleBC.PERIODIC)
 
     def to_dict(self) -> ConfigDict:
-        """Return ``{x: {min: kill, max: reflect}, ...}``, without the unset faces."""
-        return {
-            axis: {
-                side: bc.value
-                for side, bc in zip(SIDES, self.pair(axis), strict=True)
-                if bc is not None
+        """Return ``{x: {min: kill, max: reflect}, ...}``, without the unset faces.
+
+        An axis with both faces unset (a species that sets only z) is written
+        ``{min: null, max: null}``, so that it reads back.
+        """
+        params: ConfigDict = {}
+        for axis in self.axes:
+            pair = self.pair(axis)
+            params[axis] = {
+                side: None if bc is None else bc.value
+                for side, bc in zip(SIDES, pair, strict=True)
+                if bc is not None or pair == (None, None)
             }
-            for axis in self.axes
+        return params
+
+    @classmethod
+    def json_schema(cls) -> ConfigDict:
+        """Return the schema of ``{x: {min: kill, max: reflect}, ...}`` or ``{x: kill}``.
+
+        A face may be left out (``x: {max: reflect}``), but not both.
+        """
+        condition = {"enum": [bc.value for bc in ParticleBC]}
+        unset = {"anyOf": [condition, {"type": "null"}]}
+        axis = {
+            "anyOf": [
+                condition,
+                {
+                    "type": "object",
+                    "properties": {side: unset for side in SIDES},
+                    "minProperties": 1,
+                    "additionalProperties": False,
+                },
+            ]
+        }
+        return {
+            "type": "object",
+            "title": "ParticleBCs",
+            "description": "What markers do at each face, per axis.",
+            "properties": {name: axis for name in ("x", "y", "z")},
+            "additionalProperties": False,
         }
 
     @classmethod

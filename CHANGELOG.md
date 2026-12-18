@@ -13,6 +13,12 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `plasma_params.particle` (`plasma_params.particles`): particles by name (`"e-"`, `"Ar+"`, `"He-4 2+"`) with their mass, charge, element and isotope, moved from plasmacoll; it gives PlasmaPy's masses without PlasmaPy, which is no longer a dependency.
 - `plasma_params.constants`: the elementary charge, the electronvolt, the vacuum permittivity, the Boltzmann constant, the electron mass and the speed of light.
 - `Timing.t_start` (default 0) for a restart; `Timing.duration`.
+- `plasma_params.case.Case`: the groups of a run together (domain, timing, species, field and particle boundaries, random numbers, `nvel`), read from and written to one mapping, and checked against each other: the boundaries along the axes of the domain, periodic field axes with periodic particles (also for the faces a species sets itself), complete run particle boundaries, species boundaries along the domain axes, distinct species names, loadings that fit `ndim` and `nvel`. `Case.group_classes` lets a code use its own groups.
+- `plasma_params.capabilities.Capabilities`: what a code supports; `Case.check(capabilities)` raises one `UnsupportedError` that lists every unsupported feature.
+- `plasma_params.scales`: Debye length (per species and total), plasma and cyclotron frequencies, also as `Species` properties, and `resolution_issues` / `Case.check_resolution(dx)`: the Debye length, plasma and cyclotron frequency, particle and light CFL and markers-per-Debye-length criteria a grid spacing and a time step breach.
+- `plasma_params.schema` and `Params.json_schema()`: the JSON Schema of the file form of every group and of `Case`, from the dataclass fields (a field with a unit takes a number or a string with a unit, and names the unit in `x-unit`); `python -m plasma_params.schema Case` prints it.
+- `Domain.check_region(region)`: a `LoadingRegion` inside the box.
+- The example "Checks of a case"; "A run in YAML" uses `Case`.
 - `ParticleBCs` may leave faces unset (`x: {max: reflect}`); `over(default)` fills them from the run's conditions, and `is_complete`, `unset_faces` and `check_complete` tell what is missing.
 - `Species.particle_bcs`: a species' own conditions at the faces it names. `Species.temperatures(nvel)` and `thermal_speeds(nvel)`: per velocity component, from the loading's `temperatures` if given.
 - `plasma_params.loading`: `InitialLoading`, `DensityPerturbation` and `LoadingRegion`, moved from picnic.
@@ -28,6 +34,9 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `ParticleBCs.to_dict` writes an axis with both faces unset as `{min: null, max: null}` (it wrote `{}`, which `from_dict` refuses); found by the round-trip tests.
+- A temperature written in eV reads back as exactly the same number of joules (`with_unit_exact`: the shortest number in eV that reads back exactly, else joules; it could move by an ulp, and `0.03 eV` was written `0.029999999999999995 eV`); found by the new property-based round-trip tests of every group and of `Case`.
+- `Timing` with steps too small to change a large `t_start` in floating point raises a clear error.
 - `Domain.volume` is a method, `volume(radial_axis=None)`: a cylindrical domain gives its true volume about the radial axis the code names, and raises without one (it returned the Cartesian product).
 - `Timing.times()` returns a numpy array instead of a list.
 - `FieldBCs.from_dict` raises `ValueError` (not `AssertionError`) for an axis without `min` or `max`, names value, func and profile in its errors, and rejects keys other than x, y and z.

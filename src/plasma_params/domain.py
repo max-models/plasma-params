@@ -12,10 +12,13 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from plasma_params.base import Params
 from plasma_params.units import unit_field
+
+if TYPE_CHECKING:
+    from plasma_params.loading import LoadingRegion
 
 AXIS_NAMES = ("x", "y", "z")
 COORDINATES = ("cartesian", "cylindrical")
@@ -73,6 +76,19 @@ class Domain(Params):
                 f"coordinates are one of {COORDINATES}, got {self.coordinates!r}"
             )
 
+    @classmethod
+    def json_schema(cls) -> dict[str, Any]:
+        """Return the schema of the file form, with the allowed ``ndim`` and coordinates."""
+        from plasma_params.schema import dataclass_schema
+
+        return dataclass_schema(
+            cls,
+            {
+                "ndim": {"enum": [1, 2, 3], "default": 1},
+                "coordinates": {"enum": list(COORDINATES), "default": "cartesian"},
+            },
+        )
+
     @property
     def axes(self) -> tuple[str, ...]:
         """Return the names of the axes, ``("x", "y")`` in 2D."""
@@ -112,6 +128,33 @@ class Domain(Params):
             length for axis, length in enumerate(self.lengths) if axis != radial_axis
         )
         return math.pi * (r_hi**2 - r_lo**2) * math.prod(others)
+
+    def check_region(self, region: LoadingRegion) -> None:
+        """Raise ``ValueError`` unless ``region`` lies in the box (faces included).
+
+        A region with one bound applies it to every axis; the whole domain always fits.
+        """
+        if region.is_whole_domain:
+            return
+        lower = per_axis(
+            region.lower_bound[0]
+            if len(region.lower_bound) == 1
+            else region.lower_bound,
+            self.ndim,
+            "the region's lower_bound",
+        )
+        upper = per_axis(
+            region.upper_bound[0]
+            if len(region.upper_bound) == 1
+            else region.upper_bound,
+            self.ndim,
+            "the region's upper_bound",
+        )
+        if not (self.contains(lower) and self.contains(upper)):
+            raise ValueError(
+                f"the region from {lower} to {upper} m leaves the domain from "
+                f"{self.lower_bound} to {self.upper_bound} m"
+            )
 
     def contains(self, point: Iterable[float]) -> bool:
         """Return whether ``point`` [m] (one coordinate per axis) is inside, faces included."""
