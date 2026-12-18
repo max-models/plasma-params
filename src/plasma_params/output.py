@@ -3,9 +3,9 @@
 ::
 
     Output(every=100)                                  # every product, every 100 steps, in memory
-    Output(path="run", every=10, products=["phi", "density"])  # two products, to files in run/
+    Output(path="run", every=10, products=["potential", "number_density"])  # two, to files
 
-The products are named by the code that writes them (picnic's ``phi``, SAPIC's mesh or
+The products are named by the code that writes them (picnic's ``potential``, SAPIC's mesh or
 particle dumps); this group holds only what every code honours: one interval for all products,
 the names to record and the place to write them. A code with its own output settings (picnic's
 ``monitor_seconds``) subclasses it.
