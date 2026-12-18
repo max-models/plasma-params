@@ -4,51 +4,37 @@
 
     Species("e-", number_density="1e16 m^-3", temperature="2 eV", particles_per_cell=100)
     Species("Ar+", temperature="300 K")
-    Species(name="heavy", mass="1e-25 kg", charge="1.602e-19 C")
+    Species("e-", mass="1e-29 kg")                        # an effective mass
+    Species(name="dust", mass="1e-15 kg", charge_number=-1000)  # a custom species
 
 Each code adds what only it needs (subcycling, speed limits, injection) in its own class.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 from plasma_params._types import ConfigDict
 from plasma_params.base import Params
-from plasma_params.loading import ELECTRON_VOLT, InitialLoading
+from plasma_params.constants import ELECTRON_VOLT, ELEMENTARY_CHARGE
+from plasma_params.loading import InitialLoading
+from plasma_params.particles import Particle, particle
 from plasma_params.units import unit_field, with_unit
-
-#: the elementary charge [C]
-ELEMENTARY_CHARGE = 1.602176634e-19
-
-
-def particle_mass_and_charge(particle: str) -> tuple[float, float]:
-    """Return the mass [kg] and charge [C] of a particle named as PlasmaPy reads it.
-
-    ``"e-"``, ``"p+"``, ``"H-"``, ``"Ar+"``, ``"Ar 2+"``, ``"D+"``; an atom without a charge
-    (``"Ar"``) is neutral.
-    """
-    from plasmapy.particles import Particle
-    from plasmapy.particles.exceptions import ChargeError
-
-    p = Particle(particle)
-    try:
-        charge = float(p.charge.si.value)
-    except (
-        ChargeError
-    ):  # pragma: no cover - older PlasmaPy raise for an atom without one
-        charge = 0.0
-    # an atom without a charge (``"Ar"``) is neutral; PlasmaPy gives it nan
-    return float(p.mass.si.value), 0.0 if charge != charge else charge
 
 
 @dataclass
 class Species(Params):
     """A species of markers.
 
-    ``particle`` names it as PlasmaPy reads it (``"e-"``, ``"Ar+"``), which gives the mass [kg]
-    and the charge [C]; ``mass`` or ``charge`` override them (an effective mass, a benchmark's
-    constants), and without a ``particle`` both are needed. ``name`` defaults to ``particle``.
+    ``particle`` names it (``"e-"``, ``"Ar+"``, ``"He-4 2+"``, read by
+    `plasma_params.particle`), which gives the mass [kg] and the charge; ``mass``,
+    ``charge`` [C] or ``charge_number`` (in elementary charges, any real number) override
+    them (an effective mass, a benchmark's constants). A *custom* species has no
+    ``particle``: it needs a ``name``, a ``mass`` and a charge (``charge`` or
+    ``charge_number``), and a code refuses it where it needs atomic data (collisions,
+    cross sections). ``name`` defaults to ``particle``.
+
     ``number_density`` [m^-3] and ``temperature`` [J, or eV and K] describe the plasma at the
     start; ``weight`` is the number of physical particles per marker and ``particles_per_cell``
     the markers per cell, either or both (a code derives the missing one from its grid).
@@ -59,25 +45,36 @@ class Species(Params):
     name: str = ""
     mass: float | None = unit_field("kg", None)
     charge: float | None = unit_field("C", None)
+    charge_number: float | None = None
     number_density: float = unit_field("m^-3", 0.0)
     temperature: float = unit_field("J", 0.0)
     weight: float | None = None
     particles_per_cell: int | None = None
     loading: InitialLoading | None = None
-    #: the fields that came from ``particle`` (left out of the file form)
+    #: the fields filled in from the others (left out of the file form)
     _derived: tuple[str, ...] = field(default=(), init=False, repr=False, compare=False)
 
     def normalize(self) -> None:
-        """Fill in the name, mass and charge, and read the loading."""
+        """Fill in the name, the mass and the charge, and read the loading."""
         if not self.name:
             self.name = self.particle
         derived = []
-        if self.particle and (self.mass is None or self.charge is None):
-            mass, charge = particle_mass_and_charge(self.particle)
-            for key, value in (("mass", mass), ("charge", charge)):
-                if getattr(self, key) is None:
-                    setattr(self, key, value)
-                    derived.append(key)
+        known = self.particle_data
+        if known is not None and self.mass is None:
+            self.mass = known.mass
+            derived.append("mass")
+        if self.charge_number is not None:
+            self.charge_number = float(self.charge_number)
+        if self.charge is None and self.charge_number is None and known is not None:
+            self.charge = known.charge
+            self.charge_number = float(known.charge_number or 0)
+            derived += ["charge", "charge_number"]
+        elif self.charge is None and self.charge_number is not None:
+            self.charge = self.charge_number * ELEMENTARY_CHARGE
+            derived.append("charge")
+        elif self.charge is not None and self.charge_number is None:
+            self.charge_number = self.charge / ELEMENTARY_CHARGE
+            derived.append("charge_number")
         self._derived = tuple(derived)
         if isinstance(self.loading, dict):
             self.loading = InitialLoading.from_value(self.loading)
@@ -91,17 +88,25 @@ class Species(Params):
             self.particles_per_cell = int(self.particles_per_cell)
 
     def validate(self) -> None:
-        """Check the mass, the amounts and the loading."""
+        """Check the mass, the charge, the amounts and the loading."""
         if self.mass is None or self.charge is None:
             raise ValueError(
-                f"species {self.name!r}: give a particle (such as 'e-' or 'Ar+') or both "
-                "mass and charge"
+                f"species {self.name!r}: give a particle (such as 'e-' or 'Ar+') or a "
+                "mass and a charge (charge or charge_number)"
             )
         if not self.name:
-            raise ValueError("a species needs a name or a particle")
+            raise ValueError("a custom species needs a name")
         if not self.mass > 0.0:
             raise ValueError(
                 f"species {self.name!r}: mass must be > 0, got {self.mass}"
+            )
+        assert self.charge_number is not None
+        if not math.isclose(
+            self.charge, self.charge_number * ELEMENTARY_CHARGE, rel_tol=1e-9
+        ):
+            raise ValueError(
+                f"species {self.name!r}: charge {self.charge} C is not charge_number "
+                f"{self.charge_number} elementary charges: give one of them"
             )
         for key in ("number_density", "temperature"):
             if not getattr(self, key) >= 0.0:
@@ -116,15 +121,25 @@ class Species(Params):
             )
 
     @property
-    def derived(self) -> tuple[str, ...]:
-        """Return the fields that came from ``particle`` (``"mass"``, ``"charge"``)."""
-        return self._derived
+    def particle_data(self) -> Particle | None:
+        """Return what ``particle`` names (symbol, element, isotope), None for a custom species."""
+        return particle(self.particle) if self.particle else None
 
     @property
-    def charge_number(self) -> float:
-        """Return the charge in units of the elementary charge."""
-        assert self.charge is not None
-        return self.charge / ELEMENTARY_CHARGE
+    def is_custom(self) -> bool:
+        """Return whether the species has no particle (only a mass and a charge)."""
+        return not self.particle
+
+    @property
+    def is_electron(self) -> bool:
+        """Return whether the species is the electron (also with an effective mass)."""
+        known = self.particle_data
+        return known is not None and known.symbol == "e-"
+
+    @property
+    def derived(self) -> tuple[str, ...]:
+        """Return the fields filled in from the others (``"mass"``, ``"charge"``, ...)."""
+        return self._derived
 
     @property
     def thermal_speed(self) -> float:
@@ -135,16 +150,19 @@ class Species(Params):
     def to_dict(self) -> ConfigDict:
         """Return the configuration-file form: temperature in eV, without unset values.
 
-        The mass and the charge are left out when they come from ``particle``.
+        The mass and the charge are left out where they were filled in from the others.
         """
         params: ConfigDict = {}
         if self.particle:
             params["particle"] = self.particle
         if self.name != self.particle:
             params["name"] = self.name
-        for key, unit in (("mass", "kg"), ("charge", "C")):
-            if key not in self._derived:
-                params[key] = with_unit(getattr(self, key), unit)
+        if "mass" not in self._derived:
+            params["mass"] = with_unit(self.mass, "kg")
+        if "charge" not in self._derived:
+            params["charge"] = with_unit(self.charge, "C")
+        if "charge_number" not in self._derived:
+            params["charge_number"] = self.charge_number
         params["number_density"] = with_unit(self.number_density, "m^-3")
         params["temperature"] = with_unit(self.temperature / ELECTRON_VOLT, "eV")
         if self.weight is not None:

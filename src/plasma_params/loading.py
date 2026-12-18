@@ -21,10 +21,8 @@ from typing import Any
 
 from plasma_params._types import ConfigDict
 from plasma_params.base import Params
+from plasma_params.constants import ELECTRON_VOLT
 from plasma_params.units import to_unit, unit_field, with_unit
-
-#: 1 eV in J
-ELECTRON_VOLT = 1.602176634e-19
 
 
 def temperatures_to_eV(temperatures: tuple[float, ...]) -> list[str]:

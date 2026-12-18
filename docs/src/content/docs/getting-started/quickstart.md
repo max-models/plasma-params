@@ -36,6 +36,7 @@ from plasma_params import Domain, RandomParams, Species, Timing
 domain = Domain(ndim=2, upper_bound=["5 cm", "2 cm"])
 time = Timing(t_end="10 ns", num_steps=1000)  # dt = 10 ps
 electrons = Species("e-", number_density="1e16 m^-3", temperature="2 eV")
+dust = Species(name="dust", mass="1e-15 kg", charge_number=-1000)  # a custom species
 random = RandomParams(seed=7)
 ```
 

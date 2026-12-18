@@ -25,7 +25,6 @@ dependencies = [
   "astropy",
   "numpy",
   # the mass and charge of a species named by its particle ("e-", "Ar+"): imported only then
-  "plasmapy",
   # the expressions of boundary values (x, y, z, t): imported only when one is given
   "sympy",
 ]

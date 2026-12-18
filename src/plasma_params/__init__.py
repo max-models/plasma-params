@@ -6,7 +6,8 @@ Each group of parameters is in a module of its own:
 * `plasma_params.boundary`: the conditions on the faces of the box (`FieldBCs`, `ParticleBCs`),
 * `plasma_params.domain`: the box (`Domain`),
 * `plasma_params.timing`: the time axis (`Timing`),
-* `plasma_params.species`: the particle species (`Species`),
+* `plasma_params.particles`: particles by name (`particle`: mass, charge, element),
+* `plasma_params.species`: the particle species (`Species`), also custom ones,
 * `plasma_params.loading`: how markers are placed at the start (`InitialLoading`),
 * `plasma_params.rng`: the random numbers (`RandomParams`).
 
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
     )
     from plasma_params.domain import Domain
     from plasma_params.loading import DensityPerturbation, InitialLoading, LoadingRegion
+    from plasma_params.particles import Particle, particle
     from plasma_params.rng import RandomParams
     from plasma_params.species import Species
     from plasma_params.timing import Timing
@@ -60,6 +62,8 @@ _MODULES = {
     "DensityPerturbation": "loading",
     "InitialLoading": "loading",
     "LoadingRegion": "loading",
+    "Particle": "particles",
+    "particle": "particles",
     "RandomParams": "rng",
     "Species": "species",
     "Timing": "timing",
@@ -76,6 +80,7 @@ __all__ = [
     "InitialLoading",
     "LoadingRegion",
     "Neumann",
+    "Particle",
     "ParticleBC",
     "ParticleBCs",
     "Periodic",
@@ -83,6 +88,7 @@ __all__ = [
     "Species",
     "SymbolicSpaceFunction",
     "Timing",
+    "particle",
 ]
 
 
