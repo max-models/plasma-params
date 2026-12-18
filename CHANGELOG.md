@@ -12,6 +12,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `plasma_params.species.Species`: a particle species, with mass and charge from the particle name, density, temperature, marker weight and particles per cell. A custom species has no particle: a name, a mass and a charge (`charge` in C or `charge_number`, any real number); `is_custom`, `is_electron` and `particle_data` tell what it is.
 - `plasma_params.particle` (`plasma_params.particles`): particles by name (`"e-"`, `"Ar+"`, `"He-4 2+"`) with their mass, charge, element and isotope, moved from plasmacoll; it gives PlasmaPy's masses without PlasmaPy, which is no longer a dependency.
 - `plasma_params.constants`: the elementary charge and the electronvolt.
+- `ParticleBCs` may leave faces unset (`x: {max: reflect}`); `over(default)` fills them from the run's conditions, and `is_complete`, `unset_faces` and `check_complete` tell what is missing.
+- `Species.particle_bcs`: a species' own conditions at the faces it names. `Species.temperatures(nvel)` and `thermal_speeds(nvel)`: per velocity component, from the loading's `temperatures` if given.
 - `plasma_params.loading`: `InitialLoading`, `DensityPerturbation` and `LoadingRegion`, moved from picnic.
 - `plasma_params.rng.RandomParams`: the seed and the bit generator, with independent streams per offset.
 - `Params.normalize`, the step between the unit conversion and `validate`, and `Params.from_value` (`None`, an instance or its mapping).

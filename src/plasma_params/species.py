@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 
 from plasma_params._types import ConfigDict
 from plasma_params.base import Params
+from plasma_params.boundary.particle import ParticleBCs
 from plasma_params.constants import ELECTRON_VOLT, ELEMENTARY_CHARGE
 from plasma_params.loading import InitialLoading
 from plasma_params.particles import Particle, particle
@@ -38,7 +39,10 @@ class Species(Params):
     ``number_density`` [m^-3] and ``temperature`` [J, or eV and K] describe the plasma at the
     start; ``weight`` is the number of physical particles per marker and ``particles_per_cell``
     the markers per cell, either or both (a code derives the missing one from its grid).
-    ``loading`` places the markers (`InitialLoading`).
+    ``loading`` places the markers (`InitialLoading`); its per-component ``temperatures``,
+    if given, replace ``temperature`` for the velocity distribution (`temperatures`).
+    ``particle_bcs`` are the species' own conditions at the faces: the faces it names
+    override the run's, the others keep them (`ParticleBCs.over`).
     """
 
     particle: str = ""
@@ -51,6 +55,7 @@ class Species(Params):
     weight: float | None = None
     particles_per_cell: int | None = None
     loading: InitialLoading | None = None
+    particle_bcs: ParticleBCs | None = None
     #: the fields filled in from the others (left out of the file form)
     _derived: tuple[str, ...] = field(default=(), init=False, repr=False, compare=False)
 
@@ -78,6 +83,8 @@ class Species(Params):
         self._derived = tuple(derived)
         if isinstance(self.loading, dict):
             self.loading = InitialLoading.from_value(self.loading)
+        if isinstance(self.particle_bcs, dict):
+            self.particle_bcs = ParticleBCs.from_value(self.particle_bcs)
         if self.weight is not None:
             self.weight = float(self.weight)
         if self.particles_per_cell is not None:
@@ -119,6 +126,12 @@ class Species(Params):
             raise TypeError(
                 f"species {self.name!r}: loading is an InitialLoading or its mapping"
             )
+        if self.particle_bcs is not None and not isinstance(
+            self.particle_bcs, ParticleBCs
+        ):
+            raise TypeError(
+                f"species {self.name!r}: particle_bcs is a ParticleBCs or its mapping"
+            )
 
     @property
     def particle_data(self) -> Particle | None:
@@ -143,9 +156,29 @@ class Species(Params):
 
     @property
     def thermal_speed(self) -> float:
-        """Return ``sqrt(T / m)`` [m/s]."""
+        """Return ``sqrt(T / m)`` [m/s] of the isotropic ``temperature``."""
         assert self.mass is not None
         return (self.temperature / self.mass) ** 0.5
+
+    def temperatures(self, nvel: int) -> tuple[float, ...]:
+        """Return the temperature [J] of each of ``nvel`` velocity components.
+
+        The loading's ``temperatures`` if given (checked against ``nvel``), else
+        ``temperature`` for every component.
+        """
+        if self.loading is not None and self.loading.temperatures is not None:
+            if len(self.loading.temperatures) != nvel:
+                raise ValueError(
+                    f"species {self.name!r}: loading.temperatures has "
+                    f"{len(self.loading.temperatures)} values for {nvel} velocity components"
+                )
+            return self.loading.temperatures
+        return (self.temperature,) * nvel
+
+    def thermal_speeds(self, nvel: int) -> tuple[float, ...]:
+        """Return ``sqrt(T / m)`` [m/s] of each of ``nvel`` velocity components."""
+        assert self.mass is not None
+        return tuple((t / self.mass) ** 0.5 for t in self.temperatures(nvel))
 
     def to_dict(self) -> ConfigDict:
         """Return the configuration-file form: temperature in eV, without unset values.
@@ -171,6 +204,8 @@ class Species(Params):
             params["particles_per_cell"] = self.particles_per_cell
         if self.loading is not None:
             params["loading"] = self.loading.to_dict()
+        if self.particle_bcs is not None:
+            params["particle_bcs"] = self.particle_bcs.to_dict()
         return params
 
     @classmethod
