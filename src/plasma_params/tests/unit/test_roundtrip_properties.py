@@ -1,0 +1,248 @@
+"""Every group survives its file form, for generated values (Hypothesis)."""
+
+import json
+import os
+
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from plasma_params import (
+    Case,
+    DensityPerturbation,
+    Dirichlet,
+    Domain,
+    FieldBCs,
+    InitialLoading,
+    LoadingRegion,
+    Neumann,
+    ParticleBC,
+    ParticleBCs,
+    Periodic,
+    RandomParams,
+    Species,
+    Timing,
+)
+from plasma_params.rng import GENERATORS
+from plasma_params.testing import assert_roundtrip
+
+pytestmark = pytest.mark.filterwarnings("ignore")
+#: more examples for a deeper search: ROUNDTRIP_EXAMPLES=5000 uv run pytest -k roundtrip
+SETTINGS = settings(
+    max_examples=int(os.environ.get("ROUNDTRIP_EXAMPLES", "60")), deadline=None
+)
+
+#: positive magnitudes over the range a plasma run spans, and beyond
+POSITIVE = st.floats(min_value=1e-30, max_value=1e30)
+SIGNED = st.one_of(POSITIVE, POSITIVE.map(lambda v: -v), st.just(0.0))
+NONNEGATIVE = st.one_of(st.just(0.0), POSITIVE)
+PARTICLES = ["e-", "e+", "p+", "D+", "Ar+", "Ar 2+", "He-4 2+", "Ar", "H-"]
+
+
+def assert_file_roundtrip(obj):
+    """Round-trip through ``to_dict`` and through JSON text, as a file holds it."""
+    assert_roundtrip(obj)
+    text = json.dumps(obj.to_dict())
+    assert type(obj).from_dict(json.loads(text)) == obj
+
+
+@st.composite
+def domains(draw, ndim=None):
+    ndim = draw(st.integers(1, 3)) if ndim is None else ndim
+    lower = draw(st.lists(st.floats(-1e3, 1e3), min_size=ndim, max_size=ndim))
+    lengths = draw(st.lists(st.floats(1e-9, 1e3), min_size=ndim, max_size=ndim))
+    upper = [lo + length for lo, length in zip(lower, lengths, strict=True)]
+    coordinates = draw(st.sampled_from(["cartesian", "cylindrical"]))
+    return Domain(
+        ndim=ndim, lower_bound=lower, upper_bound=upper, coordinates=coordinates
+    )
+
+
+@st.composite
+def timings(draw):
+    dt = draw(POSITIVE)
+    num_steps = draw(st.integers(0, 10**7))
+    t_start = draw(st.one_of(st.just(0.0), st.floats(0.0, 1e3).map(lambda v: v * dt)))
+    given_ = draw(st.sampled_from(["dt_steps", "dt_end", "end_steps"]))
+    timing = Timing(dt=dt, num_steps=num_steps, t_start=t_start)
+    if given_ == "dt_end":
+        return Timing(dt=dt, t_end=timing.t_end, t_start=t_start)
+    if given_ == "end_steps" and num_steps:
+        return Timing(t_end=timing.t_end, num_steps=num_steps, t_start=t_start)
+    return timing
+
+
+perturbations = st.builds(
+    DensityPerturbation,
+    amplitude=st.floats(-0.3, 0.3),
+    mode=st.integers(1, 10),
+    axis=st.integers(0, 2),
+    phase=st.floats(-10.0, 10.0),
+)
+
+
+@st.composite
+def loadings(draw, ndim=3):
+    quiet = draw(st.booleans())
+    return InitialLoading(
+        drift=draw(st.lists(st.floats(-1e8, 1e8), max_size=3)),
+        temperatures=draw(
+            st.one_of(st.none(), st.lists(NONNEGATIVE, min_size=3, max_size=3))
+        ),
+        quiet=quiet,
+        velocity_bases=draw(
+            st.one_of(st.none(), st.lists(st.integers(2, 50), min_size=3, max_size=3))
+        )
+        if quiet
+        else None,
+        perturbations=draw(
+            st.lists(perturbations.filter(lambda p: p.axis < ndim), max_size=3)
+        ),
+        jitter=draw(st.one_of(st.just(0.0), st.floats(0.0, 0.5))),
+    )
+
+
+@st.composite
+def species(draw, ndim=3, name=None):
+    common = {
+        "number_density": draw(NONNEGATIVE),
+        "temperature": draw(NONNEGATIVE),
+        "weight": draw(st.one_of(st.none(), POSITIVE)),
+        "particles_per_cell": draw(st.one_of(st.none(), st.integers(1, 10**6))),
+        "loading": draw(st.one_of(st.none(), loadings(ndim))),
+    }
+    if draw(st.booleans()):
+        particle = draw(st.sampled_from(PARTICLES))
+        extra = draw(
+            st.sampled_from(
+                [{}, {"mass": draw(POSITIVE)}, {"charge_number": draw(SIGNED)}]
+            )
+        )
+        return Species(particle, name=name or particle, **extra, **common)
+    return Species(
+        name=name or draw(st.text("abcdefgh", min_size=1, max_size=8)),
+        mass=draw(POSITIVE),
+        charge_number=draw(SIGNED),
+        **common,
+    )
+
+
+@st.composite
+def regions(draw):
+    ndim = draw(st.integers(1, 3))
+    if draw(st.booleans()):
+        return LoadingRegion()
+    lower = draw(st.lists(st.floats(-1e3, 1e3), min_size=ndim, max_size=ndim))
+    lengths = draw(st.lists(st.floats(0.0, 1e3), min_size=ndim, max_size=ndim))
+    upper = [lo + length for lo, length in zip(lower, lengths, strict=True)]
+    return LoadingRegion(lower_bound=lower, upper_bound=upper)
+
+
+constant_faces = st.one_of(
+    st.floats(-1e6, 1e6).map(Dirichlet), st.floats(-1e6, 1e6).map(Neumann)
+)
+
+
+@st.composite
+def boundaries(draw, ndim=None):
+    """Return field and particle conditions on ``ndim`` axes, periodic on the same axes."""
+    ndim = draw(st.integers(1, 3)) if ndim is None else ndim
+    field_axes, particle_axes = [], []
+    for _ in range(ndim):
+        if draw(st.booleans()):
+            field_axes.append(Periodic())
+            particle_axes.append(ParticleBC.PERIODIC)
+        else:
+            field_axes.append((draw(constant_faces), draw(constant_faces)))
+            walls = st.sampled_from(
+                [ParticleBC.KILL, ParticleBC.REFLECT, ParticleBC.REINJECT]
+            )
+            particle_axes.append((draw(walls), draw(walls)))
+    return FieldBCs(*field_axes), ParticleBCs(*particle_axes)
+
+
+@st.composite
+def cases(draw):
+    domain = draw(domains())
+    field_bcs, particle_bcs = draw(boundaries(domain.ndim))
+    names = draw(
+        st.lists(st.text("abcdefgh", min_size=1, max_size=6), max_size=3, unique=True)
+    )
+    return Case(
+        domain=domain,
+        timing=draw(st.one_of(st.none(), timings())),
+        species=[draw(species(domain.ndim, name)) for name in names],
+        field_bcs=draw(st.one_of(st.none(), st.just(field_bcs))),
+        particle_bcs=draw(st.one_of(st.none(), st.just(particle_bcs))),
+        random=draw(
+            st.one_of(
+                st.none(),
+                st.builds(
+                    RandomParams,
+                    seed=st.one_of(st.none(), st.integers(0, 2**63)),
+                    generator=st.sampled_from(GENERATORS),
+                ),
+            )
+        ),
+    )
+
+
+@SETTINGS
+@given(domains())
+def test_domain(domain):
+    assert_file_roundtrip(domain)
+
+
+@SETTINGS
+@given(timings())
+def test_timing(timing):
+    assert_file_roundtrip(timing)
+
+
+@SETTINGS
+@given(perturbations)
+def test_density_perturbation(perturbation):
+    assert_file_roundtrip(perturbation)
+
+
+@SETTINGS
+@given(loadings())
+def test_initial_loading(loading):
+    assert_file_roundtrip(loading)
+
+
+@SETTINGS
+@given(regions())
+def test_loading_region(region):
+    assert_file_roundtrip(region)
+
+
+@SETTINGS
+@given(species())
+def test_species(s):
+    assert_file_roundtrip(s)
+
+
+@SETTINGS
+@given(
+    st.builds(
+        RandomParams,
+        seed=st.one_of(st.none(), st.integers(0, 2**63)),
+        generator=st.sampled_from(GENERATORS),
+    )
+)
+def test_random_params(random):
+    assert_file_roundtrip(random)
+
+
+@SETTINGS
+@given(boundaries())
+def test_boundaries(bcs):
+    for group in bcs:
+        assert_file_roundtrip(group)
+
+
+@SETTINGS
+@given(cases())
+def test_case(case):
+    assert_file_roundtrip(case)

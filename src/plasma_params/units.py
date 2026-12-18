@@ -305,6 +305,39 @@ def with_unit(value: Any, unit: str) -> Any:
     return f"{_number(value)} {unit}".rstrip()
 
 
+def with_unit_exact(value: Any, unit: str, stored_unit: str) -> Any:
+    """Return ``value`` (in ``stored_unit``) written in ``unit``, reading back exactly.
+
+    A temperature stored in J and written in eV goes through a division and, when read, a
+    multiplication, which can move it by an ulp; this writes the nearest number in ``unit``
+    that reads back as ``value`` (the shortest of those near it), or ``value`` in
+    ``stored_unit`` when there is none. A
+    sequence gives a list, ``None`` stays ``None``.
+    """
+    if value is None:
+        return None
+    if isinstance(value, (list, tuple, np.ndarray)):
+        return [with_unit_exact(item, unit, stored_unit) for item in value]
+    value = float(value)
+    if value == 0.0 or not math.isfinite(value):
+        return with_unit(value, unit)
+    guess = value / float(to_unit(f"1 {unit}", stored_unit))
+    candidates = [guess]
+    for direction in (math.inf, -math.inf):
+        step = guess
+        for _ in range(4):
+            step = math.nextafter(step, direction)
+            candidates.append(step)
+    exact = [
+        text
+        for text in (with_unit(candidate, unit) for candidate in candidates)
+        if to_unit(text, stored_unit) == value
+    ]
+    if exact:
+        return min(exact, key=len)  # "0.03 eV", not "0.029999999999999995 eV"
+    return with_unit(value, stored_unit)  # no number in unit reads back exactly
+
+
 def describe(value: Any, unit: str) -> str:
     """Return ``value`` in ``unit`` for printing, e.g. ``1e-10 s``."""
     if value is None:

@@ -32,6 +32,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A temperature written in eV reads back as exactly the same number of joules (`with_unit_exact`: the shortest number in eV that reads back exactly, else joules; it could move by an ulp, and `0.03 eV` was written `0.029999999999999995 eV`); found by the new property-based round-trip tests of every group and of `Case`.
+- `Timing` with steps too small to change a large `t_start` in floating point raises a clear error.
 - `Domain.volume` is a method, `volume(radial_axis=None)`: a cylindrical domain gives its true volume about the radial axis the code names, and raises without one (it returned the Cartesian product).
 - `Timing.times()` returns a numpy array instead of a list.
 - `FieldBCs.from_dict` raises `ValueError` (not `AssertionError`) for an axis without `min` or `max`, names value, func and profile in its errors, and rejects keys other than x, y and z.

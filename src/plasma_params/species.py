@@ -18,10 +18,10 @@ from dataclasses import dataclass, field
 from plasma_params import scales
 from plasma_params._types import ConfigDict
 from plasma_params.base import Params
-from plasma_params.constants import ELECTRON_VOLT, ELEMENTARY_CHARGE
+from plasma_params.constants import ELEMENTARY_CHARGE
 from plasma_params.loading import InitialLoading
 from plasma_params.particles import Particle, particle
-from plasma_params.units import unit_field, with_unit
+from plasma_params.units import unit_field, with_unit, with_unit_exact
 
 
 @dataclass
@@ -182,7 +182,7 @@ class Species(Params):
         if "charge_number" not in self._derived:
             params["charge_number"] = self.charge_number
         params["number_density"] = with_unit(self.number_density, "m^-3")
-        params["temperature"] = with_unit(self.temperature / ELECTRON_VOLT, "eV")
+        params["temperature"] = with_unit_exact(self.temperature, "eV", "J")
         if self.weight is not None:
             params["weight"] = self.weight
         if self.particles_per_cell is not None:

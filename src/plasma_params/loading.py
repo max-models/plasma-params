@@ -21,13 +21,12 @@ from typing import Any
 
 from plasma_params._types import ConfigDict
 from plasma_params.base import Params
-from plasma_params.constants import ELECTRON_VOLT
-from plasma_params.units import to_unit, unit_field, with_unit
+from plasma_params.units import to_unit, unit_field, with_unit, with_unit_exact
 
 
 def temperatures_to_eV(temperatures: tuple[float, ...]) -> list[str]:
     """Return temperatures [J] as the strings of a file, in eV."""
-    return [with_unit(t / ELECTRON_VOLT, "eV") for t in temperatures]
+    return with_unit_exact(list(temperatures), "eV", "J")
 
 
 @dataclass(frozen=True)
