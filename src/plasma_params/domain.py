@@ -222,7 +222,9 @@ class UniformGrid(Domain):
         """Return one periodic flag per axis from flags, `FieldBCs` or None (all bounded)."""
         if periodic is None:
             return (False,) * self.ndim
-        flags = tuple(getattr(periodic, "periodic_axes", periodic))
+        axes = getattr(periodic, "periodic_axes", None)
+        source: Iterable[Any] = periodic if axes is None else axes  # type: ignore[assignment]
+        flags = tuple(source)
         if len(flags) != self.ndim:
             raise ValueError(
                 f"the grid has {self.ndim} axes, the periodic flags {len(flags)}"
