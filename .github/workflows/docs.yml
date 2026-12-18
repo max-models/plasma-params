@@ -28,10 +28,11 @@ jobs:
       smoke-paths: |
         getting-started/installation/index.html
         examples/index.html
-        examples/example-tutorial/index.html
+        examples/units-and-boundaries/index.html
         example-scripts/index.html
-        example-scripts/sine-wave/index.html
-        api/app/index.html
-        api/app/main/index.html
-        examples/example-tutorial/example_tutorial.ipynb
-        example-scripts/sine-wave/plot-1.png
+        example-scripts/rf-electrode/index.html
+        api/plasma_params/index.html
+        api/plasma_params/units/index.html
+        api/plasma_params/bc_params/index.html
+        examples/units-and-boundaries/units_and_boundaries.ipynb
+        example-scripts/rf-electrode/plot-1.png

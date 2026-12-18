@@ -1,28 +1,30 @@
 ---
 title: Installation
-description: Create a Python environment and install template-python.
+description: Install plasma-params from GitHub with uv.
 ---
 
-Install the package and its requirements with uv:
+In a project:
 
 ```bash
-uv sync
+uv add "plasma-params @ git+https://github.com/max-models/plasma-params"
 ```
 
-Run the code with:
+In an existing environment:
 
 ```bash
-template-python
+uv pip install "plasma-params @ git+https://github.com/max-models/plasma-params"
+```
+
+In a clone, for development:
+
+```bash
+uv sync --extra dev
 ```
 
 ## Optional extras
 
 | Extra  | Installs                                                |
 | ------ | ------------------------------------------------------- |
-| `test` | `pytest` and `coverage`                                 |
+| `test` | `pytest`, coverage and cunumpy                          |
 | `docs` | the notebook runner and griffe for the API reference    |
 | `dev`  | formatters and linters, plus the `test` and `docs` extras |
-
-```bash
-uv sync --extra dev
-```

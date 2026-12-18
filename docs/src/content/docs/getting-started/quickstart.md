@@ -1,44 +1,32 @@
 ---
 title: Quickstart
-description: Run the command line entry point of template-python.
+description: Units and boundary conditions in a few lines.
 ---
 
-First, ensure that `template-python` is [installed](/template-python/getting-started/installation/).
+First, ensure that `plasma-params` is [installed](/plasma-params/getting-started/installation/).
 
-## Basic usage
-
-After installation, you can run the application with:
-
-```bash
-template-python
-```
-
-which calls `app.main.main` and prints a greeting.
-
-## Use the package from Python
+## Units
 
 ```python
-from app.main import main
+import astropy.units as u
 
-main()
+from plasma_params.units import to_unit
+
+to_unit("0.1 ns", "s")  # 1e-10
+to_unit(2 * u.keV, "eV")  # 2000.0
+to_unit(1e-10, "s")  # a bare number is already in the declared unit
 ```
 
-See the [API reference](/template-python/api/app/) for every module and function.
-
-## Profiling
-
-template-python's coarse operations are [scope-profiler](https://github.com/max-models/scope-profiler)
-regions (`template_python.main` here), tagged with the opt-in tag `template_python`: they are
-off by default and cost a fraction of a microsecond per call. A code that profiles itself with
-scope-profiler turns them on with the tag:
+## Boundary conditions
 
 ```python
-import scope_profiler as sp
+from plasma_params import FieldBCs, FieldBoundaryCondition, ParticleBCs
 
-sp.setup(enable_tags=["template_python"])
+field = FieldBCs(
+    x_lower=FieldBoundaryCondition.dirichlet(5 * u.kV),
+    x_upper=FieldBoundaryCondition.dirichlet(0.0),
+)
+particles = ParticleBCs.absorbing(ndim=1)
 ```
 
-or without editing the code, with `SCOPE_PROFILER_ENABLE_TAGS=template_python`,
-`scope-profiler run --enable-tag template_python` or `enable_tags = ["template_python"]` in the
-TOML configuration. New regions use `@sp.profile("template_python.<name>", tags=PROFILE_TAGS)`
-with `PROFILE_TAGS` from the package's `_profiling` module.
+See the [API reference](/plasma-params/api/plasma_params/) for every class and function.

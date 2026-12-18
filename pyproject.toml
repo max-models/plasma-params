@@ -3,13 +3,12 @@ build-backend = "setuptools.build_meta"
 requires = [ "setuptools", "wheel" ]
 
 [project]
-name = "template-python"
+name = "plasma-params"
 version = "0.1.0"
-description = "Template python repository."
+description = "Shared run parameters of plasma codes: physical units and boundary conditions, read from Python or YAML."
 readme = "README.md"
-keywords = [ "python" ]
-license = { file = "LICENSE.txt" }
-authors = [ { name = "Max" } ]
+keywords = [ "boundary conditions", "parameters", "plasma", "units" ]
+authors = [ { name = "Max Lindqvist" } ]
 requires-python = ">=3.10"
 classifiers = [
   "Development Status :: 3 - Alpha",
@@ -23,8 +22,10 @@ classifiers = [
 # PyPI rejects direct references (name @ git+...), so only version ranges go here; the
 # max-models packages come from their devel branches through [tool.uv.sources]
 dependencies = [
+  "astropy",
   "numpy",
-  "scope-profiler>=0.9.0",
+  # the expressions of boundary values (x, y, z, t): imported only when one is given
+  "sympy",
 ]
 optional-dependencies.dev = [
   "jupyterlab",
@@ -32,7 +33,7 @@ optional-dependencies.dev = [
   "pyproject-fmt",
   "pyright",
   "ruff",
-  "template-python[docs,test]",
+  "plasma-params[docs,test]",
 ]
 optional-dependencies.docs = [
   "griffe",
@@ -41,9 +42,9 @@ optional-dependencies.docs = [
   "nbclient>=0.11",
   "nbformat>=5.11.1",
 ]
-optional-dependencies.test = [ "pytest", "pytest-cov" ]
-urls.Source = "https://github.com/max-models/template-python"
-scripts.template-python = "app.main:main"
+# cunumpy: the test that CuPy arrays are read on the host (its fake CuPy)
+optional-dependencies.test = [ "cunumpy", "pytest", "pytest-cov" ]
+urls.Source = "https://github.com/max-models/plasma-params"
 
 [tool.setuptools]
 package-data."*" = [ "py.typed" ]
@@ -74,7 +75,7 @@ ini_options.addopts = "-ra"
 
 [tool.coverage]
 run.omit = [ "*/tests/*" ]
-run.source = [ "app" ]
+run.source = [ "plasma_params" ]
 report.show_missing = true
 
 # PRs to devel test against the devel branches of the max-models packages (pinned in
@@ -82,4 +83,4 @@ report.show_missing = true
 [tool.uv.sources]
 # one entry per max-models package in [project], spelled exactly like this in every repo:
 # cunumpy = { git = "https://github.com/max-models/cunumpy", branch = "devel" }
-scope-profiler = { git = "https://github.com/max-models/scope-profiler", branch = "devel" }
+cunumpy = { git = "https://github.com/max-models/cunumpy", branch = "devel" }

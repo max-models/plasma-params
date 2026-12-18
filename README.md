@@ -1,112 +1,100 @@
-# template-python
-
-
 <!-- README.md is generated from README.qmd: edit the .qmd and run `make readme`. -->
 
-[![Tests](https://github.com/max-models/template-python/actions/workflows/test_pytest.yml/badge.svg)](https://github.com/max-models/template-python/actions/workflows/test_pytest.yml)
-[![Static
-analysis](https://github.com/max-models/template-python/actions/workflows/static_analysis.yml/badge.svg)](https://github.com/max-models/template-python/actions/workflows/static_analysis.yml)
-[![Docs](https://github.com/max-models/template-python/actions/workflows/docs.yml/badge.svg)](https://max-models.github.io/template-python/)
-[![codecov](https://codecov.io/gh/max-models/template-python/branch/main/graph/badge.svg)](https://codecov.io/gh/max-models/template-python)
-[![PyPI](https://img.shields.io/pypi/v/template-python.png)](https://pypi.org/project/template-python/)
-[![Python](https://img.shields.io/pypi/pyversions/template-python.png)](https://pypi.org/project/template-python/)
+[![Tests](https://github.com/max-models/plasma-params/actions/workflows/test_pytest.yml/badge.svg)](https://github.com/max-models/plasma-params/actions/workflows/test_pytest.yml)
+[![Static analysis](https://github.com/max-models/plasma-params/actions/workflows/static_analysis.yml/badge.svg)](https://github.com/max-models/plasma-params/actions/workflows/static_analysis.yml)
+[![Docs](https://github.com/max-models/plasma-params/actions/workflows/docs.yml/badge.svg)](https://max-models.github.io/plasma-params/)
+[![codecov](https://codecov.io/gh/max-models/plasma-params/branch/main/graph/badge.svg)](https://codecov.io/gh/max-models/plasma-params)
+[![PyPI](https://img.shields.io/pypi/v/plasma-params)](https://pypi.org/project/plasma-params/)
+[![Python](https://img.shields.io/pypi/pyversions/plasma-params)](https://pypi.org/project/plasma-params/)
 
-Template repository for Python projects: a `src/` package with a console
-entry point, `pytest` tests, GitHub Actions for tests, static analysis,
-example notebooks, documentation and PyPI publishing, and an
-[Astro](https://astro.build/) +
-[Starlight](https://starlight.astro.build/) documentation site.
+Shared run parameters of the max-models plasma codes ([picnic](https://github.com/max-models/picnic),
+[SAPIC](https://github.com/sapic-lpgp/sapic), [plasmacoll](https://github.com/max-models/plasmacoll) and others):
 
-Documentation: <https://max-models.github.io/template-python/>
+- **Units** (`plasma_params.units`): physical settings given as astropy quantities, strings such as
+  `"0.1 ns"` or bare numbers, stored as plain floats in the unit a code declares.
+- **Boundary conditions** (`plasma_params.bc_params`): `FieldBCs` and `ParticleBCs` for each face of a
+  box, with values that are numbers, expressions of x, y, z and t (`SymbolicSpaceFunction`) or
+  tabulated profiles (`FaceProfile`).
 
-## Use the template
+The classes only describe a run; each code decides what it supports. They read and write plain
+dictionaries, so the same setup works from Python and from a YAML file.
 
-Create a repository from this template, then rename the package:
-
-``` bash
-bash setup_project.sh my-app
-rm setup_project.sh
-```
-
-This replaces `template-python` with `my-app` everywhere, moves
-`src/app` to `src/my_app`, and points the entry point, tests and docs at
-it.
+Documentation: <https://max-models.github.io/plasma-params/>
 
 ## Install
 
-With [uv](https://docs.astral.sh/uv/):
+With [uv](https://docs.astral.sh/uv/), from GitHub:
 
-``` bash
-make install    # uv sync --extra dev, plus the pre-commit hooks
-uv run template-python
+```bash
+uv add "plasma-params @ git+https://github.com/max-models/plasma-params"
 ```
 
-Install the code and requirements with uv:
+or in an existing environment:
 
-``` bash
-uv sync
+```bash
+uv pip install "plasma-params @ git+https://github.com/max-models/plasma-params"
 ```
 
-Run the code with:
+## Example
 
-``` bash
-template-python
-```
+```python
+import astropy.units as u
 
-The `test`, `docs` and `dev` extras install the test runner, the
-documentation tooling and the linters:
+from plasma_params import FieldBCs, FieldBoundaryCondition, ParticleBCs
+from plasma_params.units import to_unit
 
-``` bash
-uv sync --extra dev
+dt = to_unit("0.1 ns", "s")  # 1e-10
+
+field = FieldBCs(
+    x_lower=FieldBoundaryCondition.dirichlet(5 * u.kV),
+    x_upper=FieldBoundaryCondition.dirichlet(0.0),
+)
+particles = ParticleBCs.absorbing(ndim=1)
 ```
 
 ## Development
 
-Formatting and linting use [ruff](https://docs.astral.sh/ruff/), type
-checking [pyright](https://microsoft.github.io/pyright/), run by
-[pre-commit](https://pre-commit.com/) and in CI:
+Formatting and linting use [ruff](https://docs.astral.sh/ruff/), type checking
+[pyright](https://microsoft.github.io/pyright/), run by [pre-commit](https://pre-commit.com/)
+and in CI:
 
-``` bash
+```bash
 make lint     # ruff check, ruff format --check, pyright
 make test     # pytest with coverage
 ```
 
-Commit messages follow [Conventional
-Commits](https://www.conventionalcommits.org/); see
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/); see
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Build docs
 
-The documentation in `docs/` is an Astro + Starlight site: hand-written
-pages, the notebooks in `tutorials/` executed and published as pages,
-complete Python scripts in `examples/` published with their plots, and
-the API reference generated from the docstrings with
-[starlight-pydocs](https://ewels.github.io/starlight-pydocs/). It needs
+The documentation in `docs/` is an Astro + Starlight site: hand-written pages, the notebooks
+in `tutorials/` executed and published as pages, complete Python scripts in `examples/`
+published with their plots, and the API reference generated from the
+docstrings with [starlight-pydocs](https://ewels.github.io/starlight-pydocs/). It needs
 Node 22 or newer.
 
-``` bash
+```bash
 make docs-install     # npm packages and the Python docs extra
 make docs-notebooks   # execute tutorials/*.ipynb and convert them to pages
 make docs-examples    # run examples/*.py and publish their plots
-make docs-dev         # live preview at http://localhost:4321/template-python/
+make docs-dev         # live preview at http://localhost:4321/plasma-params/
 make docs-build       # the static site in docs/dist
 ```
 
 ## Build the README
 
-`README.md` is rendered from `README.qmd` with
-[Quarto](https://quarto.org/):
+`README.md` is rendered from `README.qmd` with [Quarto](https://quarto.org/):
 
-``` bash
+```bash
 make readme
 ```
 
 ## Releases
 
-Before merging a release to `main`, update the version in
-`pyproject.toml`, `src/app/__init__.py` and `CITATION.cff` (including
-its release date), and add the release notes to `CHANGELOG.md`. The push
-to `main` creates a GitHub release with a `vX.Y.Z` tag and publishes the
-package to PyPI with trusted publishing (OIDC). The one-time PyPI and
-GitHub configuration is described in the [publishing
-tutorial](https://max-models.github.io/template-python/development/publishing/).
+Before merging a release to `main`, update the version in `pyproject.toml`,
+`src/plasma_params/__init__.py` and `CITATION.cff` (including its release date), and add the release
+notes to `CHANGELOG.md`. The push to `main` creates a GitHub release with a `vX.Y.Z` tag and
+publishes the package to PyPI with trusted publishing (OIDC). The one-time PyPI and GitHub
+configuration is described in the
+[publishing tutorial](https://max-models.github.io/plasma-params/development/publishing/).
