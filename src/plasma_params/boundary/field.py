@@ -1,0 +1,260 @@
+"""Conditions on the potential at the faces of the box: `Dirichlet`, `Neumann`, `Periodic`."""
+
+from __future__ import annotations
+
+from dataclasses import InitVar, dataclass
+from typing import Any, ClassVar, Literal
+
+from plasma_params._types import Array, ConfigDict, ConfigValue
+from plasma_params.base import Params
+from plasma_params.boundary.axes import AxisConditions
+from plasma_params.boundary.values import (
+    SIDES,
+    BoundaryValue,
+    FaceProfile,
+    SymbolicSpaceFunction,
+    boundary_value,
+    evaluate_value,
+    value_to_dict,
+)
+
+BCTypeField = Literal["dirichlet", "neumann", "periodic"]
+
+
+@dataclass(frozen=True)
+class FieldBoundaryCondition(Params):
+    """A condition on the potential at one face, with a value (see `boundary_value`).
+
+    ``value`` is a number in the unit of the class, a Quantity or a string such as ``"5 kV"``
+    (stored in the class unit), an expression of ``x``, ``y``, ``z`` (in ``length_unit``) and
+    ``t`` [s] in ``unit`` (default: the class unit), a `SymbolicSpaceFunction` or a
+    `FaceProfile`.
+    """
+
+    bc_type: ClassVar[BCTypeField]
+    #: the unit of the value
+    default_unit: ClassVar[str] = ""
+
+    value: BoundaryValue = 0.0
+    unit: InitVar[str | None] = None
+    length_unit: InitVar[str] = "m"
+
+    def __post_init__(  # type: ignore[override]
+        self, unit: str | None = None, length_unit: str = "m"
+    ) -> None:
+        """Convert the value, then normalize and validate."""
+        self._set(
+            "value",
+            boundary_value(
+                self.value,
+                unit or self.default_unit,
+                length_unit=length_unit,
+                name=f"{self.bc_type} value",
+            ),
+        )
+        super().__post_init__()
+
+    def evaluate(
+        self,
+        x: Array | None = None,
+        y: Array | None = None,
+        z: Array | None = None,
+        t: Array | float | None = None,
+    ) -> Any:
+        """Return the value [SI] at the points and the time ``t`` [s]."""
+        return evaluate_value(self.value, x=x, y=y, z=z, t=t)
+
+    @property
+    def is_time_dependent(self) -> bool:
+        """Return whether the value depends on time."""
+        value = self.value
+        return (
+            isinstance(value, (SymbolicSpaceFunction, FaceProfile))
+            and value.is_time_dependent
+        )
+
+    def to_dict(self) -> ConfigDict:
+        """Return ``{"value": "5000 V"}``, ``{"func": {...}}`` or ``{"profile": {...}}``."""
+        side = value_to_dict(self.value, self.default_unit)
+        return side if isinstance(side, dict) else {"value": side}
+
+    @classmethod
+    def from_dict(cls, params: ConfigDict) -> Any:
+        """Read the form of :meth:`to_dict`."""
+        return cls(params)  # type: ignore[arg-type]
+
+    def __repr__(self) -> str:
+        """Return the type and the value."""
+        return f"{type(self).__name__}({self.value!r})"
+
+
+@dataclass(frozen=True, repr=False)
+class Dirichlet(FieldBoundaryCondition):
+    """A fixed potential [V]."""
+
+    bc_type = "dirichlet"
+    default_unit = "V"
+
+
+@dataclass(frozen=True, repr=False)
+class Neumann(FieldBoundaryCondition):
+    """A fixed normal derivative of the potential [V/m]."""
+
+    bc_type = "neumann"
+    default_unit = "V/m"
+
+
+@dataclass(frozen=True)
+class Periodic(Params):
+    """A periodic axis: the face wraps to the opposite one. It has no value."""
+
+    bc_type: ClassVar[BCTypeField] = "periodic"
+
+    @property
+    def is_time_dependent(self) -> bool:
+        """Return ``False``."""
+        return False
+
+    def evaluate(self, **_: Any) -> Any:
+        """Raise: a periodic face has no value."""
+        raise ValueError("a periodic boundary condition has no value")
+
+
+FieldCondition = Dirichlet | Neumann | Periodic
+_SIDE_TYPES: dict[str, type[FieldBoundaryCondition]] = {
+    "dirichlet": Dirichlet,
+    "neumann": Neumann,
+}
+
+
+def _side_from_dict(axis: str, side: str, axis_type: str, item: ConfigValue) -> Any:
+    """Read one Dirichlet or Neumann face of the configuration-file form."""
+    if not isinstance(item, dict):
+        item = {"value": item}  # a bare value, e.g. ``min: 5 kV``
+    item = dict(item)
+    side_type = item.pop("type", axis_type)
+    if side_type not in _SIDE_TYPES:
+        raise ValueError(
+            f"field boundary '{axis}/{side}': a face of a {axis_type} axis is "
+            f"dirichlet or neumann, got {side_type!r}"
+        )
+    if "unit" in item:
+        raise ValueError(
+            f"field boundary '{axis}/{side}': write the value with its unit, e.g. "
+            "value: 5 kV"
+        )
+    if not item:
+        raise ValueError(
+            f"field boundary '{axis}/{side}': give one of value, func or profile"
+        )
+    return _SIDE_TYPES[side_type](item)
+
+
+@dataclass(frozen=True, repr=False)
+class FieldBCs(AxisConditions):
+    """The field condition on each face, per axis one condition or a (lower, upper) pair.
+
+    ::
+
+        FieldBCs(x=(Dirichlet(0.0), Dirichlet(5 * u.kV)), y=Periodic())
+    """
+
+    def _condition(self, axis: str, condition: Any) -> Any:
+        if not isinstance(condition, (FieldBoundaryCondition, Periodic)):
+            raise TypeError(
+                f"a field condition at {axis} is Dirichlet, Neumann or Periodic, "
+                f"got {condition!r}"
+            )
+        return condition
+
+    def validate(self) -> None:
+        """Check that periodic faces come in pairs."""
+        for axis in self.axes:
+            lower, upper = self.pair(axis)
+            if isinstance(lower, Periodic) != isinstance(upper, Periodic):
+                raise ValueError(f"axis {axis} is periodic on both faces or neither")
+
+    def get_bc(self, dir: str, side: str) -> FieldCondition:
+        """Return the condition at the ``side`` (``"min"`` or ``"max"``) of ``dir``."""
+        return super().get_bc(dir, side)
+
+    @classmethod
+    def grounded(cls, ndim: int) -> FieldBCs:
+        """Return 0 V on every face."""
+        return cls.uniform(ndim, Dirichlet(0.0))
+
+    @classmethod
+    def periodic(cls, ndim: int) -> FieldBCs:
+        """Return periodic conditions on every axis."""
+        return cls.uniform(ndim, Periodic())
+
+    @property
+    def is_time_dependent(self) -> bool:
+        """Return whether any face changes in time."""
+        return any(bc.is_time_dependent for axis in self.axes for bc in self.pair(axis))
+
+    def to_dict(self) -> ConfigDict:
+        """Return the configuration-file form, the inverse of :meth:`from_dict`."""
+        params: ConfigDict = {}
+        for axis in self.axes:
+            lower, upper = self.pair(axis)
+            if isinstance(lower, Periodic):
+                params[axis] = {"type": "periodic"}
+                continue
+            entry: ConfigDict = {"type": lower.bc_type}
+            for key, bc in zip(SIDES, (lower, upper), strict=True):
+                side = bc.to_dict()
+                if bc.bc_type != lower.bc_type:
+                    side["type"] = bc.bc_type
+                entry[key] = side["value"] if list(side) == ["value"] else side
+            params[axis] = entry
+        return params
+
+    @classmethod
+    def from_dict(cls, params: ConfigDict) -> FieldBCs:
+        """Read the conditions from their configuration-file form.
+
+        Per axis a ``type`` and the ``min`` and ``max`` faces, each a value (``5 kV``, or a number
+        in V, V/m for Neumann), ``{value: ..., type: ...}`` for a face of another type,
+        ``{func: {expression, unit, length_unit}}`` for an expression of x, y, z and t, or
+        ``{profile: {coordinate, points, values, unit}}`` for a tabulated value::
+
+            x: {type: dirichlet, min: 0 V, max: 5 kV}
+            y: {type: periodic}
+        """
+        unknown = set(params) - {"x", "y", "z"}
+        if unknown:
+            raise ValueError(
+                f"field boundaries are along x, y and z, got {sorted(unknown)}"
+            )
+        axes: dict[str, tuple[Any, Any]] = {}
+        for axis, item in params.items():
+            # The axis ``type`` applies to both faces unless a face carries its own (e.g. a
+            # Neumann plasma face opposite a Dirichlet extraction face).
+            axis_type = item.get("type")
+            if axis_type is None:
+                axis_type = next(
+                    (
+                        item[key]["type"]
+                        for key in SIDES
+                        if isinstance(item.get(key), dict) and "type" in item[key]
+                    ),
+                    None,
+                )
+            if axis_type is None:
+                raise ValueError(f"field boundary '{axis}' needs a type")
+            if axis_type == "periodic":
+                axes[axis] = (Periodic(), Periodic())
+                continue
+            if axis_type not in _SIDE_TYPES:
+                raise ValueError(
+                    f"field boundary '{axis}': the type is dirichlet, neumann or "
+                    f"periodic, got {axis_type!r}"
+                )
+            missing = [key for key in SIDES if key not in item]
+            if missing:
+                raise ValueError(f"field boundary '{axis}' needs {missing}")
+            axes[axis] = tuple(  # type: ignore[assignment]
+                _side_from_dict(axis, key, axis_type, item[key]) for key in SIDES
+            )
+        return cls(**axes)
