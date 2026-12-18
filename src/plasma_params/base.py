@@ -73,6 +73,13 @@ class Params:
         return dataclass_to_dict(self)
 
     @classmethod
+    def json_schema(cls) -> dict[str, Any]:
+        """Return the JSON Schema of the configuration-file form (`plasma_params.schema`)."""
+        from plasma_params.schema import dataclass_schema
+
+        return dataclass_schema(cls)
+
+    @classmethod
     def from_value(cls: type[_P], value: Any) -> _P | None:
         """Return ``value`` as the group, or ``None`` for ``None``.
 

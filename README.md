@@ -45,7 +45,9 @@ module of its own:
 
 The classes only describe a run; each code decides what it supports.
 They read and write plain dictionaries, so the same setup works from
-Python and from a YAML file.
+Python and from a YAML file, and each gives the JSON Schema of that file
+(`Case.json_schema()`, `python -m plasma_params.schema Case`) for
+editors.
 
 Documentation: <https://max-models.github.io/plasma-params/>
 

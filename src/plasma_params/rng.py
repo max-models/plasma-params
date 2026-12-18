@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -40,6 +41,15 @@ class RandomParams(Params):
             raise ValueError(
                 f"the generator is one of {GENERATORS}, got {self.generator!r}"
             )
+
+    @classmethod
+    def json_schema(cls) -> dict[str, Any]:
+        """Return the schema of the file form, with the allowed generators."""
+        from plasma_params.schema import dataclass_schema
+
+        return dataclass_schema(
+            cls, {"generator": {"enum": list(GENERATORS), "default": "MT19937"}}
+        )
 
     def rng(self, offset: int = 0) -> np.random.Generator:
         """Return a numpy Generator; ``offset`` (e.g. the MPI rank) gives independent streams."""

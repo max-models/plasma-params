@@ -186,6 +186,23 @@ class Case(Params):
             self.species, dx, dt, ndim=self.domain.ndim, nvel=self.nvel, **options
         )
 
+    @classmethod
+    def json_schema(cls) -> ConfigDict:
+        """Return the schema of the file form: each group's schema under its key."""
+        properties: ConfigDict = {
+            name: group.json_schema() for name, group in cls.group_classes.items()
+        }
+        properties["species"] = {"type": "array", "items": Species.json_schema()}
+        properties["nvel"] = {"enum": [1, 2, 3], "default": 3}
+        return {
+            "type": "object",
+            "title": "Case",
+            "description": "The parameter groups of a run.",
+            "properties": properties,
+            "required": ["domain"],
+            "additionalProperties": False,
+        }
+
     def to_dict(self) -> ConfigDict:
         """Return the configuration-file form: each group's, without the absent ones."""
         params: ConfigDict = {}

@@ -36,7 +36,8 @@ run with the same classes. Each group is a module of its own:
   `case.check_resolution(dx)`, the resolution criteria a grid and a time step breach.
 
 The classes only describe a run; each code decides what it supports. They read and write plain
-dictionaries, so the same setup works from Python and from a YAML file.
+dictionaries, so the same setup works from Python and from a YAML file, and each gives the JSON
+Schema of that file (`Case.json_schema()`, `python -m plasma_params.schema Case`) for editors.
 
 Documentation: <https://max-models.github.io/plasma-params/>
 
