@@ -34,6 +34,14 @@ module of its own:
   `DensityPerturbation`, `LoadingRegion`.
 - **Random numbers** (`plasma_params.rng`): `RandomParams`, the seed and
   the generator.
+- **A whole run** (`plasma_params.case`): `Case`, the groups together,
+  checked against each other and written to one YAML file.
+- **What a code supports** (`plasma_params.capabilities`):
+  `Capabilities`; `case.check` lists every feature the code lacks in one
+  error.
+- **Plasma scales** (`plasma_params.scales`): Debye length, plasma and
+  cyclotron frequencies, and `case.check_resolution(dx)`, the resolution
+  criteria a grid and a time step breach.
 
 The classes only describe a run; each code decides what it supports.
 They read and write plain dictionaries, so the same setup works from

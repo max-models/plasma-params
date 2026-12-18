@@ -9,7 +9,10 @@ Each group of parameters is in a module of its own:
 * `plasma_params.particles`: particles by name (`particle`: mass, charge, element),
 * `plasma_params.species`: the particle species (`Species`), also custom ones,
 * `plasma_params.loading`: how markers are placed at the start (`InitialLoading`),
-* `plasma_params.rng`: the random numbers (`RandomParams`).
+* `plasma_params.rng`: the random numbers (`RandomParams`),
+* `plasma_params.case`: a whole run, its groups checked against each other (`Case`),
+* `plasma_params.capabilities`: what a code supports (`Capabilities`),
+* `plasma_params.scales`: the plasma scales and the resolution criteria.
 
 The classes load on first use, so ``import plasma_params.units`` stays free of astropy for a bare
 number.
@@ -35,6 +38,8 @@ if TYPE_CHECKING:
         Periodic,
         SymbolicSpaceFunction,
     )
+    from plasma_params.capabilities import Capabilities, UnsupportedError
+    from plasma_params.case import Case
     from plasma_params.domain import Domain
     from plasma_params.loading import DensityPerturbation, InitialLoading, LoadingRegion
     from plasma_params.particles import Particle, particle
@@ -58,6 +63,9 @@ _MODULES = {
     "ParticleBCs": "boundary",
     "Periodic": "boundary",
     "SymbolicSpaceFunction": "boundary",
+    "Capabilities": "capabilities",
+    "Case": "case",
+    "UnsupportedError": "capabilities",
     "Domain": "domain",
     "DensityPerturbation": "loading",
     "InitialLoading": "loading",
@@ -71,6 +79,8 @@ _MODULES = {
 
 __all__ = [
     "Params",
+    "Capabilities",
+    "Case",
     "DensityPerturbation",
     "Dirichlet",
     "Domain",
@@ -88,6 +98,7 @@ __all__ = [
     "Species",
     "SymbolicSpaceFunction",
     "Timing",
+    "UnsupportedError",
     "particle",
 ]
 
