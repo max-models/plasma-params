@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from plasma_params import scales
 from plasma_params._types import ConfigDict
 from plasma_params.base import Params
 from plasma_params.constants import ELECTRON_VOLT, ELEMENTARY_CHARGE
@@ -146,6 +147,23 @@ class Species(Params):
         """Return ``sqrt(T / m)`` [m/s]."""
         assert self.mass is not None
         return (self.temperature / self.mass) ** 0.5
+
+    @property
+    def debye_length(self) -> float:
+        """Return the Debye length of the species, ``sqrt(eps0 T / (n q^2))`` [m]."""
+        assert self.charge is not None
+        return scales.debye_length(self.number_density, self.temperature, self.charge)
+
+    @property
+    def plasma_frequency(self) -> float:
+        """Return the plasma frequency of the species, ``sqrt(n q^2 / (eps0 m))`` [rad/s]."""
+        assert self.charge is not None and self.mass is not None
+        return scales.plasma_frequency(self.number_density, self.charge, self.mass)
+
+    def cyclotron_frequency(self, magnetic_field: float) -> float:
+        """Return ``|q| B / m`` [rad/s] in a field of ``magnetic_field`` [T]."""
+        assert self.charge is not None and self.mass is not None
+        return scales.cyclotron_frequency(self.charge, self.mass, magnetic_field)
 
     def to_dict(self) -> ConfigDict:
         """Return the configuration-file form: temperature in eV, without unset values.

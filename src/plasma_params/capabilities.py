@@ -1,0 +1,149 @@
+"""What a code supports of the parameters, so that a case is checked the same way everywhere.
+
+A code declares its `Capabilities` once::
+
+    SAPIC = Capabilities(
+        code="SAPIC",
+        ndim=(2,),
+        field_bcs=("periodic",),
+        particle_bcs=("periodic",),
+    )
+
+and ``case.check(SAPIC)`` (or ``SAPIC.check(case)``) raises one `UnsupportedError` that lists
+every feature of the case the code lacks.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+from plasma_params.boundary import FaceProfile, ParticleBC, SymbolicSpaceFunction
+from plasma_params.boundary.values import SIDES
+
+if TYPE_CHECKING:
+    from plasma_params.case import Case
+
+FIELD_BC_TYPES = ("dirichlet", "neumann", "periodic")
+FIELD_VALUE_KINDS = ("constant", "expression", "profile")
+
+
+class UnsupportedError(ValueError):
+    """A case uses features its code does not support; ``problems`` lists them."""
+
+    def __init__(self, code: str, problems: list[str]) -> None:
+        """Keep the code and its problems, and say them in the message."""
+        self.code = code
+        self.problems = problems
+        lines = "\n".join(f"  - {problem}" for problem in problems)
+        super().__init__(f"{code} does not support:\n{lines}")
+
+
+def value_kind(value: Any) -> str:
+    """Return the kind of a boundary value: ``"constant"``, ``"expression"`` or ``"profile"``."""
+    if isinstance(value, SymbolicSpaceFunction):
+        return "expression"
+    if isinstance(value, FaceProfile):
+        return "profile"
+    return "constant"
+
+
+def _tuple(value: Iterable[Any]) -> tuple[Any, ...]:
+    return (value,) if isinstance(value, (str, int)) else tuple(value)
+
+
+@dataclass(frozen=True)
+class Capabilities:
+    """The parameters a code supports; by default everything plasma-params describes.
+
+    ``ndim`` and ``nvel`` are the numbers of axes and velocity components, ``coordinates``,
+    ``field_bcs`` (dirichlet, neumann, periodic), ``field_values`` (constant, expression,
+    profile) and ``particle_bcs`` (the `ParticleBC` names) the kinds it takes;
+    ``time_dependent_fields``, ``quiet_start``, ``perturbations``, ``jitter`` and
+    ``custom_species`` (a species without a particle) switch features.
+    """
+
+    code: str
+    ndim: tuple[int, ...] = (1, 2, 3)
+    nvel: tuple[int, ...] = (1, 2, 3)
+    coordinates: tuple[str, ...] = ("cartesian", "cylindrical")
+    field_bcs: tuple[str, ...] = FIELD_BC_TYPES
+    field_values: tuple[str, ...] = FIELD_VALUE_KINDS
+    time_dependent_fields: bool = True
+    particle_bcs: tuple[str, ...] = field(
+        default_factory=lambda: tuple(bc.value for bc in ParticleBC)
+    )
+    quiet_start: bool = True
+    perturbations: bool = True
+    jitter: bool = True
+    custom_species: bool = True
+
+    def __post_init__(self) -> None:
+        """Store the lists as tuples and check the names."""
+        for name in ("ndim", "nvel", "coordinates", "field_bcs", "field_values"):
+            object.__setattr__(self, name, _tuple(getattr(self, name)))
+        object.__setattr__(
+            self,
+            "particle_bcs",
+            tuple(ParticleBC(bc).value for bc in _tuple(self.particle_bcs)),
+        )
+        for name, known in (
+            ("field_bcs", FIELD_BC_TYPES),
+            ("field_values", FIELD_VALUE_KINDS),
+        ):
+            unknown = sorted(set(getattr(self, name)) - set(known))
+            if unknown:
+                raise ValueError(f"{name}: unknown {unknown}; known: {list(known)}")
+
+    def problems(self, case: Case) -> list[str]:
+        """Return each feature of ``case`` the code does not support, as a sentence."""
+        problems: list[str] = []
+        domain = case.domain
+        if domain.ndim not in self.ndim:
+            problems.append(f"{domain.ndim} axes (supported: {list(self.ndim)})")
+        if case.nvel not in self.nvel:
+            problems.append(
+                f"{case.nvel} velocity components (supported: {list(self.nvel)})"
+            )
+        if domain.coordinates not in self.coordinates:
+            problems.append(f"{domain.coordinates} coordinates")
+        if case.field_bcs is not None:
+            for axis in case.field_bcs.axes:
+                for side, bc in zip(SIDES, case.field_bcs.pair(axis), strict=True):
+                    face = f"field boundary {axis}/{side}"
+                    if bc.bc_type not in self.field_bcs:
+                        problems.append(f"{face}: {bc.bc_type}")
+                        continue
+                    if bc.bc_type == "periodic":
+                        continue
+                    kind = value_kind(bc.value)
+                    if kind not in self.field_values:
+                        problems.append(f"{face}: a value given as {kind}")
+                    if bc.is_time_dependent and not self.time_dependent_fields:
+                        problems.append(f"{face}: a time-dependent value")
+        if case.particle_bcs is not None:
+            for axis in case.particle_bcs.axes:
+                for side, bc in zip(SIDES, case.particle_bcs.pair(axis), strict=True):
+                    if bc.value not in self.particle_bcs:
+                        problems.append(f"particle boundary {axis}/{side}: {bc.value}")
+        for species in case.species:
+            who = f"species {species.name!r}"
+            if species.is_custom and not self.custom_species:
+                problems.append(f"{who}: a custom species (no particle)")
+            loading = species.loading
+            if loading is None:
+                continue
+            if loading.quiet and not self.quiet_start:
+                problems.append(f"{who}: a quiet start")
+            if loading.perturbations and not self.perturbations:
+                problems.append(f"{who}: density perturbations")
+            if loading.jitter and not self.jitter:
+                problems.append(f"{who}: jitter")
+        return problems
+
+    def check(self, case: Case) -> None:
+        """Raise `UnsupportedError` listing every unsupported feature of ``case``."""
+        problems = self.problems(case)
+        if problems:
+            raise UnsupportedError(self.code, problems)
