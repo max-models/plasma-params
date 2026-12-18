@@ -1,0 +1,32 @@
+name: Pre-commit autoupdate
+
+# Weekly PR that bumps the hook revisions in .pre-commit-config.yaml.
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  autoupdate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Update the hook revisions
+        run: uvx pre-commit autoupdate
+
+      - name: Open a pull request
+        uses: peter-evans/create-pull-request@v8
+        with:
+          branch: pre-commit-autoupdate
+          title: "chore: update pre-commit hooks"
+          commit-message: "chore: update pre-commit hooks"
+          body: Weekly `pre-commit autoupdate`.
+          labels: dependencies
