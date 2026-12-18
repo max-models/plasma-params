@@ -9,6 +9,7 @@ The resolution (grid points, cells, tree levels) belongs to each code, which ext
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -84,13 +85,33 @@ class Domain(Params):
             hi - lo for lo, hi in zip(self.lower_bound, self.upper_bound, strict=True)
         )
 
-    @property
-    def volume(self) -> float:
-        """Return the product of the lengths [m^ndim] (Cartesian measure)."""
-        volume = 1.0
-        for length in self.lengths:
-            volume *= length
-        return volume
+    def volume(self, radial_axis: int | None = None) -> float:
+        """Return the volume of the box [m^3 for 3D Cartesian, m^ndim otherwise].
+
+        Cartesian: the product of the lengths. Cylindrical: the axis that is the radius is
+        the code's convention, so the code gives it as ``radial_axis``; the volume is then
+        ``pi (r_hi^2 - r_lo^2)`` times the lengths of the other axes (the full turn about the
+        axis).
+        """
+        if self.coordinates == "cartesian":
+            return math.prod(self.lengths)
+        if radial_axis is None:
+            raise ValueError(
+                "the volume of a cylindrical domain needs radial_axis, the axis that is r"
+            )
+        if isinstance(radial_axis, bool) or radial_axis not in range(self.ndim):
+            raise ValueError(
+                f"radial_axis is one of 0..{self.ndim - 1}, got {radial_axis!r}"
+            )
+        r_lo, r_hi = self.lower_bound[radial_axis], self.upper_bound[radial_axis]
+        if r_lo < 0.0:
+            raise ValueError(
+                f"a radius is >= 0, the lower bound of axis {radial_axis} is {r_lo}"
+            )
+        others = (
+            length for axis, length in enumerate(self.lengths) if axis != radial_axis
+        )
+        return math.pi * (r_hi**2 - r_lo**2) * math.prod(others)
 
     def contains(self, point: Iterable[float]) -> bool:
         """Return whether ``point`` [m] (one coordinate per axis) is inside, faces included."""

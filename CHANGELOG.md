@@ -11,7 +11,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `plasma_params.timing.Timing`: the time axis from any two of `dt`, `t_end` and `num_steps`.
 - `plasma_params.species.Species`: a particle species, with mass and charge from the particle name, density, temperature, marker weight and particles per cell. A custom species has no particle: a name, a mass and a charge (`charge` in C or `charge_number`, any real number); `is_custom`, `is_electron` and `particle_data` tell what it is.
 - `plasma_params.particle` (`plasma_params.particles`): particles by name (`"e-"`, `"Ar+"`, `"He-4 2+"`) with their mass, charge, element and isotope, moved from plasmacoll; it gives PlasmaPy's masses without PlasmaPy, which is no longer a dependency.
-- `plasma_params.constants`: the elementary charge and the electronvolt.
+- `plasma_params.constants`: the elementary charge, the electronvolt, the vacuum permittivity, the Boltzmann constant, the electron mass and the speed of light.
+- `Timing.t_start` (default 0) for a restart; `Timing.duration`.
 - `plasma_params.loading`: `InitialLoading`, `DensityPerturbation` and `LoadingRegion`, moved from picnic.
 - `plasma_params.rng.RandomParams`: the seed and the bit generator, with independent streams per offset.
 - `Params.normalize`, the step between the unit conversion and `validate`, and `Params.from_value` (`None`, an instance or its mapping).
@@ -25,6 +26,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Domain.volume` is a method, `volume(radial_axis=None)`: a cylindrical domain gives its true volume about the radial axis the code names, and raises without one (it returned the Cartesian product).
+- `Timing.times()` returns a numpy array instead of a list.
 - `FieldBCs.from_dict` raises `ValueError` (not `AssertionError`) for an axis without `min` or `max`, names value, func and profile in its errors, and rejects keys other than x, y and z.
 
 ## [0.1.0] - 2026-12-18

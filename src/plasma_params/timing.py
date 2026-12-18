@@ -5,12 +5,16 @@
     Timing(dt="1 ps", t_end="10 ns")       # num_steps = 10000
     Timing(t_end="10 ns", num_steps=1000)  # dt = 10 ps
     Timing(dt="1 ps", num_steps=500)       # t_end = 0.5 ns
+    Timing(dt="1 ps", t_start="5 ns", t_end="10 ns")  # a restart: num_steps = 5000
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
 
 from plasma_params.base import Params
 from plasma_params.units import unit_field
@@ -32,14 +36,17 @@ def steps_to_reach(t_end: float, dt: float) -> int:
 class Timing(Params):
     """The time step ``dt`` [s], the end time ``t_end`` [s] and the number of steps.
 
-    Give any two, and the third is computed: ``num_steps = ceil(t_end / dt)`` (the last step
-    reaches or passes ``t_end``), ``dt = t_end / num_steps`` or ``t_end = num_steps * dt``. All
-    three are accepted when they agree. The run starts at ``t = 0``.
+    The run starts at ``t_start`` [s] (default 0; later for a restart). Give any two of the
+    other three, and the third is computed over the duration ``t_end - t_start``:
+    ``num_steps = ceil(duration / dt)`` (the last step reaches or passes ``t_end``),
+    ``dt = duration / num_steps`` or ``t_end = t_start + num_steps * dt``. All three are
+    accepted when they agree.
     """
 
     dt: float | None = unit_field("s", None)
     t_end: float | None = unit_field("s", None)
     num_steps: int | None = None
+    t_start: float = unit_field("s", 0.0)
 
     def normalize(self) -> None:
         """Compute the missing one of the three."""
@@ -63,32 +70,49 @@ class Timing(Params):
             )
         if self.dt is not None and not self.dt > 0.0:
             raise ValueError(f"dt must be > 0, got {self.dt}")
-        if self.t_end is not None and not self.t_end >= 0.0:
-            raise ValueError(f"t_end must be >= 0, got {self.t_end}")
+        if not (math.isfinite(self.t_start) and self.t_start >= 0.0):
+            raise ValueError(f"t_start must be finite and >= 0, got {self.t_start}")
+        if self.t_end is not None and not self.t_end >= self.t_start:
+            raise ValueError(
+                f"t_end must be >= t_start = {self.t_start}, got {self.t_end}"
+            )
         if self.num_steps is not None and self.num_steps < 0:
             raise ValueError(f"num_steps must be >= 0, got {self.num_steps}")
         if self.num_steps is None:
             assert self.dt is not None and self.t_end is not None
-            self._set("num_steps", steps_to_reach(self.t_end, self.dt))
+            self._set("num_steps", steps_to_reach(self.t_end - self.t_start, self.dt))
         elif self.dt is None:
             assert self.t_end is not None
             if self.num_steps == 0:
                 raise ValueError("dt cannot follow from zero steps; give dt")
-            self._set("dt", self.t_end / self.num_steps)
+            self._set("dt", self.duration / self.num_steps)
         elif self.t_end is None:
-            self._set("t_end", self.num_steps * self.dt)
+            self._set("t_end", self.t_start + self.num_steps * self.dt)
 
     def validate(self) -> None:
         """Check that the three agree."""
         assert self.dt is not None and self.t_end is not None
-        if self.num_steps != steps_to_reach(self.t_end, self.dt):
+        steps = steps_to_reach(self.duration, self.dt)
+        if self.num_steps != steps:
             raise ValueError(
-                f"dt = {self.dt} s and t_end = {self.t_end} s take "
-                f"{steps_to_reach(self.t_end, self.dt)} steps, not num_steps = "
-                f"{self.num_steps}"
+                f"dt = {self.dt} s from t_start = {self.t_start} s to t_end = "
+                f"{self.t_end} s takes {steps} steps, not num_steps = {self.num_steps}"
             )
 
-    def times(self) -> list[float]:
-        """Return the time after each step [s], ``dt, 2 dt, ..., num_steps dt``."""
+    def to_dict(self) -> dict[str, Any]:
+        """Return the configuration-file form, without ``t_start`` when the run starts at 0."""
+        params = super().to_dict()
+        if not self.t_start:
+            params.pop("t_start")
+        return params
+
+    @property
+    def duration(self) -> float:
+        """Return ``t_end - t_start`` [s]."""
+        assert self.t_end is not None
+        return self.t_end - self.t_start
+
+    def times(self) -> np.ndarray:
+        """Return the time after each step [s], ``t_start + dt, ..., t_start + num_steps dt``."""
         assert self.dt is not None and self.num_steps is not None
-        return [(i + 1) * self.dt for i in range(self.num_steps)]
+        return self.t_start + self.dt * np.arange(1, self.num_steps + 1)
