@@ -16,6 +16,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `plasma_params.case.Case`: the groups of a run together (domain, timing, species, field and particle boundaries, random numbers, `nvel`), read from and written to one mapping, and checked against each other: the boundaries along the axes of the domain, periodic field axes with periodic particles, distinct species names, loadings that fit `ndim` and `nvel`. `Case.group_classes` lets a code use its own groups.
 - `plasma_params.capabilities.Capabilities`: what a code supports; `Case.check(capabilities)` raises one `UnsupportedError` that lists every unsupported feature.
 - `plasma_params.scales`: Debye length (per species and total), plasma and cyclotron frequencies, also as `Species` properties, and `resolution_issues` / `Case.check_resolution(dx)`: the Debye length, plasma and cyclotron frequency, particle and light CFL and markers-per-Debye-length criteria a grid spacing and a time step breach.
+- `plasma_params.schema` and `Params.json_schema()`: the JSON Schema of the file form of every group and of `Case`, from the dataclass fields (a field with a unit takes a number or a string with a unit, and names the unit in `x-unit`); `python -m plasma_params.schema Case` prints it.
 - `Domain.check_region(region)`: a `LoadingRegion` inside the box.
 - The example "Checks of a case"; "A run in YAML" uses `Case`.
 - `plasma_params.loading`: `InitialLoading`, `DensityPerturbation` and `LoadingRegion`, moved from picnic.

@@ -78,6 +78,29 @@ class ParticleBCs(AxisConditions):
         }
 
     @classmethod
+    def json_schema(cls) -> ConfigDict:
+        """Return the schema of ``{x: {min: kill, max: reflect}, ...}`` or ``{x: kill}``."""
+        condition = {"enum": [bc.value for bc in ParticleBC]}
+        axis = {
+            "anyOf": [
+                condition,
+                {
+                    "type": "object",
+                    "properties": {side: condition for side in SIDES},
+                    "required": list(SIDES),
+                    "additionalProperties": False,
+                },
+            ]
+        }
+        return {
+            "type": "object",
+            "title": "ParticleBCs",
+            "description": "What markers do at each face, per axis.",
+            "properties": {name: axis for name in ("x", "y", "z")},
+            "additionalProperties": False,
+        }
+
+    @classmethod
     def from_dict(cls, params: ConfigDict) -> ParticleBCs:
         """Read ``{x: {min: kill, max: reflect}, ...}``; ``x: kill`` sets both faces."""
         unknown = set(params) - {"x", "y", "z"}

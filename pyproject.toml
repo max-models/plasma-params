@@ -46,8 +46,8 @@ optional-dependencies.docs = [
   "pyyaml",
 ]
 # cunumpy: the test that CuPy arrays are read on the host (its fake CuPy)
-# plasmapy: the scales are checked against its formulary
-optional-dependencies.test = [ "cunumpy", "plasmapy", "pytest", "pytest-cov" ]
+# plasmapy: the scales are checked against its formulary; jsonschema: the schemas
+optional-dependencies.test = [ "cunumpy", "jsonschema", "plasmapy", "pytest", "pytest-cov" ]
 urls.Source = "https://github.com/max-models/plasma-params"
 
 [tool.setuptools]

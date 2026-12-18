@@ -156,6 +156,19 @@ class InitialLoading(Params):
         if not (math.isfinite(self.jitter) and self.jitter >= 0.0):
             raise ValueError(f"jitter must be finite and >= 0, got {self.jitter}")
 
+    @classmethod
+    def json_schema(cls) -> ConfigDict:
+        """Return the schema of the file form: speeds and temperatures with their units."""
+        from plasma_params.schema import dataclass_schema, quantity
+
+        return dataclass_schema(
+            cls,
+            {
+                "drift": quantity("m/s", per_axis=True),
+                "temperatures": quantity("J", per_axis=True),
+            },
+        )
+
     def check(self, species: str, ndim: int, nvel: int) -> None:
         """Raise unless the loading fits a species of ``ndim`` axes and ``nvel`` velocities."""
         if len(self.drift) > nvel:
