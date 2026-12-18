@@ -10,6 +10,7 @@ Each group of parameters is in a module of its own:
 * `plasma_params.species`: the particle species (`Species`), also custom ones,
 * `plasma_params.loading`: how markers are placed at the start (`InitialLoading`),
 * `plasma_params.rng`: the random numbers (`RandomParams`),
+* `plasma_params.output`: what a run records, how often and where (`Output`),
 * `plasma_params.case`: a whole run, its groups checked against each other (`Case`),
 * `plasma_params.capabilities`: what a code supports (`Capabilities`),
 * `plasma_params.scales`: the plasma scales and the resolution criteria.
@@ -42,6 +43,7 @@ if TYPE_CHECKING:
     from plasma_params.case import Case
     from plasma_params.domain import Domain, UniformGrid
     from plasma_params.loading import DensityPerturbation, InitialLoading, LoadingRegion
+    from plasma_params.output import Output
     from plasma_params.particles import Particle, particle
     from plasma_params.rng import RandomParams
     from plasma_params.species import Species
@@ -73,6 +75,7 @@ _MODULES = {
     "LoadingRegion": "loading",
     "Particle": "particles",
     "particle": "particles",
+    "Output": "output",
     "RandomParams": "rng",
     "Species": "species",
     "Timing": "timing",
@@ -91,6 +94,7 @@ __all__ = [
     "InitialLoading",
     "LoadingRegion",
     "Neumann",
+    "Output",
     "Particle",
     "ParticleBC",
     "ParticleBCs",

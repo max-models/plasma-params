@@ -26,6 +26,7 @@ from plasma_params._types import ConfigDict
 from plasma_params.base import Params
 from plasma_params.boundary import FieldBCs, ParticleBC, ParticleBCs, Periodic
 from plasma_params.domain import Domain, UniformGrid
+from plasma_params.output import Output
 from plasma_params.rng import RandomParams
 from plasma_params.scales import ResolutionIssue, resolution_issues
 from plasma_params.species import Species
@@ -41,6 +42,7 @@ GROUP_CLASSES: dict[str, type[Params]] = {
     "field_bcs": FieldBCs,
     "particle_bcs": ParticleBCs,
     "random": RandomParams,
+    "output": Output,
 }
 
 
@@ -48,7 +50,8 @@ GROUP_CLASSES: dict[str, type[Params]] = {
 class Case(Params):
     """The parameter groups of a run, checked against each other.
 
-    ``domain`` is required; ``species`` is a list of `Species` with distinct names, ``nvel``
+    ``domain`` is required, a `Domain` or a `UniformGrid` (in the file form, a domain with
+    ``num_gridpoints`` is read as one); ``species`` is a list of `Species` with distinct names, ``nvel``
     the number of velocity components (1 to 3). The checks: the boundary conditions are along
     exactly the axes of the domain; a periodic field axis has periodic particle faces on both
     sides, and two periodic particle faces a periodic field axis (one periodic particle face
@@ -64,12 +67,16 @@ class Case(Params):
     field_bcs: FieldBCs | None = None
     particle_bcs: ParticleBCs | None = None
     random: RandomParams | None = None
+    output: Output | None = None
     nvel: int = 3
 
     def normalize(self) -> None:
         """Read each group from its mapping, and store the species as a tuple."""
         for name, cls in self.group_classes.items():
-            self._set(name, cls.from_value(getattr(self, name)))
+            value = getattr(self, name)
+            if cls is Domain and isinstance(value, dict) and "num_gridpoints" in value:
+                cls = UniformGrid  # a domain with nodes, as a UniformGrid writes it
+            self._set(name, cls.from_value(value))
         if self.domain is None:
             raise ValueError("a case needs a domain")
         if isinstance(self.species, (Species, dict)):
@@ -199,6 +206,10 @@ class Case(Params):
         properties: ConfigDict = {
             name: group.json_schema() for name, group in cls.group_classes.items()
         }
+        if cls.group_classes["domain"] is Domain:
+            properties["domain"] = {
+                "anyOf": [Domain.json_schema(), UniformGrid.json_schema()]
+            }
         properties["species"] = {"type": "array", "items": Species.json_schema()}
         properties["nvel"] = {"enum": [1, 2, 3], "default": 3}
         return {
