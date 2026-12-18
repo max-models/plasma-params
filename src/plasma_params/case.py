@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from plasma_params._types import ConfigDict
 from plasma_params.base import Params
 from plasma_params.boundary import FieldBCs, ParticleBC, ParticleBCs, Periodic
-from plasma_params.domain import Domain
+from plasma_params.domain import Domain, UniformGrid
 from plasma_params.rng import RandomParams
 from plasma_params.scales import ResolutionIssue, resolution_issues
 from plasma_params.species import Species
@@ -167,16 +167,23 @@ class Case(Params):
 
     def check_resolution(
         self,
-        dx: float | Sequence[float],
+        dx: float | Sequence[float] | None = None,
         dt: float | None = None,
         **options: Any,
     ) -> list[ResolutionIssue]:
         """Return the resolution criteria the grid spacing ``dx`` [m] breaches.
 
-        ``dt`` [s] defaults to the timing's; ``options`` go to
+        ``dx`` defaults to the node spacing of a `UniformGrid` domain (periodic along the
+        periodic field axes); ``dt`` [s] defaults to the timing's; ``options`` go to
         `plasma_params.scales.resolution_issues` (``magnetic_field``, ``electromagnetic``,
         the limits).
         """
+        if dx is None:
+            if not isinstance(self.domain, UniformGrid):
+                raise ValueError(
+                    "check_resolution needs dx: the domain is not a UniformGrid"
+                )
+            dx = self.domain.node_spacing(self.field_bcs)
         if dt is None:
             if self.timing is None:
                 raise ValueError("check_resolution needs dt: the case has no timing")

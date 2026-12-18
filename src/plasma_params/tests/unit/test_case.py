@@ -18,6 +18,7 @@ from plasma_params import (
     RandomParams,
     Species,
     Timing,
+    UniformGrid,
 )
 from plasma_params.testing import assert_roundtrip
 
@@ -179,6 +180,19 @@ def test_check_resolution_takes_the_time_step_of_the_case():
     ]
     with pytest.raises(ValueError, match="needs dt"):
         _case(timing=None).check_resolution(dx=2e-5)
+
+
+def test_check_resolution_takes_the_node_spacing_of_a_uniform_grid():
+    # y is periodic: 1 cm over 250 cells is 40 um, x bounded: 2 cm over 1000 cells is 20 um
+    grid = UniformGrid(ndim=2, upper_bound=["2 cm", "1 cm"], num_gridpoints=[1001, 250])
+    case = _case(domain=grid)
+    assert case.check_resolution() == case.check_resolution(dx=(2e-5, 4e-5))
+    coarse = _case(
+        domain=UniformGrid(ndim=2, upper_bound=["2 cm", "1 cm"], num_gridpoints=11)
+    )
+    assert [i.criterion for i in coarse.check_resolution()] == ["debye_length"]
+    with pytest.raises(ValueError, match="not a UniformGrid"):
+        _case().check_resolution()
 
 
 def test_a_code_sets_its_own_group_classes():

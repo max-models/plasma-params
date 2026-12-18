@@ -23,6 +23,7 @@ from plasma_params import (  # noqa: E402
     RandomParams,
     Species,
     Timing,
+    UniformGrid,
 )
 from plasma_params.schema import document, main, type_schema  # noqa: E402
 
@@ -37,6 +38,8 @@ LOADING = InitialLoading(
 )
 OBJECTS = [
     Domain(ndim=2, upper_bound=["5 cm", "2 cm"], coordinates="cylindrical"),
+    UniformGrid(ndim=2, upper_bound=["5 cm", "2 cm"], num_gridpoints=[11, 5]),
+    UniformGrid(num_gridpoints=3),
     Timing(dt="1 ps", t_start="1 ns", t_end="2 ns"),
     Timing(t_end="10 ns", num_steps=7),
     RandomParams(seed=None, generator="PCG64"),
@@ -90,6 +93,9 @@ def test_the_schema_takes_the_file_form(obj):
         (Domain, {"ndim": 1, "upper_bound": "1 m", "uper_bound": "2 m"}),
         (Domain, {"ndim": 4}),
         (Domain, {"coordinates": "spherical"}),
+        (UniformGrid, {"num_gridpoints": 1}),
+        (UniformGrid, {"num_gridpoints": [8, 2.5]}),
+        (UniformGrid, {"num_gridpoint": 8}),
         (Timing, {"dt": "1 ps", "num_steps": 1.5}),
         (Timing, {"dt": [1.0], "num_steps": 1}),
         (RandomParams, {"generator": "mine"}),
