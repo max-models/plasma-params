@@ -20,11 +20,10 @@ to_unit(1e-10, "s")  # a bare number is already in the declared unit
 ## Boundary conditions
 
 ```python
-from plasma_params import FieldBCs, FieldBoundaryCondition, ParticleBCs
+from plasma_params import Dirichlet, FieldBCs, ParticleBCs, Periodic
 
 field = FieldBCs(
-    x_lower=FieldBoundaryCondition.dirichlet(5 * u.kV),
-    x_upper=FieldBoundaryCondition.dirichlet(0.0),
+    x=(Dirichlet(5 * u.kV), Dirichlet(0.0)),
 )
 particles = ParticleBCs.absorbing(ndim=1)
 ```

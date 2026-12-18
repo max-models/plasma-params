@@ -14,11 +14,14 @@ from plasma_params.base import Params
 
 if TYPE_CHECKING:
     from plasma_params.bc_params import (
+        Dirichlet,
         FaceProfile,
         FieldBCs,
         FieldBoundaryCondition,
+        Neumann,
+        ParticleBC,
         ParticleBCs,
-        ParticleBoundaryCondition,
+        Periodic,
         SymbolicSpaceFunction,
     )
 
@@ -28,12 +31,15 @@ except PackageNotFoundError:  # not installed, e.g. run from a source tree
     __version__ = "0.0.0+unknown"
 
 __all__ = [
+    "Dirichlet",
+    "Neumann",
+    "Periodic",
+    "ParticleBC",
     "Params",
     "FaceProfile",
     "FieldBCs",
     "FieldBoundaryCondition",
     "ParticleBCs",
-    "ParticleBoundaryCondition",
     "SymbolicSpaceFunction",
 ]
 

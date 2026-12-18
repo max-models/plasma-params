@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from enum import Enum
+from typing import Any, ClassVar, Literal
 
 import astropy.units as u
 import numpy as np
@@ -11,8 +12,8 @@ from plasma_params._types import Array, ConfigDict, ConfigValue
 from plasma_params.units import parse_quantity, to_unit, with_unit
 
 BCTypeField = Literal["dirichlet", "neumann", "periodic"]
-BCTypeParticle = Literal["kill", "reflect", "periodic", "reinject"]
 AXES = ("x", "y", "z")
+SIDES = ("min", "max")
 
 
 def _is_number(value: ConfigValue) -> bool:
@@ -27,7 +28,7 @@ def _is_number(value: ConfigValue) -> bool:
 class SymbolicSpaceFunction:
     """Evaluate a symbolic expression of space, and optionally time, in SI units.
 
-    The expression may use ``x``, ``y``, ``z`` and ``t``.  A ``t`` dependence
+    The expression may use ``x``, ``y``, ``z`` (in ``length_unit``) and ``t``.  A ``t`` dependence
     makes the value time dependent, for example an RF-driven electrode
     ``"450 * sin(2 * pi * 13.56e6 * t)"``; ``t`` is always in seconds.
 
@@ -38,29 +39,26 @@ class SymbolicSpaceFunction:
     def __init__(
         self,
         expression: ConfigValue,
-        unit: ConfigValue = None,
-        variables: ConfigValue = None,
+        unit: str | None = None,
+        length_unit: str = "m",
     ) -> None:
-        """Initialize the symbolic space function instance."""
+        """Initialize the symbolic space function instance.
+
+        ``length_unit`` is the unit of ``x``, ``y`` and ``z`` in the expression.
+        """
         if isinstance(expression, u.Quantity):
             if unit is None:
                 unit = str(expression.unit)
             expression = to_unit(expression, unit, "value")
         self._expression = expression
         self._unit = unit
-        self._variables = variables
+        self._length_unit = length_unit
         if unit is None:
             self._expr_factor = 1.0
         else:
             self._expr_factor = u.Quantity(1.0, unit).si.value
 
-        self._si_factors = {"x": 1.0, "y": 1.0, "z": 1.0, "t": 1.0}
-        if variables is not None:
-            for variable_name, variable in variables.items():
-                assert variable_name in ["x", "y", "z", "t"]
-                var_unit = variable["unit"]
-                factor = u.Quantity(1.0, var_unit).si.value
-                self._si_factors[variable_name] = 1.0 / factor
+        self._length_factor = 1.0 / u.Quantity(1.0, length_unit).si.value
         # sympy only for a condition given as an expression: it takes 0.2 s to import
         import sympy as sp
 
@@ -79,10 +77,10 @@ class SymbolicSpaceFunction:
         """Evaluate the configured expression or boundary condition."""
         return (
             self._f(
-                x * self._si_factors["x"] if x is not None else None,
-                y * self._si_factors["y"] if y is not None else None,
-                z * self._si_factors["z"] if z is not None else None,
-                t * self._si_factors["t"] if t is not None else 0.0,
+                x * self._length_factor if x is not None else None,
+                y * self._length_factor if y is not None else None,
+                z * self._length_factor if z is not None else None,
+                t if t is not None else 0.0,
             )
             * self._expr_factor
         )
@@ -94,11 +92,11 @@ class SymbolicSpaceFunction:
 
     def to_dict(self) -> ConfigDict:
         """Return the configuration-file form (``value`` or ``func``)."""
-        if self._variables is None and _is_number(self._expression):
+        if _is_number(self._expression):
             return {"value": with_unit(float(self._expression), self._unit or "")}
         func: ConfigDict = {"expression": str(self._expression), "unit": self._unit}
-        if self._variables is not None:
-            func["variables"] = self._variables
+        if self._length_unit != "m":
+            func["length_unit"] = self._length_unit
         return {"func": func}
 
 
@@ -184,67 +182,46 @@ class FaceProfile:
         )
 
 
+FieldValue = float | str | u.Quantity | FaceProfile
+
+
+def _quantity_or_expression(value: str) -> str | u.Quantity:
+    """Return a number with a unit such as ``"5 kV"`` as a Quantity, else ``value``."""
+    try:
+        quantity = parse_quantity(value)
+    except (TypeError, ValueError):
+        return value
+    return value if quantity.unit == u.dimensionless_unscaled else quantity
+
+
 class FieldBoundaryCondition:
-    """Represent a single field boundary condition."""
+    """A condition on the potential at one face: `Dirichlet`, `Neumann` or `Periodic`."""
+
+    bc_type: ClassVar[BCTypeField]
+    #: the unit of a plain number given as the value
+    default_unit: ClassVar[str | None] = None
 
     def __init__(
         self,
-        bc_type: BCTypeField,
-        value: SymbolicSpaceFunction | FaceProfile | None = None,
+        value: FieldValue = 0.0,
+        unit: str | None = None,
+        length_unit: str = "m",
     ) -> None:
-        """Initialize the field boundary condition instance."""
-        if value is None:
-            assert bc_type == "periodic", "BC must have a value unless it's periodic!"
-        self._value = value
-        self._bc_type: BCTypeField = bc_type
+        """Store ``value``: a number in ``unit``, a Quantity, an expression or a table.
 
-    @staticmethod
-    def dirichlet(
-        value: float | str = 0.0,
-        unit: str = "V",
-        variables: dict | None = None,
-    ) -> FieldBoundaryCondition:
-        """Return a Dirichlet condition: a potential or an expression of x, y, z, t.
-
-        ``value`` is a number or expression in ``unit``, or a Quantity such as
-        ``5 * u.kV``. ``variables`` gives the units of the coordinates in an expression,
-        e.g. ``{"y": {"unit": "mm"}}``; they default to SI.
+        An expression of ``x``, ``y``, ``z`` (in ``length_unit``) and ``t`` [s] is in
+        ``unit``, e.g. ``Dirichlet("450 * sin(2 * pi * 13.56e6 * t)")``; a Quantity
+        such as ``5 * u.kV`` keeps its own unit; a `FaceProfile` tabulates the value
+        along the face.
         """
-        return FieldBoundaryCondition(
-            "dirichlet",
-            SymbolicSpaceFunction(expression=value, unit=unit, variables=variables),
-        )
-
-    @staticmethod
-    def neumann(
-        normal_derivative: float | str = 0.0,
-        unit: str = "V/m",
-        variables: dict | None = None,
-    ) -> FieldBoundaryCondition:
-        """Return a Neumann condition on the normal derivative of the potential."""
-        return FieldBoundaryCondition(
-            "neumann",
-            SymbolicSpaceFunction(
-                expression=normal_derivative, unit=unit, variables=variables
-            ),
-        )
-
-    @staticmethod
-    def periodic() -> FieldBoundaryCondition:
-        """Return a periodic condition."""
-        return FieldBoundaryCondition("periodic")
-
-    @staticmethod
-    def profile(
-        coordinate: str, points: Array, values: Array, unit: str = "V"
-    ) -> FieldBoundaryCondition:
-        """Return a Dirichlet condition tabulated along ``coordinate`` (`FaceProfile`).
-
-        ``points`` [m] increase; ``values`` are in ``unit``, one per point.
-        """
-        return FieldBoundaryCondition(
-            "dirichlet", FaceProfile(coordinate, points, values, unit)
-        )
+        if isinstance(value, FaceProfile):
+            self._value: SymbolicSpaceFunction | FaceProfile | None = value
+            return
+        if isinstance(value, str):
+            value = _quantity_or_expression(value)
+        if unit is None:
+            unit = self.default_unit
+        self._value = SymbolicSpaceFunction(value, unit=unit, length_unit=length_unit)
 
     def evaluate(
         self,
@@ -252,8 +229,8 @@ class FieldBoundaryCondition:
         y: Array | None = None,
         z: Array | None = None,
         t: Array | None = None,
-    ) -> ConfigValue:
-        """Evaluate the configured expression or boundary condition."""
+    ) -> Any:
+        """Return the value [SI] at the points and time ``t``."""
         return self.value.evaluate(x=x, y=y, z=z, t=t)
 
     @property
@@ -263,49 +240,186 @@ class FieldBoundaryCondition:
 
     @property
     def value(self) -> SymbolicSpaceFunction | FaceProfile:
-        """Return the boundary condition value (a periodic boundary has none)."""
+        """Return the boundary value (a periodic face has none)."""
         if self._value is None:
             raise ValueError("a periodic boundary condition has no value")
         return self._value
 
+    def __repr__(self) -> str:
+        """Return the type and the value."""
+        if self._value is None:
+            return f"{type(self).__name__}()"
+        return f"{type(self).__name__}({self._value.to_dict()})"
+
+
+class Dirichlet(FieldBoundaryCondition):
+    """A fixed potential: a number in V, a Quantity, an expression or a `FaceProfile`."""
+
+    bc_type = "dirichlet"
+    default_unit = "V"
+
+
+class Neumann(FieldBoundaryCondition):
+    """A fixed normal derivative of the potential, a number in V/m by default."""
+
+    bc_type = "neumann"
+    default_unit = "V/m"
+
+
+class Periodic(FieldBoundaryCondition):
+    """A periodic axis: the face wraps to the opposite one."""
+
+    bc_type = "periodic"
+
+    def __init__(self) -> None:
+        """A periodic face carries no value."""
+        self._value = None
+
+
+_FIELD_TYPES: dict[str, type[FieldBoundaryCondition]] = {
+    "dirichlet": Dirichlet,
+    "neumann": Neumann,
+    "periodic": Periodic,
+}
+
+
+class ParticleBC(str, Enum):
+    """What happens to a marker that reaches a face of the domain."""
+
+    #: the marker is removed (and counted as a wall hit)
+    KILL = "kill"
+    #: the marker is mirrored back into the domain
+    REFLECT = "reflect"
+    #: the marker re-enters at the opposite face
+    PERIODIC = "periodic"
+    #: the marker is removed and a new one loaded in the domain
+    REINJECT = "reinject"
+
     @property
-    def bc_type(self) -> BCTypeField:
-        """Return the boundary condition type."""
-        return self._bc_type
+    def bc_type(self) -> str:
+        """Return the name, as simgeometry's ``SimulationDomain`` reads a condition."""
+        return self.value
 
 
-class FieldBCs:
-    """Collect field boundary conditions for each simulated axis."""
+def _faces(axis: str, faces: object) -> tuple[object, object]:
+    """Return (lower, upper) from one condition for both faces or a pair."""
+    if isinstance(faces, tuple):
+        if len(faces) != 2:
+            raise ValueError(
+                f"axis {axis} takes one condition or a (lower, upper) pair"
+            )
+        return faces
+    return faces, faces
+
+
+class _AxisConditions:
+    """Conditions on the lower and upper face of each axis, x, then y, then z."""
+
+    def __init__(self, x: object, y: object = None, z: object = None) -> None:
+        if z is not None and y is None:
+            raise ValueError("a z condition needs a y condition")
+        self._faces: dict[str, tuple[Any, Any]] = {}
+        for axis, faces in zip(AXES, (x, y, z), strict=True):
+            if faces is not None:
+                self._faces[axis] = _faces(axis, faces)
+
+    @property
+    def ndim(self) -> int:
+        """Return the number of axes with conditions."""
+        return len(self._faces)
+
+    @property
+    def axes(self) -> tuple[str, ...]:
+        """Return the axes with conditions."""
+        return tuple(self._faces)
+
+    def get_bc(self, dir: str, side: str) -> Any:
+        """Return the condition at the ``side`` (``"min"`` or ``"max"``) of ``dir``."""
+        if dir not in self._faces:
+            raise ValueError(f"no boundary conditions along {dir!r}")
+        if side not in SIDES:
+            raise ValueError(f"a face is 'min' or 'max', got {side!r}")
+        return self._faces[dir][SIDES.index(side)]
+
+    def with_face(self, dir: str, side: str, condition: object) -> _AxisConditions:
+        """Return a copy with ``condition`` at the ``side`` of ``dir``."""
+        faces = {axis: list(pair) for axis, pair in self._faces.items()}
+        self.get_bc(dir, side)
+        faces[dir][SIDES.index(side)] = condition
+        return type(self)(**{axis: tuple(pair) for axis, pair in faces.items()})
+
+    def __repr__(self) -> str:
+        """Return the conditions per axis."""
+        axes = ", ".join(f"{axis}={pair!r}" for axis, pair in self._faces.items())
+        return f"{type(self).__name__}({axes})"
+
+
+FieldFaces = (
+    FieldBoundaryCondition | tuple[FieldBoundaryCondition, FieldBoundaryCondition]
+)
+ParticleFaces = ParticleBC | tuple[ParticleBC, ParticleBC]
+
+
+def _field_side_from_dict(
+    direction: str, key: str, bc_type: str, bc_def: ConfigValue
+) -> FieldBoundaryCondition:
+    """Read one Dirichlet or Neumann side of the configuration-file form."""
+    if not isinstance(bc_def, dict):
+        # a bare value, e.g. ``min: 5 kV``
+        bc_def = {"value": bc_def}
+    side_type = bc_def.get("type", bc_type)
+    if side_type not in {"dirichlet", "neumann"}:
+        raise ValueError(
+            f"field boundary '{direction}/{key}': a side of a "
+            f"{bc_type} axis must be dirichlet or neumann, got {side_type!r}"
+        )
+    cls = _FIELD_TYPES[side_type]
+    if "profile" in bc_def:
+        return cls(FaceProfile.from_dict(bc_def["profile"], cls.default_unit or ""))
+    if "value" in bc_def:
+        if "unit" in bc_def:
+            raise ValueError(
+                f"field boundary '{direction}/{key}': write the "
+                "value with its unit, e.g. value: 5 kV"
+            )
+        # A number is in V (V/m for Neumann); a string such as
+        # "5 kV" keeps its own unit, which scales the value.
+        return cls(bc_def["value"])
+    if "func" in bc_def:
+        func = bc_def["func"]
+        return cls(
+            func["expression"],
+            unit=func["unit"],
+            length_unit=func.get("length_unit", "m"),
+        )
+    raise ValueError("Dirichlet BC must define value or func")
+
+
+class FieldBCs(_AxisConditions):
+    """The field condition on each face, per axis one condition or a (lower, upper) pair.
+
+    ::
+
+        FieldBCs(x=(Dirichlet(0.0), Dirichlet(5 * u.kV)), y=Periodic())
+    """
 
     def __init__(
         self,
-        x_lower: FieldBoundaryCondition,
-        x_upper: FieldBoundaryCondition,
-        y_lower: FieldBoundaryCondition | None = None,
-        y_upper: FieldBoundaryCondition | None = None,
-        z_lower: FieldBoundaryCondition | None = None,
-        z_upper: FieldBoundaryCondition | None = None,
+        x: FieldFaces,
+        y: FieldFaces | None = None,
+        z: FieldFaces | None = None,
     ) -> None:
-        """Initialize the field b cs instance."""
-        self._dirs = ["x"]
-        self._bc_dict = {
-            "x": {"min": x_lower, "max": x_upper},
-        }
-
-        if y_lower is None:
-            assert y_upper is None
-        else:
-            assert y_upper is not None
-            self._dirs.append("y")
-            self._bc_dict["y"] = {"min": y_lower, "max": y_upper}
-
-        if z_lower is None:
-            assert z_upper is None
-        else:
-            assert z_upper is not None
-            assert "y" in self._dirs, "y BC must exist to add z BC!"
-            self._dirs.append("z")
-            self._bc_dict["z"] = {"min": z_lower, "max": z_upper}
+        """Check that every face has a condition and periodic faces come in pairs."""
+        super().__init__(x, y, z)
+        for axis, (lower, upper) in self._faces.items():
+            for bc in (lower, upper):
+                if not isinstance(bc, FieldBoundaryCondition):
+                    raise TypeError(
+                        f"a field condition at {axis} is Dirichlet, Neumann or "
+                        f"Periodic, got {bc!r}"
+                    )
+            if (lower.bc_type == "periodic") != (upper.bc_type == "periodic"):
+                raise ValueError(f"axis {axis} is periodic on both faces or neither")
 
     @staticmethod
     def uniform(
@@ -315,37 +429,31 @@ class FieldBCs:
     ) -> FieldBCs:
         """Return ``lower`` on every lower face and ``upper`` (default: ``lower``)."""
         upper = lower if upper is None else upper
-        sides = {}
-        for axis in AXES[:ndim]:
-            sides[f"{axis}_lower"] = lower
-            sides[f"{axis}_upper"] = upper
-        return FieldBCs(**sides)
+        return FieldBCs(*[(lower, upper)] * ndim)
 
     @staticmethod
     def grounded(ndim: int) -> FieldBCs:
         """Return 0 V on every face."""
-        return FieldBCs.uniform(ndim, FieldBoundaryCondition.dirichlet(0.0))
+        return FieldBCs.uniform(ndim, Dirichlet(0.0))
 
     @staticmethod
     def periodic(ndim: int) -> FieldBCs:
         """Return periodic conditions on every axis."""
-        return FieldBCs.uniform(ndim, FieldBoundaryCondition.periodic())
+        return FieldBCs.uniform(ndim, Periodic())
 
-    @property
-    def ndim(self) -> int:
-        """Return the number of axes with conditions."""
-        return len(self._dirs)
+    def get_bc(self, dir: str, side: str) -> FieldBoundaryCondition:
+        """Return the condition at the ``side`` (``"min"`` or ``"max"``) of ``dir``."""
+        return super().get_bc(dir, side)
 
     def to_dict(self) -> ConfigDict:
         """Return the configuration-file form, the inverse of :meth:`from_dict`."""
         params: ConfigDict = {}
-        for axis in self._dirs:
-            lower, upper = self._bc_dict[axis]["min"], self._bc_dict[axis]["max"]
+        for axis, (lower, upper) in self._faces.items():
             if lower.bc_type == "periodic":
                 params[axis] = {"type": "periodic"}
                 continue
             entry: ConfigDict = {"type": lower.bc_type}
-            for key, bc in (("min", lower), ("max", upper)):
+            for key, bc in zip(SIDES, (lower, upper), strict=True):
                 side = bc.value.to_dict()
                 if bc.bc_type != lower.bc_type:
                     side["type"] = bc.bc_type
@@ -354,20 +462,19 @@ class FieldBCs:
         return params
 
     @staticmethod
-    def from_dict(bcs_dict: dict, verbose: bool = False) -> FieldBCs:
-        """Create the conditions from their configuration-file form.
+    def from_dict(bcs_dict: ConfigDict) -> FieldBCs:
+        """Read the conditions from their configuration-file form.
 
         Per axis a ``type`` and the ``min`` and ``max`` sides, each a value
         (``5 kV``, or a number in V, V/m for Neumann), ``{value: ..., type:
         ...}`` for a side of another type, ``{func: {expression, unit,
-        variables}}`` for an expression of x, y, z and t, or ``{profile:
+        length_unit}}`` for an expression of x, y, z and t, or ``{profile:
         {coordinate, points, values, unit}}`` for a tabulated value (`FaceProfile`)::
 
             x: {type: dirichlet, min: 0 V, max: 5 kV}
             y: {type: periodic}
         """
-        parsed: dict[str, dict[str, FieldBoundaryCondition]] = {}
-
+        axes: dict[str, tuple[FieldBoundaryCondition, FieldBoundaryCondition]] = {}
         for direction, item in bcs_dict.items():
             # The axis ``type`` applies to both sides unless a side carries
             # its own ``type`` (e.g. a Neumann plasma face opposite a
@@ -377,237 +484,89 @@ class FieldBCs:
                 bc_type = next(
                     (
                         item[key]["type"]
-                        for key in ("min", "max")
-                        if key in item and "type" in item[key]
+                        for key in SIDES
+                        if isinstance(item.get(key), dict) and "type" in item[key]
                     ),
                     None,
                 )
             if bc_type is None:
                 raise ValueError(f"field boundary '{direction}' needs a type")
-            parsed[direction] = {}
-
-            if bc_type in {"dirichlet", "neumann"}:
-                assert "min" in item and "max" in item
-
-                for key in ("min", "max"):
-                    bc_def = item[key]
-                    if not isinstance(bc_def, dict):
-                        # a bare value, e.g. ``min: 5 kV``
-                        bc_def = {"value": bc_def}
-                    side_type = bc_def.get("type", bc_type)
-                    if side_type not in {"dirichlet", "neumann"}:
-                        raise ValueError(
-                            f"field boundary '{direction}/{key}': a side of a "
-                            f"{bc_type} axis must be dirichlet or neumann, got {side_type!r}"
-                        )
-
-                    if "profile" in bc_def:
-                        parsed[direction][key] = FieldBoundaryCondition(
-                            value=FaceProfile.from_dict(
-                                bc_def["profile"],
-                                "V/m" if side_type == "neumann" else "V",
-                            ),
-                            bc_type=side_type,
-                        )
-                        continue
-
-                    if "value" in bc_def:
-                        if "unit" in bc_def:
-                            raise ValueError(
-                                f"field boundary '{direction}/{key}': write the "
-                                "value with its unit, e.g. value: 5 kV"
-                            )
-                        # A number is in V (V/m for Neumann); a string such as
-                        # "5 kV" keeps its own unit, which scales the value.
-                        expression = bc_def["value"]
-                        if isinstance(expression, str):
-                            expression = parse_quantity(expression)
-                        unit = (
-                            None
-                            if isinstance(expression, u.Quantity)
-                            else ("V/m" if side_type == "neumann" else "V")
-                        )
-                        variables = None
-
-                    elif "func" in bc_def:
-                        func = bc_def["func"]
-                        expression = func["expression"]
-                        unit = func["unit"]
-                        # Variables only need declaring when their unit is not
-                        # SI; "t" is always seconds.
-                        variables = func.get("variables")
-
-                    else:
-                        raise ValueError("Dirichlet BC must define value or func")
-
-                    value = SymbolicSpaceFunction(
-                        expression=expression,
-                        unit=unit,
-                        variables=variables,
-                    )
-
-                    parsed[direction][key] = FieldBoundaryCondition(
-                        value=value,
-                        bc_type=side_type,
-                    )
-
-            elif bc_type == "periodic":
-                for key in ("min", "max"):
-                    parsed[direction][key] = FieldBoundaryCondition(
-                        value=None,
-                        bc_type=bc_type,
-                    )
-
-            else:
+            if bc_type == "periodic":
+                axes[direction] = (Periodic(), Periodic())
+                continue
+            if bc_type not in {"dirichlet", "neumann"}:
                 raise NotImplementedError(
                     "Only dirichlet, neumann and periodic BCs are supported",
                 )
-
-        # Extract per-axis BCs
-        x = parsed.get("x", {})
-        y = parsed.get("y", {})
-        z = parsed.get("z", {})
-
-        return FieldBCs(
-            x_lower=x.get("min"),  # pyright: ignore[reportArgumentType]
-            x_upper=x.get("max"),  # pyright: ignore[reportArgumentType]
-            y_lower=y.get("min"),
-            y_upper=y.get("max"),
-            z_lower=z.get("min"),
-            z_upper=z.get("max"),
-        )
-
-    def get_bc(self, dir: str, side: str) -> FieldBoundaryCondition:
-        """Return a boundary condition for one side of one axis."""
-        assert dir in self._dirs
-        return self._bc_dict[dir][side]
-
-    def get_field_bc_type(self, dir: str, side: str) -> BCTypeField:
-        """Return the field boundary condition type."""
-        assert dir in self._dirs
-        return self.get_bc(dir=dir, side=side).bc_type
-
-    def get_field_bc(self, dir: str, side: str) -> FieldBoundaryCondition:
-        """Return a field boundary condition for one side of one axis."""
-        assert dir in self._dirs
-        assert side in ["min", "max"]
-        return self.get_bc(dir=dir, side=side)
+            assert "min" in item and "max" in item
+            lower, upper = (
+                _field_side_from_dict(direction, key, bc_type, item[key])
+                for key in SIDES
+            )
+            axes[direction] = (lower, upper)
+        return FieldBCs(**axes)
 
 
-class ParticleBoundaryCondition:
-    """Represent a single particle boundary condition."""
+class ParticleBCs(_AxisConditions):
+    """What markers do at each face, per axis one `ParticleBC` or a (lower, upper) pair.
+
+    ::
+
+        ParticleBCs(x=(ParticleBC.REFLECT, ParticleBC.KILL), y=ParticleBC.PERIODIC)
+    """
 
     def __init__(
         self,
-        bc_type: BCTypeParticle,
+        x: ParticleFaces,
+        y: ParticleFaces | None = None,
+        z: ParticleFaces | None = None,
     ) -> None:
-        """Initialize the particle boundary condition instance."""
-        self._bc_type: BCTypeParticle = bc_type
-
-    @property
-    def bc_type(self) -> BCTypeParticle:
-        """Return the boundary condition type."""
-        return self._bc_type
-
-
-class ParticleBCs:
-    """Collect particle boundary conditions for each simulated axis."""
-
-    def __init__(
-        self,
-        x_lower: ParticleBoundaryCondition,
-        x_upper: ParticleBoundaryCondition,
-        y_lower: ParticleBoundaryCondition | None = None,
-        y_upper: ParticleBoundaryCondition | None = None,
-        z_lower: ParticleBoundaryCondition | None = None,
-        z_upper: ParticleBoundaryCondition | None = None,
-    ) -> None:
-        """Initialize the particle b cs instance."""
-        self._dirs = ["x"]
-        self._bc_dict = {
-            "x": {"min": x_lower, "max": x_upper},
-        }
-
-        if y_lower is None:
-            assert y_upper is None
-        else:
-            assert y_upper is not None
-            self._dirs.append("y")
-            self._bc_dict["y"] = {"min": y_lower, "max": y_upper}
-
-        if z_lower is None:
-            assert z_upper is None
-        else:
-            assert z_upper is not None
-            assert "y" in self._dirs, "y BC must exist to add z BC!"
-            self._dirs.append("z")
-            self._bc_dict["z"] = {"min": z_lower, "max": z_upper}
+        """Check every face's condition."""
+        super().__init__(x, y, z)
+        for axis, pair in self._faces.items():
+            try:
+                lower, upper = (ParticleBC(bc) for bc in pair)
+                self._faces[axis] = (lower, upper)
+            except ValueError as error:
+                raise ValueError(
+                    f"unknown particle boundary at {axis}: {pair}; one of "
+                    f"{[bc.value for bc in ParticleBC]}"
+                ) from error
 
     @staticmethod
     def uniform(
         ndim: int,
-        lower: BCTypeParticle = "kill",
-        upper: BCTypeParticle | None = None,
+        lower: ParticleBC = ParticleBC.KILL,
+        upper: ParticleBC | None = None,
     ) -> ParticleBCs:
         """Return ``lower`` on every lower face and ``upper`` (default: ``lower``)."""
         upper = lower if upper is None else upper
-        sides = {}
-        for axis in AXES[:ndim]:
-            sides[f"{axis}_lower"] = ParticleBoundaryCondition(lower)
-            sides[f"{axis}_upper"] = ParticleBoundaryCondition(upper)
-        return ParticleBCs(**sides)
+        return ParticleBCs(*[(lower, upper)] * ndim)
 
     @staticmethod
     def absorbing(ndim: int) -> ParticleBCs:
         """Return walls that remove the markers reaching them, on every face."""
-        return ParticleBCs.uniform(ndim, "kill")
+        return ParticleBCs.uniform(ndim, ParticleBC.KILL)
 
     @staticmethod
     def periodic(ndim: int) -> ParticleBCs:
         """Return periodic conditions on every axis."""
-        return ParticleBCs.uniform(ndim, "periodic")
+        return ParticleBCs.uniform(ndim, ParticleBC.PERIODIC)
 
-    @property
-    def ndim(self) -> int:
-        """Return the number of axes with conditions."""
-        return len(self._dirs)
+    def get_bc(self, dir: str, side: str) -> ParticleBC:
+        """Return the condition at the ``side`` (``"min"`` or ``"max"``) of ``dir``."""
+        return super().get_bc(dir, side)
 
     def to_dict(self) -> ConfigDict:
         """Return the configuration-file form, the inverse of :meth:`from_dict`."""
         return {
-            axis: {side: bc.bc_type for side, bc in self._bc_dict[axis].items()}
-            for axis in self._dirs
+            axis: {side: bc.value for side, bc in zip(SIDES, pair, strict=True)}
+            for axis, pair in self._faces.items()
         }
 
     @staticmethod
-    def from_dict(bcs_dict: dict, verbose: bool = False) -> ParticleBCs:
-        """Create an instance from a dictionary definition."""
-        parsed: dict[str, dict[str, ParticleBoundaryCondition]] = {}
-
-        for direction, item in bcs_dict.items():
-            # bc_type = item["type"]
-            parsed[direction] = {}
-
-            for key in ("min", "max"):
-                parsed[direction][key] = ParticleBoundaryCondition(
-                    bc_type=item[key],
-                )
-
-        # Extract per-axis BCs
-        x = parsed.get("x", {})
-        y = parsed.get("y", {})
-        z = parsed.get("z", {})
-
+    def from_dict(bcs_dict: ConfigDict) -> ParticleBCs:
+        """Read the conditions from ``{x: {min: kill, max: reflect}, ...}``."""
         return ParticleBCs(
-            x_lower=x.get("min"),  # pyright: ignore[reportArgumentType]
-            x_upper=x.get("max"),  # pyright: ignore[reportArgumentType]
-            y_lower=y.get("min"),
-            y_upper=y.get("max"),
-            z_lower=z.get("min"),
-            z_upper=z.get("max"),
+            **{axis: (item["min"], item["max"]) for axis, item in bcs_dict.items()}
         )
-
-    def get_bc(self, dir: str, side: str) -> ParticleBoundaryCondition:
-        """Return a boundary condition for one side of one axis."""
-        assert dir in self._dirs
-        return self._bc_dict[dir][side]

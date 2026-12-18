@@ -5,7 +5,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from plasma_params import FaceProfile, FieldBCs, FieldBoundaryCondition
+from plasma_params import (
+    Dirichlet,
+    FaceProfile,
+    FieldBCs,
+    Neumann,
+    Periodic,
+)
 
 
 def test_profile_interpolates_along_its_coordinate() -> None:
@@ -35,13 +41,8 @@ def test_profile_needs_a_valid_table() -> None:
 
 
 def test_profile_round_trips_through_the_configuration_form() -> None:
-    face = FieldBoundaryCondition.profile("y", [0.0, 1.0e-3], [0.0, -50.0])
-    bcs = FieldBCs(
-        x_lower=FieldBoundaryCondition.neumann(0.0),
-        x_upper=face,
-        y_lower=FieldBoundaryCondition.periodic(),
-        y_upper=FieldBoundaryCondition.periodic(),
-    )
+    face = Dirichlet(FaceProfile("y", [0.0, 1.0e-3], [0.0, -50.0]))
+    bcs = FieldBCs(x=(Neumann(), face), y=Periodic())
     params = bcs.to_dict()
     assert params["x"]["max"] == {
         "type": "dirichlet",

@@ -12,7 +12,7 @@ max-models packages ([plasmacoll](https://github.com/max-models/plasmacoll) and 
 
 - **Units** (`plasma_params.units`): physical settings given as astropy quantities, strings such as
   `"0.1 ns"` or bare numbers, stored as plain floats in the unit a code declares.
-- **Boundary conditions** (`plasma_params.bc_params`): `FieldBCs` and `ParticleBCs` for each face of a
+- **Boundary conditions** (`plasma_params.bc_params`): ``FieldBCs` and `ParticleBCs` (with `Dirichlet`, `Neumann`, `Periodic`, `ParticleBC`) for each face of a
   box, with values that are numbers, expressions of x, y, z and t (`SymbolicSpaceFunction`) or
   tabulated profiles (`FaceProfile`).
 
@@ -40,14 +40,13 @@ uv pip install "plasma-params @ git+https://github.com/max-models/plasma-params"
 ```python
 import astropy.units as u
 
-from plasma_params import FieldBCs, FieldBoundaryCondition, ParticleBCs
+from plasma_params import Dirichlet, FieldBCs, ParticleBCs, Periodic
 from plasma_params.units import to_unit
 
 dt = to_unit("0.1 ns", "s")  # 1e-10
 
 field = FieldBCs(
-    x_lower=FieldBoundaryCondition.dirichlet(5 * u.kV),
-    x_upper=FieldBoundaryCondition.dirichlet(0.0),
+    x=(Dirichlet(5 * u.kV), Dirichlet(0.0)),
 )
 particles = ParticleBCs.absorbing(ndim=1)
 ```
