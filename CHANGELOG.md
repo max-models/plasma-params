@@ -7,6 +7,10 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `LoadingRegion.bounds(ndim, domain_lower=None, domain_upper=None)` expands the region to one lower and upper value per axis, with the whole domain when no box is given.
+
+### Added
+
 - `Case.from_file(path)` and `Case.to_file(path)` read and write a run as YAML, with the `# yaml-language-server: $schema=case.schema.json` header; pyyaml is a runtime dependency.
 - `plasma_params.boundary.SpaceFunction`: a boundary value given as a typed Python function `def f(x: float, y: float, z: float, t: float) -> float` with its constants inside; its source is stored in the file, compared and evaluated, and a one-line expression is wrapped into the same form. Outside variables and a wrong signature are refused.
 

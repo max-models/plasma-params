@@ -268,6 +268,43 @@ class LoadingRegion(Params):
         """Return whether no box is given: the markers fill the whole domain."""
         return self.lower_bound is None
 
+    def bounds(
+        self,
+        ndim: int,
+        domain_lower: Any = None,
+        domain_upper: Any = None,
+    ) -> tuple[tuple[float, ...], tuple[float, ...]]:
+        """Return the lower and upper corner [m] with one value per axis.
+
+        A scalar bound or a one-value region applies to every axis. A region with no
+        bounds fills the whole domain, whose corners ``domain_lower`` and ``domain_upper``
+        are then required.
+        """
+        from plasma_params.domain import per_axis
+
+        if self.is_whole_domain:
+            if domain_lower is None or domain_upper is None:
+                raise ValueError(
+                    "a whole-domain loading needs the domain's lower and upper bounds"
+                )
+            return (
+                tuple(
+                    float(to_unit(value, "m", "domain_lower"))
+                    for value in per_axis(domain_lower, ndim, "domain_lower")
+                ),
+                tuple(
+                    float(to_unit(value, "m", "domain_upper"))
+                    for value in per_axis(domain_upper, ndim, "domain_upper")
+                ),
+            )
+        assert self.lower_bound is not None and self.upper_bound is not None
+        lower = self.lower_bound[0] if len(self.lower_bound) == 1 else self.lower_bound
+        upper = self.upper_bound[0] if len(self.upper_bound) == 1 else self.upper_bound
+        return (
+            tuple(float(v) for v in per_axis(lower, ndim, "lower_bound")),
+            tuple(float(v) for v in per_axis(upper, ndim, "upper_bound")),
+        )
+
     def to_dict(self) -> ConfigDict:
         """Return the bounds in metres, or ``{}`` for the whole domain."""
         if self.lower_bound is None:

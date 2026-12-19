@@ -97,3 +97,27 @@ def test_loading_region():
         LoadingRegion([0.0], [1.0, 2.0])
     with pytest.raises(ValueError, match="must not be below"):
         LoadingRegion([1.0], [0.0])
+
+
+def test_a_loading_region_expands_its_bounds_per_axis():
+    assert LoadingRegion(lower_bound=0.2, upper_bound=0.5).bounds(2) == (
+        (0.2, 0.2),
+        (0.5, 0.5),
+    )
+    assert LoadingRegion(["1 mm", 0.0], [2e-3, "1 cm"]).bounds(2) == (
+        (0.001, 0.0),
+        (0.002, 0.01),
+    )
+    assert LoadingRegion().bounds(2, [0.0, 1.0], [2.0, 3.0]) == (
+        (0.0, 1.0),
+        (2.0, 3.0),
+    )
+    assert LoadingRegion().bounds(2, ["1 mm", "2 mm"], ["3 mm", "4 mm"]) == (
+        (0.001, 0.002),
+        (0.003, 0.004),
+    )
+    with pytest.raises(ValueError, match="domain's lower and upper bounds"):
+        LoadingRegion().bounds(2)
+    assert LoadingRegion([0.5], [2.0]).bounds(2) == ((0.5, 0.5), (2.0, 2.0))
+    with pytest.raises(ValueError, match="needs 2 values"):
+        LoadingRegion([0.0, 0.0, 0.0], [1.0, 1.0, 1.0]).bounds(2)
