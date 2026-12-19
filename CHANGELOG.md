@@ -7,6 +7,10 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Output.product_every`: a per-product interval in steps (the global `every` is the default), `Output.interval(product)` and `Output.records(step, num_steps, product)`; `path` is the run directory.
+
+### Added
+
 - `LoadingRegion.bounds(ndim, domain_lower=None, domain_upper=None)` expands the region to one lower and upper value per axis, with the whole domain when no box is given.
 
 ### Added
