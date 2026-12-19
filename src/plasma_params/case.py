@@ -1,0 +1,234 @@
+"""A whole run: the parameter groups together, checked against each other.
+
+::
+
+    case = Case(
+        domain=Domain(ndim=1, upper_bound="2 cm"),
+        timing=Timing(dt="10 ps", t_end="100 ns"),
+        species=[Species("e-", number_density="1e15 m^-3", temperature="3 eV")],
+        field_bcs=FieldBCs.grounded(1),
+        particle_bcs=ParticleBCs.absorbing(1),
+    )
+    case.check(capabilities)        # what the code supports (`Capabilities`)
+    case.check_resolution(dx=1e-4)  # the plasma scales against the grid and the time step
+
+A code with its own groups (a `Domain` with a resolution) subclasses `Case` and sets
+``group_classes``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, ClassVar
+
+from plasma_params._types import ConfigDict
+from plasma_params.base import Params
+from plasma_params.boundary import FieldBCs, ParticleBC, ParticleBCs, Periodic
+from plasma_params.domain import Domain, UniformGrid
+from plasma_params.output import Output
+from plasma_params.rng import RandomParams
+from plasma_params.scales import ResolutionIssue, resolution_issues
+from plasma_params.species import Species
+from plasma_params.timing import Timing
+
+if TYPE_CHECKING:
+    from plasma_params.capabilities import Capabilities
+
+#: the groups of a case and their classes, in the order of the file form
+GROUP_CLASSES: dict[str, type[Params]] = {
+    "domain": Domain,
+    "timing": Timing,
+    "field_bcs": FieldBCs,
+    "particle_bcs": ParticleBCs,
+    "random": RandomParams,
+    "output": Output,
+}
+
+
+@dataclass
+class Case(Params):
+    """The parameter groups of a run, checked against each other.
+
+    ``domain`` is required, a `Domain` or a `UniformGrid` (in the file form, a domain with
+    ``num_gridpoints`` is read as one); ``species`` is a list of `Species` with distinct names, ``nvel``
+    the number of velocity components (1 to 3). The checks: the boundary conditions are along
+    exactly the axes of the domain; a periodic field axis has periodic particle faces on both
+    sides, and two periodic particle faces a periodic field axis (one periodic particle face
+    opposite another kind stays allowed); each loading fits ``ndim`` and ``nvel``.
+    """
+
+    #: the class of each group; a code with its own groups overrides entries
+    group_classes: ClassVar[dict[str, type[Params]]] = GROUP_CLASSES
+
+    domain: Any = None
+    timing: Timing | None = None
+    species: Sequence[Species] = field(default_factory=tuple)
+    field_bcs: FieldBCs | None = None
+    particle_bcs: ParticleBCs | None = None
+    random: RandomParams | None = None
+    output: Output | None = None
+    nvel: int = 3
+
+    def normalize(self) -> None:
+        """Read each group from its mapping, and store the species as a tuple."""
+        for name, cls in self.group_classes.items():
+            value = getattr(self, name)
+            if cls is Domain and isinstance(value, dict) and "num_gridpoints" in value:
+                cls = UniformGrid  # a domain with nodes, as a UniformGrid writes it
+            self._set(name, cls.from_value(value))
+        if self.domain is None:
+            raise ValueError("a case needs a domain")
+        if isinstance(self.species, (Species, dict)):
+            raise TypeError("species is a list of Species or their mappings")
+        self._set("species", tuple(Species.from_value(s) for s in self.species))
+        if isinstance(self.nvel, bool) or int(self.nvel) != self.nvel:
+            raise ValueError(f"nvel must be an integer, got {self.nvel!r}")
+        self._set("nvel", int(self.nvel))
+
+    def validate(self) -> None:
+        """Check the groups against each other; one error lists every problem."""
+        problems = self.problems()
+        if problems:
+            raise ValueError(
+                "inconsistent case:\n" + "\n".join(f"  - {p}" for p in problems)
+            )
+
+    def _periodicity_problems(
+        self, particle_bcs: ParticleBCs | None, who: str
+    ) -> list[str]:
+        """Return the axes where the field and ``particle_bcs`` disagree on periodicity."""
+        if self.field_bcs is None or particle_bcs is None:
+            return []
+        problems = []
+        for axis in self.field_bcs.axes:
+            if axis not in particle_bcs.axes:
+                continue
+            field_periodic = isinstance(self.field_bcs.pair(axis)[0], Periodic)
+            particle_periodic = all(
+                bc == ParticleBC.PERIODIC for bc in particle_bcs.pair(axis)
+            )
+            if field_periodic != particle_periodic:
+                problems.append(
+                    f"axis {axis}: the field is "
+                    f"{'' if field_periodic else 'not '}periodic, {who} "
+                    f"{'are' if particle_periodic else 'are not'} periodic on both faces"
+                )
+        return problems
+
+    def problems(self) -> list[str]:
+        """Return each inconsistency between the groups, as a sentence."""
+        problems: list[str] = []
+        axes = self.domain.axes
+        if self.nvel not in (1, 2, 3):
+            problems.append(f"nvel is 1, 2 or 3, got {self.nvel}")
+        for name in ("field_bcs", "particle_bcs"):
+            bcs = getattr(self, name)
+            if bcs is not None and bcs.axes != axes:
+                problems.append(
+                    f"{name} are along {list(bcs.axes)}, the domain has {list(axes)}"
+                )
+        if self.particle_bcs is not None and not self.particle_bcs.is_complete:
+            problems.append(
+                f"particle_bcs leave faces unset: {self.particle_bcs.unset_faces}"
+            )
+        problems += self._periodicity_problems(self.particle_bcs, "the particles")
+        for s in self.species:
+            own = s.particle_bcs
+            if own is None:
+                continue
+            outside = sorted(set(own.axes) - set(axes))
+            if outside:
+                problems.append(
+                    f"species {s.name!r}: particle_bcs along {outside}, the domain has "
+                    f"{list(axes)}"
+                )
+            elif self.particle_bcs is not None:
+                problems += self._periodicity_problems(
+                    own.over(self.particle_bcs), f"species {s.name!r}"
+                )
+        names = [s.name for s in self.species]
+        repeated = sorted({n for n in names if names.count(n) > 1})
+        if repeated:
+            problems.append(f"species names must differ, repeated: {repeated}")
+        for s in self.species:
+            if s.loading is not None:
+                try:
+                    s.loading.check(s.name, self.domain.ndim, self.nvel)
+                except ValueError as error:
+                    problems.append(str(error))
+        return problems
+
+    def species_named(self, name: str) -> Species:
+        """Return the species called ``name``."""
+        for s in self.species:
+            if s.name == name:
+                return s
+        raise KeyError(
+            f"no species {name!r}; the case has {[s.name for s in self.species]}"
+        )
+
+    def check(self, capabilities: Capabilities) -> None:
+        """Raise `UnsupportedError` unless the code of ``capabilities`` supports the case."""
+        capabilities.check(self)
+
+    def check_resolution(
+        self,
+        dx: float | Sequence[float] | None = None,
+        dt: float | None = None,
+        **options: Any,
+    ) -> list[ResolutionIssue]:
+        """Return the resolution criteria the grid spacing ``dx`` [m] breaches.
+
+        ``dx`` defaults to the node spacing of a `UniformGrid` domain (periodic along the
+        periodic field axes); ``dt`` [s] defaults to the timing's; ``options`` go to
+        `plasma_params.scales.resolution_issues` (``magnetic_field``, ``electromagnetic``,
+        the limits).
+        """
+        if dx is None:
+            if not isinstance(self.domain, UniformGrid):
+                raise ValueError(
+                    "check_resolution needs dx: the domain is not a UniformGrid"
+                )
+            dx = self.domain.node_spacing(self.field_bcs)
+        if dt is None:
+            if self.timing is None:
+                raise ValueError("check_resolution needs dt: the case has no timing")
+            dt = self.timing.dt
+        assert dt is not None
+        return resolution_issues(
+            self.species, dx, dt, ndim=self.domain.ndim, nvel=self.nvel, **options
+        )
+
+    @classmethod
+    def json_schema(cls) -> ConfigDict:
+        """Return the schema of the file form: each group's schema under its key."""
+        properties: ConfigDict = {
+            name: group.json_schema() for name, group in cls.group_classes.items()
+        }
+        if cls.group_classes["domain"] is Domain:
+            properties["domain"] = {
+                "anyOf": [Domain.json_schema(), UniformGrid.json_schema()]
+            }
+        properties["species"] = {"type": "array", "items": Species.json_schema()}
+        properties["nvel"] = {"enum": [1, 2, 3], "default": 3}
+        return {
+            "type": "object",
+            "title": "Case",
+            "description": "The parameter groups of a run.",
+            "properties": properties,
+            "required": ["domain"],
+            "additionalProperties": False,
+        }
+
+    def to_dict(self) -> ConfigDict:
+        """Return the configuration-file form: each group's, without the absent ones."""
+        params: ConfigDict = {}
+        for name in self.group_classes:
+            group = getattr(self, name)
+            if group is not None:
+                params[name] = group.to_dict()
+        if self.species:
+            params["species"] = [s.to_dict() for s in self.species]
+        params["nvel"] = self.nvel
+        return params

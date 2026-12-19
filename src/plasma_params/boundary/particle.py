@@ -1,0 +1,180 @@
+"""What markers do at the faces of the box: `ParticleBC` and `ParticleBCs`."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+from typing import Any
+
+from plasma_params._types import ConfigDict
+from plasma_params.boundary.axes import AxisConditions
+from plasma_params.boundary.values import SIDES
+
+
+class ParticleBC(str, Enum):
+    """What happens to a marker that reaches a face of the domain."""
+
+    #: the marker is removed (and counted as a wall hit)
+    KILL = "kill"
+    #: the marker is mirrored back into the domain
+    REFLECT = "reflect"
+    #: the marker re-enters at the opposite face
+    PERIODIC = "periodic"
+    #: the marker is removed and a new one loaded in the domain
+    REINJECT = "reinject"
+
+    @property
+    def bc_type(self) -> str:
+        """Return the name, as simgeometry's ``SimulationDomain`` reads a condition."""
+        return self.value
+
+
+@dataclass(frozen=True, repr=False)
+class ParticleBCs(AxisConditions):
+    """What markers do at each face, per axis one `ParticleBC` (or its name) or a pair.
+
+    ::
+
+        ParticleBCs(x=(ParticleBC.REFLECT, "kill"), y=ParticleBC.PERIODIC)
+
+    A face may be left unset (``None``): a species' conditions then name only the faces
+    where it differs from the run's, and `over` fills in the rest::
+
+        ParticleBCs(x=(None, "reflect")).over(ParticleBCs.absorbing(1))  # x = (kill, reflect)
+    """
+
+    def _condition(self, axis: str, condition: Any) -> ParticleBC | None:
+        if condition is None:
+            return None
+        try:
+            return ParticleBC(condition)
+        except ValueError as error:
+            raise ValueError(
+                f"unknown particle boundary at {axis}: {condition!r}; one of "
+                f"{[bc.value for bc in ParticleBC]}"
+            ) from error
+
+    def get_bc(self, dir: str, side: str) -> ParticleBC | None:
+        """Return the condition at the ``side`` (``"min"`` or ``"max"``) of ``dir``, None if unset."""
+        return super().get_bc(dir, side)
+
+    @property
+    def unset_faces(self) -> list[str]:
+        """Return the faces without a condition, as ``"x min"``."""
+        return [
+            f"{axis} {side}"
+            for axis in self.axes
+            for side, bc in zip(SIDES, self.pair(axis), strict=True)
+            if bc is None
+        ]
+
+    @property
+    def is_complete(self) -> bool:
+        """Return whether every face of every axis has a condition."""
+        return not self.unset_faces
+
+    def check_complete(self) -> None:
+        """Raise `ValueError` if a face has no condition (the run's conditions need all)."""
+        if self.unset_faces:
+            raise ValueError(
+                f"particle boundaries have no condition at {', '.join(self.unset_faces)}"
+            )
+
+    def over(self, default: ParticleBCs) -> ParticleBCs:
+        """Return these conditions with every unset face (or axis) taken from ``default``."""
+        extra = set(self.axes) - set(default.axes)
+        if extra:
+            raise ValueError(
+                f"particle boundaries along {sorted(extra)}, which the run's "
+                f"({list(default.axes)}) do not have"
+            )
+        axes = {}
+        for axis in default.axes:
+            own = self.pair(axis) if axis in self.axes else (None, None)
+            axes[axis] = tuple(
+                base if mine is None else mine
+                for mine, base in zip(own, default.pair(axis), strict=True)
+            )
+        return ParticleBCs(**axes)
+
+    @classmethod
+    def uniform(
+        cls, ndim: int, lower: Any = ParticleBC.KILL, upper: Any = None
+    ) -> ParticleBCs:
+        """Return ``lower`` on every lower face and ``upper`` (default: ``lower``)."""
+        return super().uniform(ndim, lower, upper)
+
+    @classmethod
+    def absorbing(cls, ndim: int) -> ParticleBCs:
+        """Return walls that remove the markers reaching them, on every face."""
+        return cls.uniform(ndim, ParticleBC.KILL)
+
+    @classmethod
+    def periodic(cls, ndim: int) -> ParticleBCs:
+        """Return periodic conditions on every axis."""
+        return cls.uniform(ndim, ParticleBC.PERIODIC)
+
+    def to_dict(self) -> ConfigDict:
+        """Return ``{x: {min: kill, max: reflect}, ...}``, without the unset faces.
+
+        An axis with both faces unset (a species that sets only z) is written
+        ``{min: null, max: null}``, so that it reads back.
+        """
+        params: ConfigDict = {}
+        for axis in self.axes:
+            pair = self.pair(axis)
+            params[axis] = {
+                side: None if bc is None else bc.value
+                for side, bc in zip(SIDES, pair, strict=True)
+                if bc is not None or pair == (None, None)
+            }
+        return params
+
+    @classmethod
+    def json_schema(cls) -> ConfigDict:
+        """Return the schema of ``{x: {min: kill, max: reflect}, ...}`` or ``{x: kill}``.
+
+        A face may be left out (``x: {max: reflect}``), but not both.
+        """
+        condition = {"enum": [bc.value for bc in ParticleBC]}
+        unset = {"anyOf": [condition, {"type": "null"}]}
+        axis = {
+            "anyOf": [
+                condition,
+                {
+                    "type": "object",
+                    "properties": {side: unset for side in SIDES},
+                    "minProperties": 1,
+                    "additionalProperties": False,
+                },
+            ]
+        }
+        return {
+            "type": "object",
+            "title": "ParticleBCs",
+            "description": "What markers do at each face, per axis.",
+            "properties": {name: axis for name in ("x", "y", "z")},
+            "additionalProperties": False,
+        }
+
+    @classmethod
+    def from_dict(cls, params: ConfigDict) -> ParticleBCs:
+        """Read ``{x: {min: kill, max: reflect}, ...}``; ``x: kill`` sets both faces.
+
+        A face left out (``x: {max: reflect}``) is unset.
+        """
+        unknown = set(params) - {"x", "y", "z"}
+        if unknown:
+            raise ValueError(
+                f"particle boundaries are along x, y and z, got {sorted(unknown)}"
+            )
+        axes = {}
+        for axis, item in params.items():
+            if isinstance(item, dict):
+                if not item or set(item) - set(SIDES):
+                    raise ValueError(
+                        f"particle boundary '{axis}' has min and/or max, got {sorted(item)}"
+                    )
+                item = (item.get("min"), item.get("max"))
+            axes[axis] = item
+        return cls(**axes)

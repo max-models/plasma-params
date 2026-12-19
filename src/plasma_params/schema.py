@@ -1,0 +1,196 @@
+"""JSON Schemas of the configuration-file forms, for editors, YAML checks and forms.
+
+Each group gives the schema of its :meth:`~plasma_params.base.Params.to_dict` form::
+
+    Case.json_schema()      # the whole run
+    Species.json_schema()
+
+The schema is built from the dataclass fields: a field with a unit takes a number (in the unit,
+named by ``x-unit``) or a string with its unit (``"5 kV"``); groups whose file form differs from
+their fields (the boundary conditions, `InitialLoading`, `Case`) override
+``json_schema``. From the shell::
+
+    python -m plasma_params.schema Case > case.schema.json
+
+and a YAML file names it in its first line for the YAML language server of an editor::
+
+    # yaml-language-server: $schema=case.schema.json
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import enum
+import json
+import sys
+import types
+import typing
+from collections.abc import Sequence
+from typing import Any
+
+#: the JSON Schema dialect of the schemas
+DIALECT = "https://json-schema.org/draft/2020-12/schema"
+
+#: a physical value: a number in the field's unit, or a string with a unit
+QUANTITY: dict[str, Any] = {"anyOf": [{"type": "number"}, {"type": "string"}]}
+
+
+def quantity(unit: str, *, per_axis: bool = False) -> dict[str, Any]:
+    """Return the schema of a value in ``unit``; ``per_axis`` also takes a list of them."""
+    if per_axis:
+        return {
+            "anyOf": [*QUANTITY["anyOf"], {"type": "array", "items": QUANTITY}],
+            "x-unit": unit,
+        }
+    return {**QUANTITY, "x-unit": unit}
+
+
+def _description(cls: type) -> str:
+    """Return the first paragraph of the docstring of ``cls``, on one line."""
+    doc = (cls.__doc__ or "").strip()
+    return " ".join(doc.split("\n\n", 1)[0].split())
+
+
+def _annotation(cls: type, entry: dataclasses.Field[Any]) -> Any:
+    """Return the evaluated annotation of a field, or ``Any`` when it cannot be evaluated."""
+    hint = entry.type
+    if not isinstance(hint, str):
+        return hint
+    module = sys.modules.get(cls.__module__)
+    namespace = {**vars(typing), **(vars(module) if module else {})}
+    try:
+        return eval(hint, namespace)  # noqa: S307 - the class's own annotation
+    except Exception:  # a name imported only for type checking
+        return Any
+
+
+def _is_null(hint: Any) -> bool:
+    return hint is None or hint is type(None)
+
+
+def type_schema(hint: Any) -> dict[str, Any]:
+    """Return the schema of a Python type annotation (``{}`` for one it does not know)."""
+    from plasma_params.base import Params
+
+    origin = typing.get_origin(hint)
+    args = typing.get_args(hint)
+    if origin in (typing.Union, types.UnionType):
+        options = [type_schema(arg) for arg in args if not _is_null(arg)]
+        if any(option == {} for option in options):
+            return {}
+        if any(_is_null(arg) for arg in args):
+            options.append({"type": "null"})
+        return options[0] if len(options) == 1 else {"anyOf": options}
+    if origin is typing.Literal:
+        return {"enum": list(args)}
+    if origin in (tuple, list, Sequence) or hint in (tuple, list):
+        items = [arg for arg in args if arg is not Ellipsis]
+        schema: dict[str, Any] = {"type": "array"}
+        if len(items) == 1:
+            schema["items"] = type_schema(items[0])
+        return schema
+    if _is_null(hint):
+        return {"type": "null"}
+    if isinstance(hint, type):
+        if issubclass(hint, enum.Enum):
+            return {"enum": [member.value for member in hint]}
+        if issubclass(hint, Params):
+            return hint.json_schema()
+        for python, json_type in (
+            (bool, "boolean"),
+            (int, "integer"),
+            (float, "number"),
+        ):
+            if issubclass(hint, python):
+                return {"type": json_type}
+        if issubclass(hint, str):
+            return {"type": "string"}
+    return {}
+
+
+def _jsonable(value: Any) -> bool:
+    try:
+        json.dumps(value)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def dataclass_schema(
+    cls: type, overrides: dict[str, dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    """Return the object schema of a flat dataclass group from its init fields.
+
+    ``overrides`` replaces the schema of the fields it names.
+    """
+    overrides = overrides or {}
+    properties: dict[str, Any] = {}
+    required: list[str] = []
+    for entry in dataclasses.fields(cls):
+        if not entry.init or entry.name.startswith("_"):
+            continue
+        hint = _annotation(cls, entry)
+        if entry.name in overrides:
+            schema = dict(overrides[entry.name])
+        elif "unit" in entry.metadata:
+            schema = quantity(
+                entry.metadata["unit"],
+                per_axis=hint is Any or entry.metadata.get("array", False),
+            )
+            nullable = typing.get_origin(hint) in (
+                typing.Union,
+                types.UnionType,
+            ) and any(_is_null(arg) for arg in typing.get_args(hint))
+            if nullable or entry.default is None:
+                schema["anyOf"] = [*schema["anyOf"], {"type": "null"}]
+        else:
+            schema = type_schema(hint)
+        if entry.default is not dataclasses.MISSING and _jsonable(entry.default):
+            if "unit" not in entry.metadata or entry.default is None:
+                schema["default"] = entry.default
+        elif (
+            entry.default is dataclasses.MISSING
+            and entry.default_factory is dataclasses.MISSING
+        ):
+            required.append(entry.name)
+        properties[entry.name] = schema
+    schema = {
+        "type": "object",
+        "title": getattr(cls, "group_name", lambda: cls.__name__)(),
+        "properties": properties,
+        "additionalProperties": False,
+    }
+    description = _description(cls)
+    if description:
+        schema["description"] = description
+    if required:
+        schema["required"] = required
+    return schema
+
+
+def document(cls: Any) -> dict[str, Any]:
+    """Return the schema of ``cls`` as a standalone document, with its ``$schema``."""
+    return {"$schema": DIALECT, **cls.json_schema()}
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Print the schema of the group named on the command line (default: ``Case``)."""
+    import plasma_params
+
+    args = sys.argv[1:] if argv is None else argv
+    name = args[0] if args else "Case"
+    cls = getattr(plasma_params, name, None)
+    if not (isinstance(cls, type) and hasattr(cls, "json_schema")):
+        raise SystemExit(
+            f"unknown group {name!r}; one of "
+            + ", ".join(
+                n
+                for n in plasma_params.__all__
+                if hasattr(getattr(plasma_params, n), "json_schema")
+            )
+        )
+    print(json.dumps(document(cls), indent=2))
+
+
+if __name__ == "__main__":  # pragma: no cover - run as a script
+    main()

@@ -1,4 +1,19 @@
-"""Shared run parameters of plasma codes: physical units and boundary conditions.
+"""Shared run parameters of plasma codes.
+
+Each group of parameters is in a module of its own:
+
+* `plasma_params.units`: quantities with units (``"0.1 ns"``, ``5 * u.kV``) to numbers,
+* `plasma_params.boundary`: the conditions on the faces of the box (`FieldBCs`, `ParticleBCs`),
+* `plasma_params.domain`: the box (`Domain`) and a uniform grid on it (`UniformGrid`),
+* `plasma_params.timing`: the time axis (`Timing`),
+* `plasma_params.particles`: particles by name (`particle`: mass, charge, element),
+* `plasma_params.species`: the particle species (`Species`), also custom ones,
+* `plasma_params.loading`: how markers are placed at the start (`InitialLoading`),
+* `plasma_params.rng`: the random numbers (`RandomParams`),
+* `plasma_params.output`: what a run records, how often and where (`Output`),
+* `plasma_params.case`: a whole run, its groups checked against each other (`Case`),
+* `plasma_params.capabilities`: what a code supports (`Capabilities`),
+* `plasma_params.scales`: the plasma scales and the resolution criteria.
 
 The classes load on first use, so ``import plasma_params.units`` stays free of astropy for a bare
 number.
@@ -13,7 +28,7 @@ from typing import TYPE_CHECKING, Any
 from plasma_params.base import Params
 
 if TYPE_CHECKING:
-    from plasma_params.bc_params import (
+    from plasma_params.boundary import (
         Dirichlet,
         FaceProfile,
         FieldBCs,
@@ -24,28 +39,78 @@ if TYPE_CHECKING:
         Periodic,
         SymbolicSpaceFunction,
     )
+    from plasma_params.capabilities import Capabilities, UnsupportedError
+    from plasma_params.case import Case
+    from plasma_params.domain import Domain, UniformGrid
+    from plasma_params.loading import DensityPerturbation, InitialLoading, LoadingRegion
+    from plasma_params.output import Output
+    from plasma_params.particles import Particle, particle
+    from plasma_params.rng import RandomParams
+    from plasma_params.species import Species
+    from plasma_params.timing import Timing
 
 try:
     __version__ = version("plasma-params")
 except PackageNotFoundError:  # not installed, e.g. run from a source tree
     __version__ = "0.0.0+unknown"
 
+#: the module of each class
+_MODULES = {
+    "Dirichlet": "boundary",
+    "FaceProfile": "boundary",
+    "FieldBCs": "boundary",
+    "FieldBoundaryCondition": "boundary",
+    "Neumann": "boundary",
+    "ParticleBC": "boundary",
+    "ParticleBCs": "boundary",
+    "Periodic": "boundary",
+    "SymbolicSpaceFunction": "boundary",
+    "Capabilities": "capabilities",
+    "Case": "case",
+    "UnsupportedError": "capabilities",
+    "Domain": "domain",
+    "UniformGrid": "domain",
+    "DensityPerturbation": "loading",
+    "InitialLoading": "loading",
+    "LoadingRegion": "loading",
+    "Particle": "particles",
+    "particle": "particles",
+    "Output": "output",
+    "RandomParams": "rng",
+    "Species": "species",
+    "Timing": "timing",
+}
+
 __all__ = [
-    "Dirichlet",
-    "Neumann",
-    "Periodic",
-    "ParticleBC",
     "Params",
+    "Capabilities",
+    "Case",
+    "DensityPerturbation",
+    "Dirichlet",
+    "Domain",
     "FaceProfile",
     "FieldBCs",
     "FieldBoundaryCondition",
+    "InitialLoading",
+    "LoadingRegion",
+    "Neumann",
+    "Output",
+    "Particle",
+    "ParticleBC",
     "ParticleBCs",
+    "Periodic",
+    "RandomParams",
+    "Species",
     "SymbolicSpaceFunction",
+    "Timing",
+    "UniformGrid",
+    "UnsupportedError",
+    "particle",
 ]
 
 
 def __getattr__(name: str) -> Any:
-    """Import the boundary-condition classes (and with them astropy) when first asked for."""
-    if name in __all__ and name != "Params":
-        return getattr(import_module("plasma_params.bc_params"), name)
+    """Import a class (and with it astropy) when first asked for."""
+    if name in _MODULES:
+        return getattr(import_module(f"plasma_params.{_MODULES[name]}"), name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

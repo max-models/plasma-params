@@ -1,0 +1,258 @@
+"""The simulation box: number of axes, bounds and coordinates, and a uniform grid on it.
+
+`UniformGrid` adds nodes evenly spaced along each axis. Other resolutions (octree levels,
+graded axes) belong to each code, which extends `Domain` or `UniformGrid`::
+
+    @dataclass
+    class Tree(Domain):
+        levels: int = 6
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from plasma_params.base import Params
+from plasma_params.units import unit_field
+
+if TYPE_CHECKING:
+    from plasma_params.boundary import FieldBCs
+    from plasma_params.loading import LoadingRegion
+
+AXIS_NAMES = ("x", "y", "z")
+COORDINATES = ("cartesian", "cylindrical")
+
+
+def per_axis(value: Any, ndim: int, name: str) -> tuple[Any, ...]:
+    """Return ``value`` as one entry per axis; a scalar applies to every axis."""
+    if isinstance(value, (str, bytes, dict)) or not isinstance(value, Iterable):
+        return (value,) * ndim
+    values = tuple(value)
+    if len(values) != ndim:
+        raise ValueError(f"{name} needs {ndim} values, one per axis, got {len(values)}")
+    return values
+
+
+@dataclass
+class Domain(Params):
+    """A box of ``ndim`` (1, 2 or 3) axes from ``lower_bound`` to ``upper_bound`` [m].
+
+    A scalar bound applies to every axis; bounds are lengths (metres, a Quantity or a string
+    such as ``"5 mm"``) and are stored as one float per axis. ``coordinates`` is
+    ``"cartesian"`` (x, y, z) or ``"cylindrical"`` (which axis is r is the code's convention;
+    picnic's is (z, r))::
+
+        Domain(ndim=2, upper_bound=["5 cm", "2 cm"])
+    """
+
+    ndim: int = 1
+    lower_bound: Any = unit_field("m", 0.0)
+    upper_bound: Any = unit_field("m", 1.0)
+    coordinates: str = "cartesian"
+
+    def normalize(self) -> None:
+        """Store the bounds as one float per axis."""
+        if isinstance(self.ndim, bool) or int(self.ndim) != self.ndim:
+            raise ValueError(f"ndim must be an integer, got {self.ndim!r}")
+        self._set("ndim", int(self.ndim))
+        if self.ndim not in (1, 2, 3):
+            raise ValueError(f"ndim must be 1, 2 or 3, got {self.ndim}")
+        for name in ("lower_bound", "upper_bound"):
+            bounds = per_axis(getattr(self, name), self.ndim, name)
+            self._set(name, tuple(float(b) for b in bounds))
+
+    def validate(self) -> None:
+        """Check the bounds and the coordinates."""
+        if any(
+            hi <= lo for lo, hi in zip(self.lower_bound, self.upper_bound, strict=True)
+        ):
+            raise ValueError(
+                f"upper_bound {self.upper_bound} must exceed lower_bound "
+                f"{self.lower_bound} on every axis"
+            )
+        if self.coordinates not in COORDINATES:
+            raise ValueError(
+                f"coordinates are one of {COORDINATES}, got {self.coordinates!r}"
+            )
+
+    @classmethod
+    def json_schema(cls) -> dict[str, Any]:
+        """Return the schema of the file form, with the allowed ``ndim`` and coordinates."""
+        from plasma_params.schema import dataclass_schema
+
+        return dataclass_schema(
+            cls,
+            {
+                "ndim": {"enum": [1, 2, 3], "default": 1},
+                "coordinates": {"enum": list(COORDINATES), "default": "cartesian"},
+            },
+        )
+
+    @property
+    def axes(self) -> tuple[str, ...]:
+        """Return the names of the axes, ``("x", "y")`` in 2D."""
+        return AXIS_NAMES[: self.ndim]
+
+    @property
+    def lengths(self) -> tuple[float, ...]:
+        """Return the length of the box along each axis [m]."""
+        return tuple(
+            hi - lo for lo, hi in zip(self.lower_bound, self.upper_bound, strict=True)
+        )
+
+    def volume(self, radial_axis: int | None = None) -> float:
+        """Return the volume of the box [m^3 for 3D Cartesian, m^ndim otherwise].
+
+        Cartesian: the product of the lengths. Cylindrical: the axis that is the radius is
+        the code's convention, so the code gives it as ``radial_axis``; the volume is then
+        ``pi (r_hi^2 - r_lo^2)`` times the lengths of the other axes (the full turn about the
+        axis).
+        """
+        if self.coordinates == "cartesian":
+            return math.prod(self.lengths)
+        if radial_axis is None:
+            raise ValueError(
+                "the volume of a cylindrical domain needs radial_axis, the axis that is r"
+            )
+        if isinstance(radial_axis, bool) or radial_axis not in range(self.ndim):
+            raise ValueError(
+                f"radial_axis is one of 0..{self.ndim - 1}, got {radial_axis!r}"
+            )
+        r_lo, r_hi = self.lower_bound[radial_axis], self.upper_bound[radial_axis]
+        if r_lo < 0.0:
+            raise ValueError(
+                f"a radius is >= 0, the lower bound of axis {radial_axis} is {r_lo}"
+            )
+        others = (
+            length for axis, length in enumerate(self.lengths) if axis != radial_axis
+        )
+        return math.pi * (r_hi**2 - r_lo**2) * math.prod(others)
+
+    def check_region(self, region: LoadingRegion) -> None:
+        """Raise ``ValueError`` unless ``region`` lies in the box (faces included).
+
+        A region with one bound applies it to every axis; the whole domain always fits.
+        """
+        if region.is_whole_domain:
+            return
+        lower = per_axis(
+            region.lower_bound[0]
+            if len(region.lower_bound) == 1
+            else region.lower_bound,
+            self.ndim,
+            "the region's lower_bound",
+        )
+        upper = per_axis(
+            region.upper_bound[0]
+            if len(region.upper_bound) == 1
+            else region.upper_bound,
+            self.ndim,
+            "the region's upper_bound",
+        )
+        if not (self.contains(lower) and self.contains(upper)):
+            raise ValueError(
+                f"the region from {lower} to {upper} m leaves the domain from "
+                f"{self.lower_bound} to {self.upper_bound} m"
+            )
+
+    def contains(self, point: Iterable[float]) -> bool:
+        """Return whether ``point`` [m] (one coordinate per axis) is inside, faces included."""
+        coords = per_axis(point, self.ndim, "point")
+        return all(
+            lo <= c <= hi
+            for lo, c, hi in zip(
+                self.lower_bound, coords, self.upper_bound, strict=True
+            )
+        )
+
+
+@dataclass
+class UniformGrid(Domain):
+    """A `Domain` with ``num_gridpoints`` nodes evenly spaced along each axis.
+
+    A scalar ``num_gridpoints`` applies to every axis; each axis has at least 2 nodes. On a
+    bounded axis the first and last node sit on the bounds, so there are ``n - 1`` cells; on
+    a periodic axis the last node is a neighbour of the first rather than a copy of it, so
+    there are ``n`` cells over the length. Which axes are periodic comes from the field
+    conditions (`FieldBCs.periodic_axes`)::
+
+        grid = UniformGrid(ndim=2, upper_bound=["5 cm", "2 cm"], num_gridpoints=[101, 41])
+        grid.node_spacing(FieldBCs(x=Dirichlet(0.0), y=Periodic()))  # (5e-4, 2e-2 / 41)
+    """
+
+    num_gridpoints: Any = 64
+
+    def normalize(self) -> None:
+        """Store the bounds and the node counts as one entry per axis."""
+        super().normalize()
+        counts = per_axis(self.num_gridpoints, self.ndim, "num_gridpoints")
+        for count in counts:
+            if isinstance(count, bool) or int(count) != count:
+                raise ValueError(f"num_gridpoints are integers, got {count!r}")
+        self._set("num_gridpoints", tuple(int(count) for count in counts))
+
+    def validate(self) -> None:
+        """Check the bounds, the coordinates and that each axis has 2 nodes or more."""
+        super().validate()
+        if min(self.num_gridpoints) < 2:
+            raise ValueError(
+                f"num_gridpoints must be at least 2 on every axis, got {self.num_gridpoints}"
+            )
+
+    @classmethod
+    def json_schema(cls) -> dict[str, Any]:
+        """Return the schema of the file form, with the node counts per axis."""
+        schema = super().json_schema()
+        count = {"type": "integer", "minimum": 2}
+        schema["properties"]["num_gridpoints"] = {
+            "anyOf": [
+                count,
+                {"type": "array", "items": count, "minItems": 1, "maxItems": 3},
+            ],
+            "default": 64,
+        }
+        return schema
+
+    def periodic_flags(
+        self, periodic: Sequence[bool] | FieldBCs | None = None
+    ) -> tuple[bool, ...]:
+        """Return one periodic flag per axis from flags, `FieldBCs` or None (all bounded)."""
+        if periodic is None:
+            return (False,) * self.ndim
+        axes = getattr(periodic, "periodic_axes", None)
+        source: Iterable[Any] = periodic if axes is None else axes  # type: ignore[assignment]
+        flags = tuple(source)
+        if len(flags) != self.ndim:
+            raise ValueError(
+                f"the grid has {self.ndim} axes, the periodic flags {len(flags)}"
+            )
+        return tuple(bool(flag) for flag in flags)
+
+    def num_cells(
+        self, periodic: Sequence[bool] | FieldBCs | None = None
+    ) -> tuple[int, ...]:
+        """Return the cells along each axis: ``n`` on a periodic axis, ``n - 1`` bounded."""
+        return tuple(
+            n if is_periodic else n - 1
+            for n, is_periodic in zip(
+                self.num_gridpoints, self.periodic_flags(periodic), strict=True
+            )
+        )
+
+    def node_spacing(
+        self, periodic: Sequence[bool] | FieldBCs | None = None
+    ) -> tuple[float, ...]:
+        """Return the distance between neighbouring nodes along each axis [m].
+
+        ``(upper - lower) / n`` on a periodic axis, ``(upper - lower) / (n - 1)`` on a bounded
+        one; ``periodic`` is one flag per axis or the `FieldBCs` (default: all bounded).
+        """
+        return tuple(
+            length / cells
+            for length, cells in zip(
+                self.lengths, self.num_cells(periodic), strict=True
+            )
+        )

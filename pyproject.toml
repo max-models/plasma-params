@@ -4,10 +4,10 @@ requires = [ "setuptools", "wheel" ]
 
 [project]
 name = "plasma-params"
-version = "0.1.0"
-description = "Shared run parameters of plasma codes: physical units and boundary conditions, read from Python or YAML."
+version = "0.2.0"
+description = "Shared run parameters of plasma codes: units, boundary conditions, domain, time, species and loading, read from Python or YAML."
 readme = "README.md"
-keywords = [ "boundary conditions", "parameters", "plasma", "units" ]
+keywords = [ "boundary conditions", "parameters", "particle-in-cell", "plasma", "units" ]
 authors = [ { name = "Max Lindqvist" } ]
 requires-python = ">=3.10"
 classifiers = [
@@ -23,7 +23,8 @@ classifiers = [
 # max-models packages come from their devel branches through [tool.uv.sources]
 dependencies = [
   "astropy",
-  "numpy",
+  "numpy>=2",
+  # the mass and charge of a species named by its particle ("e-", "Ar+"): imported only then
   # the expressions of boundary values (x, y, z, t): imported only when one is given
   "sympy",
 ]
@@ -41,13 +42,26 @@ optional-dependencies.docs = [
   "matplotlib>=3.10.9",
   "nbclient>=0.11",
   "nbformat>=5.11.1",
+  # the example "A run in YAML"
+  "pyyaml",
 ]
 # cunumpy: the test that CuPy arrays are read on the host (its fake CuPy)
-optional-dependencies.test = [ "cunumpy", "pytest", "pytest-cov" ]
+# plasmapy: the scales are checked against its formulary; jsonschema: the schemas;
+# hypothesis: the property-based round trips; pyyaml: the case files
+optional-dependencies.test = [
+  "cunumpy",
+  "hypothesis",
+  "jsonschema",
+  "plasmapy",
+  "pytest",
+  "pytest-cov",
+  # the shared case files
+  "pyyaml",
+]
 urls.Source = "https://github.com/max-models/plasma-params"
 
 [tool.setuptools]
-package-data."*" = [ "py.typed" ]
+package-data."*" = [ "*.yaml", "py.typed" ]
 packages.find.where = [ "src" ]
 
 [tool.ruff]

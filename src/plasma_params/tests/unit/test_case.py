@@ -1,0 +1,222 @@
+"""A whole run: `Case`."""
+
+from dataclasses import dataclass
+
+import pytest
+
+from plasma_params import (
+    Case,
+    DensityPerturbation,
+    Dirichlet,
+    Domain,
+    FieldBCs,
+    InitialLoading,
+    LoadingRegion,
+    ParticleBC,
+    ParticleBCs,
+    Periodic,
+    RandomParams,
+    Species,
+    Timing,
+    UniformGrid,
+)
+from plasma_params.testing import assert_roundtrip
+
+
+def _case(**kwargs):
+    params = {
+        "domain": Domain(ndim=2, upper_bound=["2 cm", "1 cm"]),
+        "timing": Timing(dt="10 ps", num_steps=100),
+        "species": [
+            Species("e-", number_density="1e15 m^-3", temperature="3 eV"),
+            Species("Ar+", number_density="1e15 m^-3", temperature="0.03 eV"),
+        ],
+        "field_bcs": FieldBCs(x=(Dirichlet("1 kV"), Dirichlet(0.0)), y=Periodic()),
+        "particle_bcs": ParticleBCs(x="kill", y="periodic"),
+        "random": RandomParams(seed=3),
+    }
+    params.update(kwargs)
+    return Case(**params)
+
+
+def test_a_case_round_trips():
+    case = _case()
+    assert_roundtrip(case)
+    data = case.to_dict()
+    assert list(data) == [
+        "domain",
+        "timing",
+        "field_bcs",
+        "particle_bcs",
+        "random",
+        "species",
+        "nvel",
+    ]
+    assert Case.from_dict(data).species_named("Ar+").temperature == pytest.approx(
+        0.03 * 1.602176634e-19
+    )
+    minimal = Case(domain={"ndim": 1})
+    assert minimal.to_dict() == {"domain": Domain().to_dict(), "nvel": 3}
+    assert_roundtrip(minimal)
+
+
+def test_groups_from_mappings():
+    case = Case.from_dict(
+        {
+            "domain": {"ndim": 1, "upper_bound": "1 cm"},
+            "timing": {"dt": "1 ps", "num_steps": 10},
+            "species": [{"particle": "e-", "temperature": "1 eV"}],
+            "field_bcs": {"x": {"type": "dirichlet", "min": "0 V", "max": "5 kV"}},
+            "particle_bcs": {"x": "kill"},
+            "nvel": 1,
+        }
+    )
+    assert isinstance(case.domain, Domain) and case.domain.upper_bound == (0.01,)
+    assert case.field_bcs.get_bc("x", "max").value == 5000.0
+    assert case.species[0].name == "e-" and case.nvel == 1
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        ({"domain": None}, "needs a domain"),
+        (
+            {"field_bcs": FieldBCs(x=Dirichlet(0.0))},
+            r"field_bcs are along \['x'\], the domain has \['x', 'y'\]",
+        ),
+        (
+            {"particle_bcs": ParticleBCs.absorbing(3)},
+            r"particle_bcs are along \['x', 'y', 'z'\]",
+        ),
+        (
+            {"particle_bcs": ParticleBCs(x="kill", y="reflect")},
+            "axis y: the field is periodic, the particles are not periodic on both faces",
+        ),
+        (
+            {
+                "field_bcs": FieldBCs.grounded(2),
+                "particle_bcs": ParticleBCs(x="kill", y="periodic"),
+            },
+            "axis y: the field is not periodic, the particles are periodic",
+        ),
+        ({"species": [Species("e-"), Species("e-")]}, r"repeated: \['e-'\]"),
+        ({"nvel": 4}, "nvel is 1, 2 or 3"),
+        ({"nvel": 1.5}, "nvel must be an integer"),
+        (
+            {
+                "nvel": 1,
+                "species": [Species("e-", loading=InitialLoading(drift=[1.0, 2.0]))],
+            },
+            "drift has 2 components, the model nvel = 1",
+        ),
+        (
+            {
+                "species": [
+                    Species(
+                        "e-",
+                        loading=InitialLoading(
+                            perturbations=[DensityPerturbation(amplitude=0.1, axis=2)]
+                        ),
+                    )
+                ]
+            },
+            "perturbation along axis 2, the grid has 2",
+        ),
+    ],
+)
+def test_inconsistent_cases(kwargs, match):
+    with pytest.raises(ValueError, match=match):
+        _case(**kwargs)
+
+
+def test_one_error_lists_every_problem():
+    with pytest.raises(ValueError) as caught:
+        _case(species=[Species("e-"), Species("e-")], nvel=0)
+    assert str(caught.value).count("\n  - ") == 2
+
+
+def test_species_is_a_list():
+    with pytest.raises(TypeError, match="species is a list"):
+        _case(species=Species("e-"))
+    with pytest.raises(KeyError, match="no species 'p\\+'"):
+        _case().species_named("p+")
+
+
+def test_the_particle_boundaries_of_a_species():
+    own = ParticleBCs(x=(None, "reflect"))
+    case = _case(species=[Species("e-", particle_bcs=own), Species("Ar+")])
+    assert case.species_named("e-").particle_bcs == own
+    with pytest.raises(ValueError, match="species 'e-': particle_bcs along \\['z'\\]"):
+        _case(
+            species=[
+                Species("e-", particle_bcs=ParticleBCs(x="kill", y="kill", z="kill"))
+            ]
+        )
+    with pytest.raises(
+        ValueError, match="axis y: the field is periodic, species 'e-' are not periodic"
+    ):
+        _case(species=[Species("e-", particle_bcs=ParticleBCs(x="kill", y="reflect"))])
+    with pytest.raises(
+        ValueError, match=r"particle_bcs leave faces unset: \['x min'\]"
+    ):
+        _case(particle_bcs=ParticleBCs(x=(None, "kill"), y="periodic"))
+
+
+def test_a_half_periodic_particle_axis_is_allowed():
+    bcs = ParticleBCs(x="kill", y=(ParticleBC.REFLECT, ParticleBC.PERIODIC))
+    case = _case(field_bcs=FieldBCs.grounded(2), particle_bcs=bcs)
+    assert case.particle_bcs == bcs
+
+
+def test_check_resolution_takes_the_time_step_of_the_case():
+    case = _case()
+    # the cold argon sets the total Debye length, 40 um
+    assert case.check_resolution(dx=2e-5) == []
+    issues = case.check_resolution(dx=1e-4)
+    assert [i.criterion for i in issues] == ["debye_length"]
+    assert [i.criterion for i in case.check_resolution(dx=2e-5, dt=1e-9)] == [
+        "plasma_frequency",
+        "particle_cfl",
+    ]
+    with pytest.raises(ValueError, match="needs dt"):
+        _case(timing=None).check_resolution(dx=2e-5)
+
+
+def test_check_resolution_takes_the_node_spacing_of_a_uniform_grid():
+    # y is periodic: 1 cm over 250 cells is 40 um, x bounded: 2 cm over 1000 cells is 20 um
+    grid = UniformGrid(ndim=2, upper_bound=["2 cm", "1 cm"], num_gridpoints=[1001, 250])
+    case = _case(domain=grid)
+    assert case.check_resolution() == case.check_resolution(dx=(2e-5, 4e-5))
+    coarse = _case(
+        domain=UniformGrid(ndim=2, upper_bound=["2 cm", "1 cm"], num_gridpoints=11)
+    )
+    assert [i.criterion for i in coarse.check_resolution()] == ["debye_length"]
+    with pytest.raises(ValueError, match="not a UniformGrid"):
+        _case().check_resolution()
+
+
+def test_a_code_sets_its_own_group_classes():
+    @dataclass
+    class Grid(Domain):
+        cells: int = 64
+
+    @dataclass
+    class GridCase(Case):
+        group_classes = {**Case.group_classes, "domain": Grid}
+
+    case = GridCase.from_dict({"domain": {"ndim": 1, "cells": 8}})
+    assert isinstance(case.domain, Grid) and case.domain.cells == 8
+    assert_roundtrip(case)
+
+
+def test_a_loading_region_in_the_domain():
+    domain = Domain(ndim=2, upper_bound=1.0)
+    domain.check_region(LoadingRegion())
+    domain.check_region(LoadingRegion(lower_bound=0.2, upper_bound=0.5))
+    domain.check_region(LoadingRegion(lower_bound=[0.0, 0.5], upper_bound=[1.0, 1.0]))
+    with pytest.raises(ValueError, match="leaves the domain"):
+        domain.check_region(LoadingRegion(lower_bound=0.5, upper_bound=1.5))
+    with pytest.raises(ValueError, match="needs 2 values"):
+        domain.check_region(
+            LoadingRegion(lower_bound=[0.0, 0.0, 0.0], upper_bound=[1.0, 1.0, 1.0])
+        )
