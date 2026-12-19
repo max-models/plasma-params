@@ -37,7 +37,7 @@ if TYPE_CHECKING:
         ParticleBC,
         ParticleBCs,
         Periodic,
-        SymbolicSpaceFunction,
+        SpaceFunction,
     )
     from plasma_params.capabilities import Capabilities, UnsupportedError
     from plasma_params.case import Case
@@ -64,7 +64,7 @@ _MODULES = {
     "ParticleBC": "boundary",
     "ParticleBCs": "boundary",
     "Periodic": "boundary",
-    "SymbolicSpaceFunction": "boundary",
+    "SpaceFunction": "boundary",
     "Capabilities": "capabilities",
     "Case": "case",
     "UnsupportedError": "capabilities",
@@ -101,7 +101,7 @@ __all__ = [
     "Periodic",
     "RandomParams",
     "Species",
-    "SymbolicSpaceFunction",
+    "SpaceFunction",
     "Timing",
     "UniformGrid",
     "UnsupportedError",
