@@ -5,6 +5,10 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `Case.from_file(path)` and `Case.to_file(path)` read and write a run as YAML, with the `# yaml-language-server: $schema=case.schema.json` header; pyyaml is a runtime dependency.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added

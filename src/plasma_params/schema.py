@@ -31,6 +31,9 @@ from typing import Any
 #: the JSON Schema dialect of the schemas
 DIALECT = "https://json-schema.org/draft/2020-12/schema"
 
+#: the first line of a configuration file that names its schema to the YAML language server
+YAML_SCHEMA_HEADER = "# yaml-language-server: $schema=case.schema.json"
+
 #: a physical value: a number in the field's unit, or a string with a unit
 QUANTITY: dict[str, Any] = {"anyOf": [{"type": "number"}, {"type": "string"}]}
 

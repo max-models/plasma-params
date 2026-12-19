@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from plasma_params._types import ConfigDict
@@ -29,6 +30,7 @@ from plasma_params.domain import Domain, UniformGrid
 from plasma_params.output import Output
 from plasma_params.rng import RandomParams
 from plasma_params.scales import ResolutionIssue, resolution_issues
+from plasma_params.schema import YAML_SCHEMA_HEADER
 from plasma_params.species import Species
 from plasma_params.timing import Timing
 
@@ -232,3 +234,29 @@ class Case(Params):
             params["species"] = [s.to_dict() for s in self.species]
         params["nvel"] = self.nvel
         return params
+
+    def to_file(self, path: str | Path) -> Path:
+        """Write the case to the YAML file ``path`` and return it.
+
+        The file starts with ``# yaml-language-server: $schema=case.schema.json`` so an
+        editor with the YAML language server completes the keys when the schema is saved
+        next to it (``python -m plasma_params.schema Case > case.schema.json``).
+        """
+        import yaml
+
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        text = yaml.safe_dump(self.to_dict(), sort_keys=False)
+        path.write_text(f"{YAML_SCHEMA_HEADER}\n{text}", encoding="utf-8")
+        return path
+
+    @classmethod
+    def from_file(cls, path: str | Path) -> Case:
+        """Read a case from the YAML file ``path`` (see :meth:`to_file`)."""
+        import yaml
+
+        with Path(path).open(encoding="utf-8") as file:
+            data = yaml.safe_load(file)
+        if not isinstance(data, dict):
+            raise ValueError(f"{path}: a case file holds a mapping, got {data!r}")
+        return cls.from_dict(data)

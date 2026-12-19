@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 import pytest
+import yaml
 
 from plasma_params import (
     Case,
@@ -220,3 +221,55 @@ def test_a_loading_region_in_the_domain():
         domain.check_region(
             LoadingRegion(lower_bound=[0.0, 0.0, 0.0], upper_bound=[1.0, 1.0, 1.0])
         )
+
+
+def test_a_case_reads_and_writes_a_yaml_file(tmp_path):
+    case = _case()
+    path = tmp_path / "case.yaml"
+    assert case.to_file(path) == path
+    text = path.read_text()
+    assert text.splitlines()[0] == "# yaml-language-server: $schema=case.schema.json"
+    assert Case.from_file(path) == case
+    assert Case.from_file(path).to_dict() == case.to_dict()
+    # a YAML file without the header (or with any other comments) reads the same
+    plain = tmp_path / "plain.yaml"
+    plain.write_text(yaml.safe_dump(case.to_dict(), sort_keys=False))
+    assert Case.from_file(plain) == case
+
+
+def test_the_shared_case_file_reads_with_from_file_and_a_yaml_parser():
+    from plasma_params.cases import case_file
+
+    path = case_file("two_stream")
+    assert (
+        Case.from_file(path).to_dict()
+        == Case.from_dict(yaml.safe_load(path.read_text())).to_dict()
+    )
+
+
+def test_every_shared_case_round_trips_through_a_yaml_file(tmp_path):
+    from plasma_params.cases import case_file
+
+    paths = sorted(case_file("two_stream").parent.glob("*.yaml"))
+    assert paths
+    for path in paths:
+        case = Case.from_file(path)
+        written = case.to_file(tmp_path / path.name)
+        assert Case.from_file(written) == case
+        assert Case.from_file(written).to_dict() == case.to_dict()
+
+
+def test_a_case_file_errors(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        Case.from_file(tmp_path / "missing.yaml")
+    empty = tmp_path / "empty.yaml"
+    empty.write_text("")
+    with pytest.raises(ValueError, match="holds a mapping"):
+        Case.from_file(empty)
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("- not\n- a mapping\n")
+    with pytest.raises(ValueError, match="holds a mapping"):
+        Case.from_file(bad)
+    with pytest.raises(yaml.YAMLError):
+        bad.write_text("domain: [1, 2\n")
+        Case.from_file(bad)
