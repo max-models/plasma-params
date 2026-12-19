@@ -27,8 +27,6 @@ dependencies = [
   # Case.to_file / Case.from_file (and the shared case files)
   "pyyaml",
   # the mass and charge of a species named by its particle ("e-", "Ar+"): imported only then
-  # the expressions of boundary values (x, y, z, t): imported only when one is given
-  "sympy",
 ]
 optional-dependencies.dev = [
   "jupyterlab",

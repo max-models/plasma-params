@@ -1,5 +1,7 @@
 """The boundary conditions: values, per-axis arguments, checks and the file form."""
 
+import math
+
 import astropy.units as u
 import numpy as np
 import pytest
@@ -12,7 +14,7 @@ from plasma_params import (
     ParticleBC,
     ParticleBCs,
     Periodic,
-    SymbolicSpaceFunction,
+    SpaceFunction,
 )
 from plasma_params.boundary import boundary_value
 from plasma_params.testing import assert_roundtrip
@@ -48,32 +50,122 @@ def test_expressions_keep_their_unit_and_length_unit():
     rf = Dirichlet("450 * sin(2 * pi * 13.56e6 * t)")
     assert rf.is_time_dependent
     assert rf.evaluate(t=1.0 / (4 * 13.56e6)) == pytest.approx(450.0)
-    assert rf.to_dict() == {
-        "func": {"expression": "450 * sin(2 * pi * 13.56e6 * t)", "unit": "V"}
-    }
+    assert rf.to_dict()["func"]["unit"] == "V"
+    assert rf.to_dict()["func"]["source"].startswith(
+        "def f(x: float, y: float, z: float, t: float) -> float:"
+    )
     assert_roundtrip(wave)
 
 
+def _rf_voltage(x: float, y: float, z: float, t: float) -> float:
+    return 450.0 * math.sin(2.0 * math.pi * 13.56e6 * t)
+
+
+def _static_profile(x: float, y: float, z: float, t: float) -> float:
+    return 2.0 * x + y
+
+
+_OUTSIDE = 5.0
+
+
+def _reads_module_variable(x: float, y: float, z: float, t: float) -> float:
+    return _OUTSIDE * x
+
+
+def _untyped(x, y, z, t):
+    return x
+
+
+def _wrong_names(x: float, y: float, z: float, time: float) -> float:
+    return x
+
+
+def _wrong_return_annotation(x: float, y: float, z: float, t: float):
+    return x
+
+
+def test_a_python_function_is_stored_by_its_source():
+    face = Dirichlet(_rf_voltage)
+    assert face.is_time_dependent
+    assert face.evaluate(t=1.0 / (4 * 13.56e6)) == pytest.approx(450.0)
+    source = face.to_dict()["func"]["source"]
+    assert "def _rf_voltage" in source and "_OUTSIDE" not in source
+    assert_roundtrip(face)
+    again = FieldBCs.from_dict(
+        FieldBCs(x=(Dirichlet(_rf_voltage), Neumann())).to_dict()
+    )
+    assert again.get_bc("x", "min").value.source == source
+    # arrays evaluate elementwise, also with math.sin
+    waveform = Dirichlet(_rf_voltage)
+    times = np.array([0.0, 1.0 / (4 * 13.56e6), 1.0 / (2 * 13.56e6)])
+    np.testing.assert_allclose(waveform.evaluate(t=times), [0.0, 450.0, 0.0], atol=1e-9)
+    static = FieldBCs(x=(Dirichlet(_static_profile), Dirichlet(0.0)))
+    np.testing.assert_allclose(
+        static.get_bc("x", "min").evaluate(x=np.array([1.0, 2.0]), y=2.0),
+        [4.0, 6.0],
+    )
+    # equal functions compare by source, unit and length unit
+    assert Dirichlet(_rf_voltage) == Dirichlet(_rf_voltage)
+    assert Dirichlet(_rf_voltage) != Dirichlet(_static_profile)
+    assert Dirichlet(_rf_voltage, unit="kV") != Dirichlet(_rf_voltage)
+    assert hash(Dirichlet(_rf_voltage).value) == hash(Dirichlet(_rf_voltage).value)
+    assert "SpaceFunction(" in repr(Dirichlet(_rf_voltage))
+
+
+def test_a_function_must_be_self_contained_and_typed():
+    with pytest.raises(ValueError, match=r"outside name\(s\) \['_OUTSIDE'\]"):
+        Dirichlet(_reads_module_variable)
+    with pytest.raises(ValueError, match="signature is def f"):
+        Dirichlet(_untyped)
+    with pytest.raises(ValueError, match="parameters are x, y, z, t"):
+        Dirichlet(_wrong_names)
+    with pytest.raises(ValueError, match="signature is def f"):
+        Dirichlet(_wrong_return_annotation)
+    with pytest.raises(ValueError, match="not a lambda"):
+        Dirichlet(lambda x, y, z, t: x)
+    with pytest.raises(ValueError, match="signature is def f"):
+        SpaceFunction.from_dict(
+            {"source": "def f(x: float, y: float) -> float:\n    return x"}
+        )
+    with pytest.raises(ValueError, match="one typed function"):
+        SpaceFunction.from_dict({"source": "x = 1"})
+
+
 def test_an_expression_needs_its_coordinates_and_known_symbols():
-    f = SymbolicSpaceFunction("x**2 + y", unit="V")
+    f = SpaceFunction("x**2 + y", unit="V")
     assert np.allclose(f.evaluate(x=np.array([1.0, 2.0]), y=1.0), [2.0, 5.0])
     with pytest.raises(ValueError, match=r"needs the coordinate\(s\) \['y'\]"):
         f.evaluate(x=1.0)
-    with pytest.raises(ValueError, match=r"uses \['a'\]"):
-        SymbolicSpaceFunction("a * x")
-    assert f == SymbolicSpaceFunction("x**2 + y", unit="V")
-    assert f != SymbolicSpaceFunction("x**2 + y", unit="kV")
+    with pytest.raises(ValueError, match=r"outside name\(s\) \['a'\]"):
+        SpaceFunction("a * x")
+    assert f == SpaceFunction("x**2 + y", unit="V")
+    assert f != SpaceFunction("x**2 + y", unit="kV")
     assert f != "x**2 + y"
-    assert hash(f) == hash(SymbolicSpaceFunction("x**2 + y", unit="V"))
+    assert hash(f) == hash(SpaceFunction("x**2 + y", unit="V"))
     assert "length_unit='m'" in repr(f)
-    with pytest.raises(ValueError, match="a func has an expression"):
-        SymbolicSpaceFunction.from_dict({"unit": "V"})
+    assert f.to_dict()["func"]["source"].endswith("return x ** 2 + y")
+    with pytest.raises(ValueError, match="a func has a source"):
+        SpaceFunction.from_dict({"unit": "V"})
+    with pytest.raises(ValueError, match="a func has a source"):
+        SpaceFunction.from_dict({"expression": "x", "unit": "V"})
+    # a number expression becomes a constant function
+    constant = SpaceFunction(100, unit="V")
+    assert constant.evaluate() == pytest.approx(100.0)
+    assert SpaceFunction(1, unit="kV").evaluate() == pytest.approx(1000.0)
 
 
 def test_the_value_forms_of_a_mapping():
     assert boundary_value({"value": "2 kV"}, "V") == 2000.0
-    func = boundary_value({"func": {"expression": "x", "length_unit": "mm"}}, "V/m")
-    assert isinstance(func, SymbolicSpaceFunction) and func.unit == "V/m"
+    func = boundary_value(
+        {
+            "func": {
+                "source": "def f(x: float, y: float, z: float, t: float) -> float:\n    return x",
+                "length_unit": "mm",
+            }
+        },
+        "V/m",
+    )
+    assert isinstance(func, SpaceFunction) and func.unit == "V/m"
     assert func.evaluate(x=2.0) == pytest.approx(2000.0)
     with pytest.raises(ValueError, match="one of value, func or profile"):
         boundary_value({"value": 1, "func": {}}, "V")
@@ -118,7 +210,11 @@ def test_field_file_form_with_mixed_faces_values_and_profiles():
         "y": {
             "min": {
                 "type": "neumann",
-                "func": {"expression": "x", "length_unit": "mm"},
+                "func": {
+                    "source": "def f(x: float, y: float, z: float, t: float) -> float:\n    return x",
+                    "unit": "V/m",
+                    "length_unit": "mm",
+                },
             },
             "max": {
                 "type": "neumann",
@@ -228,3 +324,37 @@ def test_an_axis_with_both_faces_unset_reads_back():
     bcs = ParticleBCs(x=("kill", None), y=(None, None), z="reflect")
     assert bcs.to_dict()["y"] == {"min": None, "max": None}
     assert_roundtrip(bcs)
+
+
+# names that collide with the math/numpy namespace injected into boundary functions,
+# aliased to other allowed objects so only name-to-object matching catches them
+pi = math.e
+sin = math.cos
+
+
+def _reads_shadowed_pi(x: float, y: float, z: float, t: float) -> float:
+    return pi * x
+
+
+def _reads_shadowed_sin(x: float, y: float, z: float, t: float) -> float:
+    return sin * x
+
+
+def test_expressions_can_use_local_bindings_and_must_be_numeric():
+    f = SpaceFunction("sum(i**2 for i in [1, 2, 3]) + x")
+    assert f.evaluate(x=1.0) == pytest.approx(15.0)
+    with pytest.raises(ValueError, match="not a numeric expression"):
+        SpaceFunction("lambda t: t")
+    with pytest.raises(ValueError, match="not a numeric expression"):
+        SpaceFunction("[x for x in [1]]")
+    with pytest.raises(ValueError, match="not a numeric expression"):
+        SpaceFunction("True")
+    with pytest.raises(ValueError, match="a func source is a string"):
+        SpaceFunction.from_dict({"source": None})
+
+
+def test_a_function_shadowing_an_injected_name_is_refused():
+    with pytest.raises(ValueError, match=r"outside name\(s\) \['pi'\]"):
+        Dirichlet(_reads_shadowed_pi)
+    with pytest.raises(ValueError, match=r"outside name\(s\) \['sin'\]"):
+        Dirichlet(_reads_shadowed_sin)
