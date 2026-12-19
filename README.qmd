@@ -22,7 +22,7 @@ run with the same classes. Each group is a module of its own:
   `"0.1 ns"` or bare numbers, stored as plain floats in the unit a code declares.
 - **Boundary conditions** (`plasma_params.boundary`): `FieldBCs` and `ParticleBCs` (with `Dirichlet`,
   `Neumann`, `Periodic`, `ParticleBC`) for each face of a box, with values that are numbers,
-  expressions of x, y, z and t (`SymbolicSpaceFunction`) or tabulated profiles (`FaceProfile`).
+  typed Python functions of x, y, z and t (`SpaceFunction`), one-line expressions, or tabulated profiles (`FaceProfile`).
 - **Domain** (`plasma_params.domain`): the box, `Domain`, which a code extends with its resolution.
 - **Time** (`plasma_params.timing`): `Timing`, from any two of `dt`, `t_end` and `num_steps`.
 - **Species** (`plasma_params.species`, `plasma_params.particles`): `Species`, with mass and charge from the particle name (`particle("Ar+")`), or a custom species with its own mass and charge.

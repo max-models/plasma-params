@@ -19,7 +19,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from plasma_params.boundary import FaceProfile, ParticleBC, SymbolicSpaceFunction
+from plasma_params.boundary import FaceProfile, ParticleBC, SpaceFunction
 from plasma_params.boundary.values import SIDES
 
 if TYPE_CHECKING:
@@ -42,7 +42,7 @@ class UnsupportedError(ValueError):
 
 def value_kind(value: Any) -> str:
     """Return the kind of a boundary value: ``"constant"``, ``"expression"`` or ``"profile"``."""
-    if isinstance(value, SymbolicSpaceFunction):
+    if isinstance(value, SpaceFunction):
         return "expression"
     if isinstance(value, FaceProfile):
         return "profile"
