@@ -138,20 +138,7 @@ class Domain(Params):
         """
         if region.is_whole_domain:
             return
-        lower = per_axis(
-            region.lower_bound[0]
-            if len(region.lower_bound) == 1
-            else region.lower_bound,
-            self.ndim,
-            "the region's lower_bound",
-        )
-        upper = per_axis(
-            region.upper_bound[0]
-            if len(region.upper_bound) == 1
-            else region.upper_bound,
-            self.ndim,
-            "the region's upper_bound",
-        )
+        lower, upper = region.bounds(self.ndim)
         if not (self.contains(lower) and self.contains(upper)):
             raise ValueError(
                 f"the region from {lower} to {upper} m leaves the domain from "
