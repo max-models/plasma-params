@@ -4,7 +4,7 @@ requires = [ "setuptools", "wheel" ]
 
 [project]
 name = "plasma-params"
-version = "0.1.0"
+version = "0.2.0"
 description = "Shared run parameters of plasma codes: units, boundary conditions, domain, time, species and loading, read from Python or YAML."
 readme = "README.md"
 keywords = [ "boundary conditions", "parameters", "particle-in-cell", "plasma", "units" ]

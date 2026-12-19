@@ -5,6 +5,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
 ### Added
 
 - `plasma_params.domain.Domain`: the box (number of axes, bounds in metres, coordinates), which a code extends with its resolution.
@@ -27,6 +29,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `plasma_params.rng.RandomParams`: the seed and the bit generator, with independent streams per offset.
 - `Params.normalize`, the step between the unit conversion and `validate`, and `Params.from_value` (`None`, an instance or its mapping).
 - The examples "Domain and time", "Species and loading" and "A run in YAML".
+- `plasma_params.output.Output`: what a run records (`products`, `None` for all), how often (`every` steps) and where (`path`, `None` keeps the records in memory); a `Case` group.
+- `plasma_params.cases.case_file(name)`: case files that every code reads, starting with `two_stream` (two electron beams over cold protons, 2D); a `Case` written with a `UniformGrid` domain reads back as one.
 
 ### Changed
 
