@@ -1,10 +1,9 @@
 """Case files that every code reads: one YAML file per run.
 
-``case_file("two_stream")`` is the path of ``two_stream.yaml``; read it with a YAML parser and
-`Case.from_dict`::
+``case_file("two_stream")`` is the path of ``two_stream.yaml``; read it with
+`Case.from_file`::
 
-    import yaml
-    case = Case.from_dict(yaml.safe_load(case_file("two_stream").read_text()))
+    case = Case.from_file(case_file("two_stream"))
 
 * ``two_stream``: two electron beams in a doubly periodic box over cold protons (2D, 64^2).
 """
