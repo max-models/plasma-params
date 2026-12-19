@@ -4,16 +4,18 @@
 
     Output(every=100)                                  # every product, every 100 steps, in memory
     Output(path="run", every=10, products=["potential", "number_density"])  # two, to files
+    Output(every=10, product_every={"number_density": 50})  # one product more sparsely
 
 The products are named by the code that writes them (picnic's ``potential``, SAPIC's mesh or
-particle dumps); this group holds only what every code honours: one interval for all products,
-the names to record and the place to write them. A code with its own output settings (picnic's
-``monitor_seconds``) subclasses it.
+particle dumps); this group holds only what every code honours: an interval for all products
+and one for a named product, the names to record and the run directory to write them to. A
+code with its own output settings (picnic's ``monitor_seconds``) subclasses it.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
 from plasma_params.base import Params
@@ -24,30 +26,50 @@ class Output(Params):
     """Record the ``products`` every ``every`` steps, at the start and at the end of a run.
 
     ``products`` of ``None`` records everything the code offers; a list records only those
-    names. ``path`` of ``None`` keeps the records in memory (if the code can), a path writes
-    them to files in that directory.
+    names. ``product_every`` gives a product its own interval in steps (``{"potential": 50}``);
+    a product not named there uses ``every``. ``path`` is the run directory: ``None`` keeps
+    the records in memory (if the code can), a path writes them to files in that directory.
     """
 
     path: str | None = None
     every: int = 1
     products: tuple[str, ...] | None = None
+    product_every: dict[str, int] = field(default_factory=dict)
 
     def normalize(self) -> None:
-        """Store the path as a string, the interval as an int and the products as a tuple."""
+        """Store the path as a string, the intervals as ints and the products as a tuple."""
         if self.path is not None:
             self._set("path", str(self.path))
-        if isinstance(self.every, bool) or int(self.every) != self.every:
-            raise ValueError(f"every is a whole number of steps, got {self.every!r}")
-        self._set("every", int(self.every))
+        for name in ("every",):
+            value = getattr(self, name)
+            if isinstance(value, bool) or int(value) != value:
+                raise ValueError(f"{name} is a whole number of steps, got {value!r}")
+            self._set(name, int(value))
         if self.products is not None:
             if isinstance(self.products, str):
                 raise TypeError(
                     f"products is a list of names, got the string {self.products!r}"
                 )
             self._set("products", tuple(self.products))
+        if not isinstance(self.product_every, Mapping):
+            raise TypeError(
+                f"product_every maps product names to whole steps, got {self.product_every!r}"
+            )
+        intervals: dict[str, int] = {}
+        for product, interval in self.product_every.items():
+            if not isinstance(product, str) or not product:
+                raise ValueError(
+                    f"product_every names are non-empty strings, got {product!r}"
+                )
+            if isinstance(interval, bool) or int(interval) != interval:
+                raise ValueError(
+                    f"the interval of {product!r} is a whole number of steps, got {interval!r}"
+                )
+            intervals[product] = int(interval)
+        self._set("product_every", intervals)
 
     def validate(self) -> None:
-        """Check the interval and the product names."""
+        """Check the intervals, the product names and the path."""
         if self.every < 1:
             raise ValueError(f"every must be >= 1, got {self.every}")
         if self.path == "":
@@ -58,6 +80,33 @@ class Output(Params):
             repeated = sorted({p for p in self.products if self.products.count(p) > 1})
             if repeated:
                 raise ValueError(f"products named twice: {repeated}")
+        for product, interval in self.product_every.items():
+            if interval < 1:
+                raise ValueError(
+                    f"the interval of {product!r} must be >= 1, got {interval}"
+                )
+            if self.products is not None and product not in self.products:
+                raise ValueError(
+                    f"product_every names {product!r}, which is not in products "
+                    f"{list(self.products)}"
+                )
+
+    @classmethod
+    def json_schema(cls) -> dict[str, Any]:
+        """Return the schema of the file form, with the per-product intervals."""
+        from plasma_params.schema import dataclass_schema
+
+        return dataclass_schema(
+            cls,
+            {
+                "every": {"type": "integer", "minimum": 1, "default": 1},
+                "product_every": {
+                    "type": "object",
+                    "additionalProperties": {"type": "integer", "minimum": 1},
+                    "default": {},
+                },
+            },
+        )
 
     def to_dict(self) -> dict[str, Any]:
         """Return the configuration-file form, without the unset path and products."""
@@ -66,8 +115,21 @@ class Output(Params):
             params["path"] = self.path
         if self.products is not None:
             params["products"] = list(self.products)
+        if self.product_every:
+            params["product_every"] = dict(self.product_every)
         return params
 
-    def records(self, step: int, num_steps: int) -> bool:
-        """Return whether a run of ``num_steps`` steps records at ``step`` (0 is the start)."""
-        return step == 0 or step == num_steps or step % self.every == 0
+    def interval(self, product: str | None = None) -> int:
+        """Return the interval in steps of ``product`` (``None``: the global one)."""
+        if product is None:
+            return self.every
+        return self.product_every.get(product, self.every)
+
+    def records(self, step: int, num_steps: int, product: str | None = None) -> bool:
+        """Return whether a run of ``num_steps`` steps records ``product`` at ``step``.
+
+        ``step`` 0 is the start and ``num_steps`` the end; a product not named in
+        ``product_every`` or ``product=None`` uses the global ``every``.
+        """
+        interval = self.interval(product)
+        return step == 0 or step == num_steps or step % interval == 0

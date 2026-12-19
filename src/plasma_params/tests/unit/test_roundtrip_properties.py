@@ -181,12 +181,25 @@ def boundaries(draw, ndim=None):
 
 #: product names as a code might use them
 product_names = st.text("abcdefgh_", min_size=1, max_size=8)
-outputs = st.builds(
-    Output,
-    path=st.one_of(st.none(), st.text("abc/_", min_size=1, max_size=8)),
-    every=st.integers(1, 10**9),
-    products=st.one_of(st.none(), st.lists(product_names, max_size=4, unique=True)),
-)
+
+
+@st.composite
+def outputs(draw):
+    products = draw(
+        st.one_of(st.none(), st.lists(product_names, max_size=4, unique=True))
+    )
+    intervals = {}
+    if products:
+        for product in draw(
+            st.lists(st.sampled_from(products), max_size=len(products), unique=True)
+        ):
+            intervals[product] = draw(st.integers(1, 10**9))
+    return Output(
+        path=draw(st.one_of(st.none(), st.text("abc/_", min_size=1, max_size=8))),
+        every=draw(st.integers(1, 10**9)),
+        products=products,
+        product_every=intervals,
+    )
 
 
 @st.composite
@@ -217,7 +230,7 @@ def cases(draw):
                 ),
             )
         ),
-        output=draw(st.one_of(st.none(), outputs)),
+        output=draw(st.one_of(st.none(), outputs())),
     )
 
 
@@ -290,7 +303,7 @@ def test_random_params(random):
 
 
 @SETTINGS
-@given(outputs)
+@given(outputs())
 def test_output(output):
     assert_file_roundtrip(output)
 

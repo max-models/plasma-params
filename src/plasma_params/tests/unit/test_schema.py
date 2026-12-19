@@ -45,7 +45,9 @@ OBJECTS = [
     Timing(t_end="10 ns", num_steps=7),
     RandomParams(seed=None, generator="PCG64"),
     Output(),
-    Output(path="run", every=10, products=["phi", "density"]),
+    Output(
+        path="run", every=10, products=["phi", "density"], product_every={"density": 50}
+    ),
     DensityPerturbation(amplitude=-0.1),
     LOADING,
     InitialLoading(),
@@ -106,6 +108,9 @@ def test_the_schema_takes_the_file_form(obj):
         (Output, {"every": "often"}),
         (Output, {"products": "phi"}),
         (Output, {"evry": 1}),
+        (Output, {"product_every": {"phi": 0}}),
+        (Output, {"product_every": {"phi": 1.5}}),
+        (Output, {"product_every": ["phi"]}),
         (DensityPerturbation, {"mode": 1}),
         (InitialLoading, {"quiet": "yes"}),
         (Species, {"particle": "e-", "particles_per_cell": "many"}),
