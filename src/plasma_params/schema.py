@@ -176,6 +176,73 @@ def document(cls: Any) -> dict[str, Any]:
     return {"$schema": DIALECT, **cls.json_schema()}
 
 
+class SchemaError(ValueError):
+    """A configuration mapping does not match the JSON schema of its group."""
+
+    def __init__(self, group: str, problems: list[str]) -> None:
+        """Store the group's name and the schema problems."""
+        self.group = group
+        self.problems = problems
+        super().__init__(
+            f"{group} does not match its schema:\n"
+            + "\n".join(f"  - {problem}" for problem in problems)
+        )
+
+
+def _validator(cls: type[Any]) -> Any:
+    """Build a Draft 2020-12 validator for ``cls``."""
+    import jsonschema
+
+    return jsonschema.Draft202012Validator(cls.json_schema())
+
+
+def _leaf_errors(error: Any) -> Any:
+    """Yield the leaf errors of a jsonschema error, descending into ``anyOf`` branches."""
+    if error.context:
+        for sub in error.context:
+            yield from _leaf_errors(sub)
+    else:
+        yield error
+
+
+def validation_errors(data: Any, cls: type[Any] | None = None) -> list[str]:
+    """List the ways ``data`` differs from the JSON schema of ``cls`` (default `Case`).
+
+    ``data`` is a configuration mapping as read from YAML or JSON. Each message starts
+    with the path of the offending entry, e.g. ``domain.uper_bound: ...``, so an
+    unknown or missing key is named.
+    """
+    if cls is None:
+        from plasma_params.case import Case
+
+        cls = Case
+    errors = sorted(
+        _validator(cls).iter_errors(data),
+        key=lambda error: [str(part) for part in error.absolute_path],
+    )
+    problems: list[str] = []
+    seen: set[str] = set()
+    for error in errors:
+        for leaf in _leaf_errors(error):
+            path = ".".join(str(part) for part in leaf.absolute_path)
+            problem = f"{path}: {leaf.message}" if path else leaf.message
+            if problem not in seen:
+                seen.add(problem)
+                problems.append(problem)
+    return problems
+
+
+def validate(data: Any, cls: type[Any] | None = None) -> None:
+    """Raise `SchemaError` unless ``data`` matches the JSON schema of ``cls`` (default `Case`)."""
+    if cls is None:
+        from plasma_params.case import Case
+
+        cls = Case
+    problems = validation_errors(data, cls)
+    if problems:
+        raise SchemaError(getattr(cls, "__name__", str(cls)), problems)
+
+
 def main(argv: list[str] | None = None) -> None:
     """Print the schema of the group named on the command line (default: ``Case``)."""
     import plasma_params

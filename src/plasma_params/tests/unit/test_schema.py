@@ -194,3 +194,42 @@ def test_evaluated_annotations_enums_and_defaults_that_json_lacks():
     assert schema["properties"]["shape"] == {"enum": ["round"]}
     assert schema["properties"]["tags"] == {}
     assert "description" not in schema
+
+
+def test_validate_accepts_a_case_and_names_unknown_and_missing_keys():
+    import copy
+
+    import yaml
+
+    from plasma_params import validate as top_level_validate
+    from plasma_params.cases import case_file
+    from plasma_params.schema import SchemaError, validate, validation_errors
+
+    data = yaml.safe_load(case_file("two_stream").read_text())
+    assert validation_errors(data, Case) == []
+    validate(data, Case)
+    top_level_validate(data)
+
+    unknown = copy.deepcopy(data)
+    unknown["domain"]["uper_bound"] = unknown["domain"].pop("upper_bound")
+    problems = validation_errors(unknown, Case)
+    assert any("domain" in problem and "uper_bound" in problem for problem in problems)
+    with pytest.raises(SchemaError, match="uper_bound"):
+        validate(unknown, Case)
+
+    missing = copy.deepcopy(data)
+    del missing["domain"]
+    with pytest.raises(SchemaError, match="domain") as error:
+        validate(missing, Case)
+    assert "required" in str(error.value)
+    assert validation_errors(missing)
+
+
+def test_validate_a_species_group():
+    from plasma_params import validate
+    from plasma_params.schema import SchemaError
+
+    species = Species("e-", number_density="1e16 m^-3")
+    assert validate(species.to_dict(), Species) is None
+    with pytest.raises(SchemaError, match="number_densiy"):
+        validate({"particle": "e-", "number_densiy": "1e16 m^-3"}, Species)
