@@ -1,18 +1,20 @@
-"""The value of a boundary condition: a number, an expression of x, y, z and t, or a table.
+"""The value of a boundary condition: a number, a function of x, y, z and t, or a table.
 
 A condition stores its value in one of three forms:
 
 * a ``float``, in the unit of the condition (V for `Dirichlet`, V/m for `Neumann`); a Quantity
   or a string such as ``"5 kV"`` is converted to it;
-* a `SymbolicSpaceFunction`, an expression such as ``"450 * sin(2 * pi * 13.56e6 * t)"``;
+* a `SpaceFunction`, a typed ``def f(x: float, y: float, z: float, t: float) -> float`` (or a
+  one-line expression string such as ``"450 * sin(2 * pi * 13.56e6 * t)"`` wrapped into one);
 * a `FaceProfile`, values tabulated along one coordinate of the face, which a run may update.
 """
 
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import astropy.units as u
 import numpy as np
@@ -24,109 +26,368 @@ AXES = ("x", "y", "z")
 SIDES = ("min", "max")
 
 
-class SymbolicSpaceFunction:
-    """Evaluate an expression of space, and optionally time, in SI units.
+def _namespace() -> dict[str, Any]:
+    """Return the names a boundary function may use: math and numpy functions and constants."""
+    import builtins
+    import math
 
-    The expression may use ``x``, ``y``, ``z`` (in ``length_unit``) and ``t`` [s]; its value is in
-    ``unit``. A ``t`` makes the value time dependent, for example an RF-driven electrode
-    ``"450 * sin(2 * pi * 13.56e6 * t)"``. Two functions are equal when their expression, unit and
+    namespace: dict[str, Any] = {
+        name: getattr(math, name) for name in dir(math) if not name.startswith("_")
+    }
+    import numpy as np
+
+    builtin_names = set(dir(builtins))
+    for name in dir(np):
+        if not name.startswith("_") and name not in builtin_names:
+            namespace[name] = getattr(np, name)
+    namespace.update({"math": math, "np": np, "numpy": np})
+    namespace["__builtins__"] = dict(vars(builtins))
+    return namespace
+
+
+def _allowed_names() -> set[str]:
+    """Return the names a boundary function may read from outside its body."""
+    import builtins
+
+    return set(_namespace()) | set(dir(builtins)) | {"__builtins__"}
+
+
+def _allowed_objects_by_name() -> dict[str, set[int]]:
+    """Return, per name, the ids of the objects a boundary function may use.
+
+    Matching is by name: importing ``sin`` from math or numpy is allowed, while a module
+    variable ``sin = math.cos`` that silently changes the function is refused.
+    """
+    import builtins
+    import math
+
+    allowed: dict[str, set[int]] = {}
+    for key, value in _namespace().items():
+        if key != "__builtins__":
+            allowed.setdefault(key, set()).add(id(value))
+    for name in dir(math):
+        if not name.startswith("_"):
+            allowed.setdefault(name, set()).add(id(getattr(math, name)))
+    for name in dir(builtins):
+        if not name.startswith("_"):
+            allowed.setdefault(name, set()).add(id(getattr(builtins, name)))
+    return allowed
+
+
+def _normalize_source(source: str) -> str:
+    """Return ``source`` dedented and without surrounding blank lines."""
+    import textwrap
+
+    return textwrap.dedent(source).strip()
+
+
+def _function_parts(
+    source: str, name: str = "a boundary function"
+) -> tuple[str, set[str], Any, set[str]]:
+    """Validate a typed ``def f(x, y, z, t) -> float``; return name, uses, AST, outside names."""
+    import ast
+
+    source = _normalize_source(source)
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as error:
+        raise ValueError(f"{name}: invalid Python function source: {error}") from error
+    if len(tree.body) != 1 or not isinstance(tree.body[0], ast.FunctionDef):
+        raise ValueError(f"{name}: the source is one typed function definition")
+    node = tree.body[0]
+    if node.decorator_list:
+        raise ValueError(f"{name}: a boundary function is not decorated")
+    if node.name == "<lambda>":
+        raise ValueError(f"{name}: give a named def f(x, y, z, t), not a lambda")
+    arguments = node.args
+    parameters = arguments.args
+    if (
+        len(parameters) != 4
+        or arguments.vararg is not None
+        or arguments.kwarg is not None
+        or arguments.kwonlyargs
+        or arguments.defaults
+        or arguments.kw_defaults
+    ):
+        raise ValueError(
+            f"{name}: the signature is def f(x: float, y: float, z: float, t: float) -> float"
+        )
+    if [parameter.arg for parameter in parameters] != ["x", "y", "z", "t"]:
+        raise ValueError(
+            f"{name}: the parameters are x, y, z, t, got "
+            f"{[parameter.arg for parameter in parameters]}"
+        )
+    if any(
+        not (
+            isinstance(parameter.annotation, ast.Name)
+            and parameter.annotation.id == "float"
+        )
+        for parameter in parameters
+    ) or not (isinstance(node.returns, ast.Name) and node.returns.id == "float"):
+        raise ValueError(
+            f"{name}: the signature is def f(x: float, y: float, z: float, t: float) -> float"
+        )
+    # names bound inside the body are local; everything else must be in the allowed namespace
+    local = {"x", "y", "z", "t"}
+    for child in ast.walk(node):
+        if isinstance(child, ast.Name) and isinstance(child.ctx, (ast.Store, ast.Del)):
+            local.add(child.id)
+        elif isinstance(child, ast.arg):
+            local.add(child.arg)
+        elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if child is not node:
+                local.add(child.name)
+        elif isinstance(child, (ast.Import, ast.ImportFrom)):
+            for alias in child.names:
+                local.add(alias.asname or alias.name.split(".")[0])
+        elif isinstance(child, (ast.Global, ast.Nonlocal)):
+            raise ValueError(
+                f"{name}: a boundary function has no global or nonlocal names"
+            )
+    allowed = _allowed_names()
+    used = {
+        child.id
+        for child in ast.walk(node)
+        if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load)
+    }
+    uses = {coordinate for coordinate in ("x", "y", "z", "t") if coordinate in used}
+    outside_names = used - local
+    outside = sorted(outside_names - allowed)
+    if outside:
+        raise ValueError(
+            f"{name}: the function uses outside name(s) {outside}; put constants inside the "
+            "function (math and numpy functions are available)"
+        )
+    return node.name, uses, node, outside_names
+
+
+class SpaceFunction:
+    """A boundary value given as a typed Python function, or an expression of x, y, z, t.
+
+    A function is a typed ``def f(x: float, y: float, z: float, t: float) -> float``
+    with its constants inside; it takes ``x``, ``y``, ``z`` in ``length_unit`` and ``t``
+    in seconds and returns the value in ``unit``. The function must be self-contained:
+    constants defined inside, or math/numpy functions and constants; reading a module
+    variable is refused. Its source (`inspect.getsource`) is kept, compared and written
+    to the configuration file, so a file rebuilds the same function.
+
+    An expression string such as ``"450 * sin(2 * pi * 13.56e6 * t)"`` is wrapped into
+    the same typed function form. Two functions are equal when their source, unit and
     length unit are.
     """
 
     def __init__(
-        self, expression: str, unit: str | None = None, length_unit: str = "m"
+        self,
+        expression: str | int | float | Callable[..., float],
+        unit: str | None = None,
+        length_unit: str = "m",
     ) -> None:
-        """Parse the expression (sympy is imported here only, it takes 0.2 s)."""
-        import sympy as sp
+        """Build a function from a Python def, an expression string or a number."""
+        if callable(expression):
+            import inspect
 
-        self.expression = str(expression)
+            if not inspect.isfunction(expression) or expression.__name__ == "<lambda>":
+                raise ValueError(
+                    "a boundary function is a named def f(x: float, y: float, z: float, "
+                    "t: float) -> float, not a lambda or another callable"
+                )
+            try:
+                source = inspect.getsource(expression)
+            except (OSError, TypeError) as error:
+                raise ValueError(
+                    "a boundary function needs source: define it at module level in a file"
+                ) from error
+            source = _normalize_source(source)
+            name, uses, _, outside_names = _function_parts(source)
+            closure = inspect.getclosurevars(expression)
+            if closure.nonlocals:
+                raise ValueError(
+                    f"the function uses outside name(s) {sorted(closure.nonlocals)}; put "
+                    "constants inside the function (math and numpy functions are available)"
+                )
+            module_globals = getattr(expression, "__globals__", {})
+            allowed_objects = _allowed_objects_by_name()
+            rebinding = sorted(
+                used_name
+                for used_name in outside_names
+                if used_name in module_globals
+                and id(module_globals[used_name])
+                not in allowed_objects.get(used_name, set())
+            )
+            if rebinding:
+                raise ValueError(
+                    f"the function uses outside name(s) {rebinding}; put constants inside the "
+                    "function (math and numpy functions are available)"
+                )
+        else:
+            if isinstance(expression, str):
+                text = expression
+            elif isinstance(expression, bool) or not isinstance(
+                expression, (int, float)
+            ):
+                raise TypeError(
+                    f"a boundary expression is a string or a number, got {expression!r}"
+                )
+            else:
+                text = repr(float(expression))
+            import ast
+
+            try:
+                expression_ast = ast.parse(text, mode="eval")
+            except SyntaxError as error:
+                raise ValueError(
+                    f"invalid boundary expression {text!r}: {error}"
+                ) from error
+            if isinstance(
+                expression_ast.body,
+                (
+                    ast.Lambda,
+                    ast.List,
+                    ast.Tuple,
+                    ast.Set,
+                    ast.Dict,
+                    ast.ListComp,
+                    ast.SetComp,
+                    ast.DictComp,
+                    ast.GeneratorExp,
+                ),
+            ) or (
+                isinstance(expression_ast.body, ast.Constant)
+                and not isinstance(expression_ast.body.value, (int, float))
+                or isinstance(expression_ast.body, ast.Constant)
+                and isinstance(expression_ast.body.value, bool)
+            ):
+                raise ValueError(
+                    f"the boundary expression {text!r} is not a numeric expression of "
+                    "x, y, z and t"
+                )
+            body = ast.unparse(expression_ast)
+            source = (
+                "def f(x: float, y: float, z: float, t: float) -> float:\n"
+                f"    return {body}"
+            )
+            name, uses, _, _ = _function_parts(source)
+        namespace = _namespace()
+        exec(compile(source, "<boundary function>", "exec"), namespace)
+        function = namespace[name]
+        self.source = source
         self.unit = unit
         self.length_unit = length_unit
         self._factor = 1.0 if unit is None else u.Quantity(1.0, unit).si.value
         self._length_factor = 1.0 / u.Quantity(1.0, length_unit).si.value
-        expr = sp.sympify(self.expression)
-        symbols = sp.symbols("x y z t")
-        self._uses = {str(s) for s in expr.free_symbols} & {"x", "y", "z", "t"}
-        unknown = {str(s) for s in expr.free_symbols} - {"x", "y", "z", "t"}
-        if unknown:
-            raise ValueError(
-                f"the expression {self.expression!r} uses {sorted(unknown)}; it may use "
-                "x, y, z and t only"
-            )
-        self._f = sp.lambdify(symbols, expr, modules=["numpy"])
+        self._uses = uses
+        self._function = function
+
+    @classmethod
+    def _from_parts(
+        cls, source: str, unit: str | None, length_unit: str
+    ) -> SpaceFunction:
+        """Build from source without re-reading a Python object."""
+        instance = cls.__new__(cls)
+        source = _normalize_source(source)
+        name, uses, _, _ = _function_parts(source)
+        namespace = _namespace()
+        exec(compile(source, "<boundary function>", "exec"), namespace)
+        instance.source = source
+        instance.unit = unit
+        instance.length_unit = length_unit
+        instance._factor = 1.0 if unit is None else u.Quantity(1.0, unit).si.value
+        instance._length_factor = 1.0 / u.Quantity(1.0, length_unit).si.value
+        instance._uses = uses
+        instance._function = namespace[name]
+        return instance
 
     @property
     def is_time_dependent(self) -> bool:
-        """Return whether the expression uses ``t``."""
+        """Return whether the function uses ``t``."""
         return "t" in self._uses
 
     def evaluate(
         self,
-        x: Array | None = None,
-        y: Array | None = None,
-        z: Array | None = None,
+        x: Array | float | None = None,
+        y: Array | float | None = None,
+        z: Array | float | None = None,
         t: Array | float | None = None,
     ) -> Any:
         """Return the value [SI] at the points ``x``, ``y``, ``z`` [m] and the time ``t`` [s].
 
-        A coordinate the expression uses must be given; ``t`` defaults to 0.
+        A coordinate the function uses must be given; ``t`` defaults to 0. Arrays are
+        evaluated elementwise.
         """
         given = {"x": x, "y": y, "z": z}
         missing = sorted(
-            name for name, v in given.items() if v is None and name in self._uses
+            name
+            for name in ("x", "y", "z")
+            if name in self._uses and given[name] is None
         )
         if missing:
-            raise ValueError(
-                f"the expression {self.expression!r} needs the coordinate(s) {missing}"
-            )
-        coords = [
-            0.0 if v is None else np.asarray(v) * self._length_factor
-            for v in given.values()
+            raise ValueError(f"the function needs the coordinate(s) {missing}")
+        args = [
+            np.asarray(0.0 if value is None else value, dtype=float)
+            for value in (x, y, z)
         ]
-        return self._f(*coords, 0.0 if t is None else t) * self._factor
+        args = [arg * self._length_factor for arg in args]
+        args.append(np.asarray(0.0 if t is None else t, dtype=float))
+        shape = np.broadcast_shapes(*(arg.shape for arg in args))
+        if shape == ():
+            return float(self._function(*(float(arg) for arg in args))) * self._factor
+        broadcast = [np.broadcast_to(arg, shape) for arg in args]
+        try:
+            result = np.asarray(self._function(*broadcast), dtype=float)
+            if result.shape in ((), shape):
+                return np.broadcast_to(result, shape) * self._factor
+        except (TypeError, ValueError):
+            pass
+        flat = [arg.ravel() for arg in broadcast]
+        values = np.fromiter(
+            (self._function(*values) for values in zip(*flat, strict=True)),
+            dtype=float,
+            count=broadcast[0].size,
+        )
+        return values.reshape(shape) * self._factor
 
     def to_dict(self) -> ConfigDict:
-        """Return the configuration-file form, ``{"func": {expression, unit[, length_unit]}}``."""
-        func: ConfigDict = {"expression": self.expression, "unit": self.unit}
+        """Return the configuration-file form, ``{"func": {source, unit[, length_unit]}}``."""
+        func: ConfigDict = {"source": self.source, "unit": self.unit}
         if self.length_unit != "m":
             func["length_unit"] = self.length_unit
         return {"func": func}
 
     @classmethod
-    def from_dict(
-        cls, params: ConfigDict, unit: str | None = None
-    ) -> SymbolicSpaceFunction:
-        """Read ``{expression, unit, length_unit}``; ``unit`` is the default unit."""
-        unknown = set(params) - {"expression", "unit", "length_unit"}
-        if unknown or "expression" not in params:
+    def from_dict(cls, params: ConfigDict, unit: str | None = None) -> SpaceFunction:
+        """Read ``{source, unit, length_unit}``; ``unit`` is the default unit."""
+        unknown = set(params) - {"source", "unit", "length_unit"}
+        if unknown or "source" not in params:
             raise ValueError(
-                f"a func has an expression and optionally unit and length_unit, got "
+                f"a func has a source and optionally unit and length_unit, got "
                 f"{sorted(params)}"
             )
-        return cls(
-            params["expression"],
-            unit=params.get("unit", unit),
-            length_unit=params.get("length_unit", "m"),
+        if not isinstance(params["source"], str):
+            raise ValueError(f"a func source is a string, got {params['source']!r}")
+        return cls._from_parts(
+            params["source"],
+            params.get("unit", unit),
+            params.get("length_unit", "m"),
         )
 
     def __eq__(self, other: object) -> bool:
-        """Compare the expression, unit and length unit."""
-        if not isinstance(other, SymbolicSpaceFunction):
+        """Compare the source, unit and length unit."""
+        if not isinstance(other, SpaceFunction):
             return NotImplemented
-        return (self.expression, self.unit, self.length_unit) == (
-            other.expression,
+        return (self.source, self.unit, self.length_unit) == (
+            other.source,
             other.unit,
             other.length_unit,
         )
 
     def __hash__(self) -> int:
         """Hash like the tuple that defines equality."""
-        return hash((self.expression, self.unit, self.length_unit))
+        return hash((self.source, self.unit, self.length_unit))
 
     def __repr__(self) -> str:
         """Return the constructor call."""
         return (
-            f"SymbolicSpaceFunction({self.expression!r}, unit={self.unit!r}, "
+            f"SpaceFunction({self.source!r}, unit={self.unit!r}, "
             f"length_unit={self.length_unit!r})"
         )
 
@@ -228,17 +489,17 @@ class FaceProfile:
     __hash__ = None  # type: ignore[assignment]  # mutable
 
 
-BoundaryValue = float | SymbolicSpaceFunction | FaceProfile
+BoundaryValue = float | SpaceFunction | FaceProfile
 
-#: the schema of ``{"func": {...}}``, an expression of x, y, z and t
+#: the schema of ``{"func": {...}}``, a typed function of x, y, z and t
 FUNC_SCHEMA: ConfigDict = {
     "type": "object",
     "properties": {
-        "expression": {"type": "string"},
+        "source": {"type": "string"},
         "unit": {"type": ["string", "null"]},
         "length_unit": {"type": "string"},
     },
-    "required": ["expression"],
+    "required": ["source"],
     "additionalProperties": False,
 }
 #: the schema of ``{"profile": {...}}``, a tabulated value
@@ -297,19 +558,22 @@ def boundary_value(
     """Return ``value`` in its stored form (see the module docstring).
 
     A plain number is in ``unit``; a Quantity or a string with a unit (``"5 kV"``) is converted
-    to it; any other string is an expression in ``unit`` with ``x``, ``y``, ``z`` in
-    ``length_unit``; a mapping is the file form (``{"value": ...}``, ``{"func": ...}``,
-    ``{"profile": ...}``).
+    to it; a Python function is stored by its source; any other string is an expression in
+    ``unit`` with ``x``, ``y``, ``z`` in ``length_unit``, wrapped into a `SpaceFunction`; a
+    mapping is the file form (``{"value": ...}``, ``{"func": ...}``, ``{"profile": ...}``).
     """
-    if isinstance(value, (SymbolicSpaceFunction, FaceProfile)):
+    if isinstance(value, (SpaceFunction, FaceProfile)):
         return value
+    if callable(value):
+        function = cast("Callable[..., float]", value)
+        return SpaceFunction(function, unit=unit, length_unit=length_unit)
     if isinstance(value, dict):
         return _value_from_dict(value, unit, name)
     if isinstance(value, str):
         try:
             quantity = parse_quantity(value)
         except (TypeError, ValueError):
-            return SymbolicSpaceFunction(value, unit=unit, length_unit=length_unit)
+            return SpaceFunction(value, unit=unit, length_unit=length_unit)
         if quantity.unit == u.dimensionless_unscaled:
             return float(quantity.value)
         return float(to_unit(quantity, unit, name))
@@ -317,8 +581,8 @@ def boundary_value(
         return float(to_unit(value, unit, name))
     if isinstance(value, bool) or not _is_number(value):
         raise TypeError(
-            f"{name}: a boundary value is a number, a quantity, an expression or a "
-            f"FaceProfile, got {value!r}"
+            f"{name}: a boundary value is a number, a quantity, a Python function, an "
+            f"expression or a FaceProfile, got {value!r}"
         )
     return float(value)
 
@@ -332,13 +596,13 @@ def _value_from_dict(params: ConfigDict, unit: str, name: str) -> BoundaryValue:
     if key == "profile":
         return FaceProfile.from_dict(item, unit)
     if key == "func":
-        return SymbolicSpaceFunction.from_dict(item, unit)
+        return SpaceFunction.from_dict(item, unit)
     return boundary_value(item, unit, name=name)
 
 
 def value_to_dict(value: BoundaryValue, unit: str) -> ConfigValue:
     """Return the file form of a stored value: ``"5000 V"`` or a ``func``/``profile`` mapping."""
-    if isinstance(value, (SymbolicSpaceFunction, FaceProfile)):
+    if isinstance(value, (SpaceFunction, FaceProfile)):
         return value.to_dict()
     return with_unit(value, unit)
 
@@ -351,6 +615,6 @@ def evaluate_value(
     t: Array | float | None = None,
 ) -> Any:
     """Return a stored value [SI] at the points and the time ``t``; a number is constant."""
-    if isinstance(value, (SymbolicSpaceFunction, FaceProfile)):
+    if isinstance(value, (SpaceFunction, FaceProfile)):
         return value.evaluate(x=x, y=y, z=z, t=t)
     return value

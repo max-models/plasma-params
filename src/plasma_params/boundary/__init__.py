@@ -13,7 +13,7 @@ from plasma_params.boundary.particle import ParticleBC, ParticleBCs
 from plasma_params.boundary.values import (
     BoundaryValue,
     FaceProfile,
-    SymbolicSpaceFunction,
+    SpaceFunction,
     boundary_value,
 )
 
@@ -29,6 +29,6 @@ __all__ = [
     "ParticleBC",
     "ParticleBCs",
     "Periodic",
-    "SymbolicSpaceFunction",
+    "SpaceFunction",
     "boundary_value",
 ]

@@ -13,7 +13,7 @@ from plasma_params.boundary.values import (
     SIDES,
     BoundaryValue,
     FaceProfile,
-    SymbolicSpaceFunction,
+    SpaceFunction,
     boundary_value,
     evaluate_value,
     value_schema,
@@ -28,9 +28,9 @@ class FieldBoundaryCondition(Params):
     """A condition on the potential at one face, with a value (see `boundary_value`).
 
     ``value`` is a number in the unit of the class, a Quantity or a string such as ``"5 kV"``
-    (stored in the class unit), an expression of ``x``, ``y``, ``z`` (in ``length_unit``) and
-    ``t`` [s] in ``unit`` (default: the class unit), a `SymbolicSpaceFunction` or a
-    `FaceProfile`.
+    (stored in the class unit), a typed Python function ``def f(x, y, z, t) -> float`` with
+    its constants inside, an expression of ``x``, ``y``, ``z`` (in ``length_unit``) and ``t``
+    [s] in ``unit`` (default: the class unit), a `SpaceFunction` or a `FaceProfile`.
     """
 
     bc_type: ClassVar[BCTypeField]
@@ -71,8 +71,7 @@ class FieldBoundaryCondition(Params):
         """Return whether the value depends on time."""
         value = self.value
         return (
-            isinstance(value, (SymbolicSpaceFunction, FaceProfile))
-            and value.is_time_dependent
+            isinstance(value, (SpaceFunction, FaceProfile)) and value.is_time_dependent
         )
 
     def to_dict(self) -> ConfigDict:
@@ -258,7 +257,7 @@ class FieldBCs(AxisConditions):
 
         Per axis a ``type`` and the ``min`` and ``max`` faces, each a value (``5 kV``, or a number
         in V, V/m for Neumann), ``{value: ..., type: ...}`` for a face of another type,
-        ``{func: {expression, unit, length_unit}}`` for an expression of x, y, z and t, or
+        ``{func: {source, unit, length_unit}}`` for a typed function of x, y, z and t, or
         ``{profile: {coordinate, points, values, unit}}`` for a tabulated value::
 
             x: {type: dirichlet, min: 0 V, max: 5 kV}
