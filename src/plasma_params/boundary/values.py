@@ -14,7 +14,7 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import astropy.units as u
 import numpy as np
@@ -565,7 +565,8 @@ def boundary_value(
     if isinstance(value, (SpaceFunction, FaceProfile)):
         return value
     if callable(value):
-        return SpaceFunction(value, unit=unit, length_unit=length_unit)
+        function = cast("Callable[..., float]", value)
+        return SpaceFunction(function, unit=unit, length_unit=length_unit)
     if isinstance(value, dict):
         return _value_from_dict(value, unit, name)
     if isinstance(value, str):
