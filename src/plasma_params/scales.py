@@ -13,6 +13,7 @@ step.
 
 from __future__ import annotations
 
+import importlib
 import math
 import numbers
 from collections.abc import Iterable, Sequence
@@ -35,8 +36,15 @@ def _is_number(value: Any) -> bool:
 
 
 def _namespace(array: Any) -> Any:
-    """Return the array module of ``array`` (numpy, cupy, ...), by the array API."""
-    return array.__array_namespace__()
+    """Return the array module of ``array`` (numpy, cupy, ...).
+
+    By the array API where the array has it; CuPy 14 arrays do not, so otherwise
+    the top-level module of the array's type (``cupy`` for ``cupy.ndarray``).
+    """
+    namespace = getattr(array, "__array_namespace__", None)
+    if namespace is not None:
+        return namespace()
+    return importlib.import_module(type(array).__module__.split(".")[0])
 
 
 def debye_length(

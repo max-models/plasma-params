@@ -161,3 +161,17 @@ def test_the_scales_take_arrays_elementwise():
     hot, cold = debye_length(1e16, 2 * ELECTRON_VOLT), debye_length(1e16, ELECTRON_VOLT)
     combined = (hot**-2 + cold**-2) ** -0.5
     assert combined < cold
+
+
+def test_the_scales_take_cupy_arrays():
+    # CuPy 14 arrays have no __array_namespace__: the namespace is their module
+    cupy = pytest.importorskip("cupy")
+    try:
+        cupy.cuda.runtime.getDeviceCount()
+    except Exception:  # noqa: BLE001  (no driver or no device)
+        pytest.skip("no CUDA device")
+    density = cupy.asarray([1e16, 0.0])
+    lengths = debye_length(density, 2 * ELECTRON_VOLT)
+    assert isinstance(lengths, cupy.ndarray)
+    assert float(lengths[0]) == pytest.approx(debye_length(1e16, 2 * ELECTRON_VOLT))
+    assert float(lengths[1]) == math.inf
