@@ -8,6 +8,7 @@ from plasma_params import InitialLoading, Species
 from plasma_params.constants import ELECTRON_MASS, ELECTRON_VOLT, ELEMENTARY_CHARGE
 from plasma_params.scales import (
     ResolutionIssue,
+    ResolutionResult,
     cyclotron_frequency,
     debye_length,
     plasma_frequency,
@@ -175,3 +176,113 @@ def test_the_scales_take_cupy_arrays():
     assert isinstance(lengths, cupy.ndarray)
     assert float(lengths[0]) == pytest.approx(debye_length(1e16, 2 * ELECTRON_VOLT))
     assert float(lengths[1]) == math.inf
+
+
+def test_the_report_lists_every_criterion_with_a_status():
+    from plasma_params.scales import resolution_report
+
+    # lambda_D = 105 um, omega_pe = 5.6e9 rad/s, v_th = 5.9e5 m/s: all resolved
+    results = resolution_report([ELECTRONS], dx=5e-5, dt=1e-11)
+    assert {(r.criterion, r.species) for r in results} == {
+        ("debye_length", ""),
+        ("plasma_frequency", "e-"),
+        ("particle_cfl", "e-"),
+    }
+    assert all(r.status == "pass" for r in results)
+    by_criterion = {r.criterion: r for r in results}
+    assert by_criterion["debye_length"].value == pytest.approx(
+        5e-5 / ELECTRONS.debye_length
+    )
+    assert by_criterion["debye_length"].limit == 1.0
+    assert "pass" in by_criterion["debye_length"].message
+    assert isinstance(by_criterion["debye_length"], ResolutionResult)
+
+
+def test_the_status_is_pass_warning_or_failure_at_the_limits():
+    from plasma_params.scales import resolution_report
+
+    omega_dt = ELECTRONS.plasma_frequency * 1e-11
+
+    def status(frequency_limit: float) -> str:
+        report = resolution_report(
+            [ELECTRONS], dx=5e-5, dt=1e-11, frequency_limit=frequency_limit
+        )
+        return next(r for r in report if r.criterion == "plasma_frequency").status
+
+    assert status(omega_dt / 0.5) == "pass"  # exactly half the limit: still a pass
+    assert status(omega_dt / 0.6) == "warning"
+    assert status(omega_dt) == "warning"  # exactly at the limit: not a failure
+    assert status(omega_dt * 0.999) == "failure"
+
+
+def test_the_markers_criterion_warns_up_to_twice_its_lower_limit():
+    from plasma_params.scales import resolution_report
+
+    def status(particles_per_cell: int) -> str:
+        species = Species(
+            "e-",
+            number_density="1e16 m^-3",
+            temperature="2 eV",
+            particles_per_cell=particles_per_cell,
+        )
+        report = resolution_report([species], dx=[1e-4, 1e-4], dt=1e-12, ndim=2)
+        return next(r for r in report if r.criterion == "debye_markers").status
+
+    # 1.105 * particles_per_cell markers per Debye length^2
+    assert status(4) == "failure"
+    assert status(10) == "warning"
+    assert status(18) == "warning"  # just below twice the limit of 10
+    assert status(19) == "pass"
+
+
+def test_the_report_adds_the_cyclotron_and_light_cfl_rows():
+    from plasma_params.scales import resolution_report
+
+    def row(report, criterion: str):
+        return [r for r in report if r.criterion == criterion]
+
+    magnetised = resolution_report([ELECTRONS], dx=5e-5, dt=1e-11, magnetic_field=0.1)
+    cyclotron = row(magnetised, "cyclotron_frequency")
+    assert len(cyclotron) == 1
+    assert cyclotron[0].status == "warning"
+    assert cyclotron[0].value == pytest.approx(
+        ELECTRONS.cyclotron_frequency(0.1) * 1e-11
+    )
+    assert not row(
+        resolution_report([ELECTRONS], dx=5e-5, dt=1e-11), "cyclotron_frequency"
+    )
+    em = resolution_report([ELECTRONS], dx=1e-3, dt=2e-12, electromagnetic=True, ndim=2)
+    courant = row(em, "light_cfl")
+    assert len(courant) == 1 and courant[0].status == "warning"
+    assert courant[0].value == pytest.approx(299792458.0 * 2e-12 * math.sqrt(2) / 1e-3)
+    assert (
+        row(
+            resolution_report(
+                [ELECTRONS], dx=1e-3, dt=1e-12, electromagnetic=True, ndim=2
+            ),
+            "light_cfl",
+        )[0].status
+        == "pass"
+    )
+
+
+def test_resolution_issues_are_the_failures_of_the_report():
+    from plasma_params.scales import resolution_report
+
+    kwargs = {"dx": 2e-4, "dt": 1e-10}
+    report = resolution_report([ELECTRONS], **kwargs)
+    failures = [
+        ResolutionIssue(r.criterion, r.species, r.value, r.limit)
+        for r in report
+        if r.status == "failure"
+    ]
+    assert resolution_issues([ELECTRONS], **kwargs) == failures
+    assert failures
+
+
+def test_the_warning_fraction_must_be_in_the_open_unit_interval():
+    from plasma_params.scales import resolution_report
+
+    for fraction in (0.0, 1.0, -0.5, 1.5):
+        with pytest.raises(ValueError, match="warning_fraction"):
+            resolution_report([ELECTRONS], dx=5e-5, dt=1e-11, warning_fraction=fraction)
