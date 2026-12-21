@@ -46,6 +46,7 @@ if TYPE_CHECKING:
     from plasma_params.output import Output
     from plasma_params.particles import Particle, particle
     from plasma_params.rng import Generator, RandomParams
+    from plasma_params.schema import validate
     from plasma_params.species import Species
     from plasma_params.timing import Timing
 
@@ -78,6 +79,7 @@ _MODULES = {
     "Output": "output",
     "Generator": "rng",
     "RandomParams": "rng",
+    "validate": "schema",
     "Species": "species",
     "Timing": "timing",
 }
@@ -108,6 +110,7 @@ __all__ = [
     "UniformGrid",
     "UnsupportedError",
     "particle",
+    "validate",
 ]
 
 

@@ -6,9 +6,10 @@ The scales are functions of SI numbers (also `Species` properties)::
     plasma_frequency(1e16, -ELEMENTARY_CHARGE, ELECTRON_MASS)  # [rad/s]
     cyclotron_frequency(-ELEMENTARY_CHARGE, ELECTRON_MASS, 0.1)  # [rad/s]
 
-:func:`resolution_issues` lists the criteria a grid spacing and a time step breach for a set of
-species; `plasma_params.case.Case.check_resolution` calls it with the case's species and time
-step.
+:func:`resolution_report` evaluates every criterion of a grid spacing and a time step for a
+set of species, each with its value, limit and status (pass, warning or failure);
+:func:`resolution_issues` returns the failures, and `plasma_params.case.Case.check_resolution`
+calls it with the case's species and time step.
 """
 
 from __future__ import annotations
@@ -103,6 +104,15 @@ def total_debye_length(species: Iterable[Species]) -> float | None:
     return 1.0 / math.sqrt(sum(inverse_squares))
 
 
+#: the criteria whose limit is a lower bound (at least this many markers)
+_LOWER_LIMITS = frozenset({"debye_markers"})
+
+
+def _relation(criterion: str) -> str:
+    """Return ``"<"`` for a lower-limit criterion and ``">"`` otherwise."""
+    return "<" if criterion in _LOWER_LIMITS else ">"
+
+
 @dataclass(frozen=True)
 class ResolutionIssue:
     """A breached resolution criterion: its ``value`` is beyond its ``limit``.
@@ -123,8 +133,34 @@ class ResolutionIssue:
     def message(self) -> str:
         """Return the issue as a sentence."""
         who = f"species {self.species!r}: " if self.species else ""
-        relation = "<" if self.criterion == "debye_markers" else ">"
+        relation = _relation(self.criterion)
         return f"{who}{self.criterion} {self.value:.3g} {relation} {self.limit:.3g}"
+
+
+@dataclass(frozen=True)
+class ResolutionResult:
+    """One resolution criterion evaluated against its ``limit``.
+
+    ``status`` is ``"pass"`` (inside the warning fraction of the limit),
+    ``"warning"`` (between that and the limit) or ``"failure"`` (beyond the limit).
+    ``criterion`` and ``species`` are as in :class:`ResolutionIssue`.
+    """
+
+    criterion: str
+    species: str
+    value: float
+    limit: float
+    status: str
+
+    @property
+    def message(self) -> str:
+        """Return the result as a sentence."""
+        who = f"species {self.species!r}: " if self.species else ""
+        relation = _relation(self.criterion)
+        return (
+            f"{who}{self.criterion} {self.value:.3g} {relation} "
+            f"{self.limit:.3g} ({self.status})"
+        )
 
 
 def _spacings(dx: float | Sequence[float], ndim: int) -> tuple[float, ...]:
@@ -152,7 +188,7 @@ def _fastest_speed(species: Species, nvel: int) -> float:
     )
 
 
-def resolution_issues(
+def resolution_report(
     species: Sequence[Species],
     dx: float | Sequence[float],
     dt: float,
@@ -166,8 +202,9 @@ def resolution_issues(
     particle_cfl_limit: float = 1.0,
     light_cfl_limit: float = 1.0,
     debye_markers_limit: float = 10.0,
-) -> list[ResolutionIssue]:
-    """Return the resolution criteria that a grid spacing ``dx`` [m] and a time step ``dt`` [s] breach.
+    warning_fraction: float = 0.5,
+) -> list[ResolutionResult]:
+    """Return every resolution criterion of a grid spacing ``dx`` [m] and a time step ``dt`` [s].
 
     ``dx`` is one spacing or one per axis. The criteria of an explicit particle code:
 
@@ -182,17 +219,34 @@ def resolution_issues(
     * at least ``debye_markers_limit`` markers per Debye length^ndim, for a species with
       ``particles_per_cell``.
 
-    Species without density or charge take part only in the particle CFL.
+    Each criterion has a status: ``"pass"`` while its value is within ``warning_fraction``
+    of its limit (at most ``warning_fraction * limit`` for an upper limit, at least
+    ``limit / warning_fraction`` for the lower limit of ``debye_markers``), ``"warning"``
+    from there up to the limit, and ``"failure"`` beyond the limit. Species without density
+    or charge take part only in the particle CFL.
     """
     if not (dt > 0.0 and math.isfinite(dt)):
         raise ValueError(f"dt must be finite and > 0, got {dt}")
+    if not 0.0 < warning_fraction < 1.0:
+        raise ValueError(f"warning_fraction must be in (0, 1), got {warning_fraction}")
     spacings = _spacings(dx, ndim)
-    issues: list[ResolutionIssue] = []
+    results: list[ResolutionResult] = []
 
     def check(criterion: str, name: str, value: float, limit: float) -> None:
-        breached = value < limit if criterion == "debye_markers" else value > limit
-        if breached:
-            issues.append(ResolutionIssue(criterion, name, value, limit))
+        if criterion in _LOWER_LIMITS:
+            if value < limit:
+                status = "failure"
+            elif value < limit / warning_fraction:
+                status = "warning"
+            else:
+                status = "pass"
+        elif value > limit:
+            status = "failure"
+        elif value > warning_fraction * limit:
+            status = "warning"
+        else:
+            status = "pass"
+        results.append(ResolutionResult(criterion, name, value, limit, status))
 
     debye = total_debye_length(species)
     if debye is not None:
@@ -224,4 +278,47 @@ def resolution_issues(
     if electromagnetic:
         courant = SPEED_OF_LIGHT * dt * math.sqrt(sum(d**-2 for d in spacings))
         check("light_cfl", "", courant, light_cfl_limit)
-    return issues
+    return results
+
+
+def resolution_issues(
+    species: Sequence[Species],
+    dx: float | Sequence[float],
+    dt: float,
+    *,
+    ndim: int = 1,
+    nvel: int = 3,
+    magnetic_field: float | None = None,
+    electromagnetic: bool = False,
+    debye_length_limit: float = 1.0,
+    frequency_limit: float = 0.2,
+    particle_cfl_limit: float = 1.0,
+    light_cfl_limit: float = 1.0,
+    debye_markers_limit: float = 10.0,
+) -> list[ResolutionIssue]:
+    """Return the resolution criteria that a grid spacing ``dx`` [m] and a time step ``dt`` [s] breach.
+
+    The failures of :func:`resolution_report`, which has the criteria and limits: ``dx`` is
+    one spacing or one per axis; ``magnetic_field`` [T] adds ``omega_c dt`` and
+    ``electromagnetic`` the light Courant condition. Species without density or charge take
+    part only in the particle CFL.
+    """
+    failures = resolution_report(
+        species,
+        dx,
+        dt,
+        ndim=ndim,
+        nvel=nvel,
+        magnetic_field=magnetic_field,
+        electromagnetic=electromagnetic,
+        debye_length_limit=debye_length_limit,
+        frequency_limit=frequency_limit,
+        particle_cfl_limit=particle_cfl_limit,
+        light_cfl_limit=light_cfl_limit,
+        debye_markers_limit=debye_markers_limit,
+    )
+    return [
+        ResolutionIssue(r.criterion, r.species, r.value, r.limit)
+        for r in failures
+        if r.status == "failure"
+    ]

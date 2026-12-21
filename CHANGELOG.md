@@ -7,6 +7,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `plasma_params.schema.validate(data, cls=Case)` and `validation_errors(data, cls=Case)` check a configuration mapping against the group's JSON Schema, naming each offending key and path (`SchemaError`); jsonschema is a runtime dependency.
 - `Output.product_every`: a per-product interval in steps (the global `every` is the default), `Output.interval(product)` and `Output.records(step, num_steps, product)`; `path` is the run directory.
 
 ### Added
