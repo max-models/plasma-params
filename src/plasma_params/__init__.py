@@ -9,7 +9,7 @@ Each group of parameters is in a module of its own:
 * `plasma_params.particles`: particles by name (`particle`: mass, charge, element),
 * `plasma_params.species`: the particle species (`Species`), also custom ones,
 * `plasma_params.loading`: how markers are placed at the start (`InitialLoading`),
-* `plasma_params.rng`: the random numbers (`RandomParams`),
+* `plasma_params.rng`: the random numbers (`RandomParams`, `Generator`),
 * `plasma_params.output`: what a run records, how often and where (`Output`),
 * `plasma_params.case`: a whole run, its groups checked against each other (`Case`),
 * `plasma_params.capabilities`: what a code supports (`Capabilities`),
@@ -45,7 +45,7 @@ if TYPE_CHECKING:
     from plasma_params.loading import DensityPerturbation, InitialLoading, LoadingRegion
     from plasma_params.output import Output
     from plasma_params.particles import Particle, particle
-    from plasma_params.rng import RandomParams
+    from plasma_params.rng import Generator, RandomParams
     from plasma_params.species import Species
     from plasma_params.timing import Timing
 
@@ -76,6 +76,7 @@ _MODULES = {
     "Particle": "particles",
     "particle": "particles",
     "Output": "output",
+    "Generator": "rng",
     "RandomParams": "rng",
     "Species": "species",
     "Timing": "timing",
@@ -89,6 +90,7 @@ __all__ = [
     "Dirichlet",
     "Domain",
     "FaceProfile",
+    "Generator",
     "FieldBCs",
     "FieldBoundaryCondition",
     "InitialLoading",

@@ -20,6 +20,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `RandomParams.generator` is the `Generator` enum (`PCG64`, `PCG64DXSM`, `MT19937`, `Philox`, `SFC64`), exported from `plasma_params`; the file form stays the plain names and a string in Python is converted. `GENERATORS` is removed.
 - `SymbolicSpaceFunction` and the sympy dependency are gone; a boundary value is a number, a `SpaceFunction` or a `FaceProfile`, and the `func` entry of the file form holds `source` (plus `unit` and `length_unit`).
 
 ## [0.2.0] - 2026-12-19
