@@ -13,6 +13,7 @@ from plasma_params import (
     Dirichlet,
     Domain,
     FieldBCs,
+    Generator,
     InitialLoading,
     LoadingRegion,
     Neumann,
@@ -25,7 +26,6 @@ from plasma_params import (
     Timing,
     UniformGrid,
 )
-from plasma_params.rng import GENERATORS
 from plasma_params.testing import assert_roundtrip
 
 pytestmark = pytest.mark.filterwarnings("ignore")
@@ -226,7 +226,7 @@ def cases(draw):
                 st.builds(
                     RandomParams,
                     seed=st.one_of(st.none(), st.integers(0, 2**63)),
-                    generator=st.sampled_from(GENERATORS),
+                    generator=st.sampled_from(Generator),
                 ),
             )
         ),
@@ -295,7 +295,7 @@ def test_species(s):
     st.builds(
         RandomParams,
         seed=st.one_of(st.none(), st.integers(0, 2**63)),
-        generator=st.sampled_from(GENERATORS),
+        generator=st.sampled_from(Generator),
     )
 )
 def test_random_params(random):

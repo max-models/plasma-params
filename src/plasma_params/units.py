@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import ast
 import dataclasses
+import enum
 import functools
 import math
 import re
@@ -348,6 +349,8 @@ def describe(value: Any, unit: str) -> str:
 
 
 def _plain(value: Any) -> Any:
+    if isinstance(value, enum.Enum):
+        return value.value
     if isinstance(value, (list, tuple)):
         return [_plain(item) for item in value]
     if isinstance(value, Mapping):
