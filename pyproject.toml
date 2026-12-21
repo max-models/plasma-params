@@ -23,6 +23,8 @@ classifiers = [
 # max-models packages come from their devel branches through [tool.uv.sources]
 dependencies = [
   "astropy",
+  # schema.validate: check a configuration mapping against json_schema()
+  "jsonschema",
   "numpy>=2",
   # Case.to_file / Case.from_file (and the shared case files)
   "pyyaml",
@@ -44,12 +46,11 @@ optional-dependencies.docs = [
   "nbformat>=5.11.1",
 ]
 # cunumpy: the test that CuPy arrays are read on the host (its fake CuPy)
-# plasmapy: the scales are checked against its formulary; jsonschema: the schemas;
-# hypothesis: the property-based round trips
+# plasmapy: the scales are checked against its formulary; hypothesis: the property-based
+# round trips
 optional-dependencies.test = [
   "cunumpy",
   "hypothesis",
-  "jsonschema",
   "plasmapy",
   "pytest",
   "pytest-cov",
