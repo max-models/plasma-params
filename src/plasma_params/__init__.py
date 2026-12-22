@@ -16,7 +16,8 @@ Each group of parameters is in a module of its own:
 * `plasma_params.capabilities`: what a code supports (`Capabilities`),
 * `plasma_params.scales`: the plasma scales and the resolution criteria,
 * `plasma_params.summary`: a case at a glance (`Case.summary`, `CaseSummary`), also
-  ``python -m plasma_params check case.yaml``.
+  ``python -m plasma_params check case.yaml``,
+* `plasma_params.scan`: parameter scans over a case (`Scan`), products and zips of values.
 
 The classes load on first use, so ``import plasma_params.units`` stays free of astropy for a bare
 number.
@@ -67,6 +68,7 @@ if TYPE_CHECKING:
     from plasma_params.output import Output
     from plasma_params.particles import Particle, particle
     from plasma_params.rng import Generator, RandomParams
+    from plasma_params.scan import Scan
     from plasma_params.schema import validate
     from plasma_params.species import Species
     from plasma_params.summary import CaseSummary
@@ -119,6 +121,7 @@ _MODULES = {
     "Generator": "rng",
     "RandomParams": "rng",
     "validate": "schema",
+    "Scan": "scan",
     "Species": "species",
     "Timing": "timing",
 }
@@ -158,6 +161,7 @@ __all__ = [
     "RF",
     "RandomParams",
     "Ramp",
+    "Scan",
     "Species",
     "SpaceFunction",
     "Tabulated",
