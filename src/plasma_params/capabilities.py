@@ -15,6 +15,7 @@ every feature of the case the code lacks.
 
 from __future__ import annotations
 
+import importlib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from numbers import Integral
@@ -31,6 +32,9 @@ from plasma_params.boundary.values import SIDES
 
 if TYPE_CHECKING:
     from plasma_params.case import Case
+
+#: the entry-point group where a code package registers its `Capabilities` profile
+CODES_GROUP = "plasma_params.capabilities"
 
 FIELD_BC_TYPES = ("dirichlet", "neumann", "periodic", "axis")
 FIELD_VALUE_KINDS = ("constant", "expression", "profile", "waveform")
@@ -208,3 +212,59 @@ class Capabilities:
         problems = self.problems(case)
         if problems:
             raise UnsupportedError(self.code, problems)
+
+
+def named_capabilities() -> dict[str, Capabilities]:
+    """Return the code profiles registered under the `CODES_GROUP` entry-point group.
+
+    A code package declares its profile once in its ``pyproject.toml``::
+
+        [project.entry-points."plasma_params.capabilities"]
+        sapic = "sapic:CAPABILITIES"
+
+    An entry point that loads anything other than a `Capabilities` raises `TypeError`.
+    """
+    from importlib.metadata import entry_points
+
+    profiles: dict[str, Capabilities] = {}
+    for point in entry_points(group=CODES_GROUP):
+        profile = point.load()
+        if not isinstance(profile, Capabilities):
+            raise TypeError(
+                f"entry point {point.name!r} loads {type(profile).__name__}, "
+                "not a Capabilities profile"
+            )
+        profiles[point.name] = profile
+    return profiles
+
+
+def capabilities_for(name: str) -> Capabilities:
+    """Return the `Capabilities` profile called ``name``.
+
+    ``name`` is a registered `CODES_GROUP` entry point or a ``module:attribute`` path to
+    a `Capabilities` object (for a profile in an importable local module). A name that
+    matches neither or does not load a `Capabilities` raises `ValueError`.
+    """
+    if ":" in name:
+        module_name, _, attribute = name.partition(":")
+        if not module_name or not attribute:
+            raise ValueError(f"unknown code {name!r}")
+        try:
+            module = importlib.import_module(module_name)
+            profile = getattr(module, attribute)
+        except (ImportError, AttributeError) as error:
+            raise ValueError(f"unknown code {name!r}: {error}") from error
+    else:
+        profiles = named_capabilities()
+        if name not in profiles:
+            known = ", ".join(sorted(profiles)) or "none registered"
+            raise ValueError(
+                f"unknown code {name!r}; registered codes: {known} "
+                "(or give module:attribute)"
+            )
+        profile = profiles[name]
+    if not isinstance(profile, Capabilities):
+        raise ValueError(
+            f"code {name!r} is a {type(profile).__name__}, not a Capabilities profile"
+        )
+    return profile
