@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=case.schema.json
+# Current-driven ion-acoustic instability: a 1D periodic plasma with hot electrons
+# (n = 1e15 m^-3, T_e = 2 eV) drifting at 0.8 v_te through cooler ions (T_i = 0.1 eV,
+# T_e / T_i = 20) of reduced mass m_i = 100 m_e; 256 cells, box 16.07 mm with 5 wavelengths
+# of the fastest mode (k lambda_De = 0.65, dx = 0.86 total Debye length), dt = 0.1 /
+# omega_pe, 4000 steps (400 / omega_pe); the ions carry a 1 % mode-5 density perturbation.
+# Expected result: the kinetic dispersion relation at k lambda_De = 0.65 has the root
+# omega = (0.0622 + 0.0154 i) omega_pe (frequency 0.0622 omega_pe, linear growth
+# 0.0154 omega_pe); electron trapping limits the measured growth to about half of it.
+domain:
+  ndim: 1
+  lower_bound:
+  - 0 m
+  upper_bound:
+  - 0.016068327769774803 m
+  coordinates: cartesian
+  num_gridpoints:
+  - 256
+timing:
+  dt: 5.6054e-11 s
+  t_end: 2.24216e-07 s
+  num_steps: 4000
+field_bcs:
+  x:
+    type: periodic
+particle_bcs:
+  x:
+    min: periodic
+    max: periodic
+random:
+  seed: 1
+  generator: MT19937
+output:
+  every: 20
+  products:
+  - potential
+  - number_density
+species:
+- particle: e-
+  name: electrons
+  number_density: 1e+15 m^-3
+  temperature: 2 eV
+  particles_per_cell: 32
+  loading:
+    drift:
+    - 474480 m/s
+    quiet: true
+- particle: p+
+  name: ions
+  mass: 9.1093837139e-29 kg
+  number_density: 1e+15 m^-3
+  temperature: 0.1 eV
+  particles_per_cell: 32
+  loading:
+    quiet: true
+    perturbations:
+    - amplitude: 0.01
+      mode: 5
+nvel: 3

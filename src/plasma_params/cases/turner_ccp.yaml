@@ -1,0 +1,63 @@
+# yaml-language-server: $schema=case.schema.json
+# Turner et al. (2013) capacitively coupled plasma benchmark, case 1: a 1D3V helium
+# discharge between plane electrodes 6.7 cm apart, driven at x = 0 with 450 V at
+# 13.56 MHz (rf waveform) against a grounded electrode at x = 6.7 cm; 128 cells
+# (129 nodes), 400 steps per RF cycle (dt = 1.8437e-10 s), absorbing walls, electrons at
+# 30000 K and He+ ions at 300 K, both n = 2.56e14 m^-3. The neutral helium
+# (9.64e20 m^-3, 300 K) and the electron-He and ion-He collision processes of the
+# benchmark are code-specific load parameters; this file runs 10 RF cycles for a short run.
+# Expected result: the full benchmark reaches periodic steady state after 1280 RF cycles
+# and its cycle-averaged ion density profile peaks at about 1.4e14 m^-3 (reference
+# Benchmark_A.csv of the ccp-benchmark set).
+domain:
+  ndim: 1
+  lower_bound:
+  - 0 m
+  upper_bound:
+  - 0.067 m
+  coordinates: cartesian
+  num_gridpoints:
+  - 129
+timing:
+  dt: 1.8437e-10 s
+  t_end: 7.3748e-07 s
+  num_steps: 4000
+field_bcs:
+  x:
+    type: dirichlet
+    min:
+      waveform:
+        kind: rf
+        amplitude: 450.0
+        frequency: 13560000.0
+        phase: 0.0
+    max: 0 V
+particle_bcs:
+  x:
+    min: kill
+    max: kill
+random:
+  seed: 0
+  generator: MT19937
+output:
+  every: 40
+  products:
+  - potential
+  - number_density
+species:
+- particle: e-
+  name: electrons
+  number_density: 256000000000000 m^-3
+  temperature: 2.5851999786435536 eV
+  particles_per_cell: 128
+  loading:
+    quiet: true
+- particle: He+
+  name: ions
+  mass: 6.67e-27 kg
+  number_density: 256000000000000 m^-3
+  temperature: 0.025851999786435535 eV
+  particles_per_cell: 128
+  loading:
+    quiet: true
+nvel: 3

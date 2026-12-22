@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=case.schema.json
+# Landau damping: a 5 % density perturbation (mode 1) excites a Langmuir wave in a
+# 1D periodic electron plasma with cold neutralizing protons, at k lambda_D = 0.5
+# (lambda_D = 0.743 mm, box 9.342 mm, 64 cells, dx = 0.196 lambda_D, dt = 0.1 / omega_pe).
+# Expected result: the wave oscillates at omega_r = 1.416 omega_pe and damps at
+# gamma = -0.153 omega_pe (the kinetic dispersion root at k lambda_D = 0.5), so the
+# electric field energy decays as exp(-2 |gamma| t) = exp(-0.306 omega_pe t).
+domain:
+  ndim: 1
+  lower_bound:
+  - 0 m
+  upper_bound:
+  - 0.009341767026270653 m
+  coordinates: cartesian
+  num_gridpoints:
+  - 64
+timing:
+  dt: 1.7726e-10 s
+  t_end: 5.3177999999999995e-08 s
+  num_steps: 300
+field_bcs:
+  x:
+    type: periodic
+particle_bcs:
+  x:
+    min: periodic
+    max: periodic
+random:
+  seed: 42
+  generator: MT19937
+output:
+  every: 10
+  products:
+  - potential
+species:
+- particle: e-
+  name: electrons
+  number_density: 100000000000000 m^-3
+  temperature: 1 eV
+  particles_per_cell: 512
+  loading:
+    quiet: true
+    perturbations:
+    - amplitude: 0.05
+      mode: 1
+- particle: p+
+  name: protons
+  number_density: 100000000000000 m^-3
+  temperature: 0 eV
+  particles_per_cell: 64
+  loading:
+    quiet: true
+nvel: 1

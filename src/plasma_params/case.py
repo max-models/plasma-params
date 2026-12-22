@@ -519,11 +519,22 @@ class Case(Params):
 
     @classmethod
     def from_file(cls, path: str | Path) -> Case:
-        """Read a case from the YAML file ``path`` (see :meth:`to_file`)."""
+        """Read a case from the YAML file ``path`` (see :meth:`to_file`).
+
+        A malformed YAML file, an unknown field or an inconsistent case raises an error
+        that names the file.
+        """
         import yaml
 
-        with Path(path).open(encoding="utf-8") as file:
-            data = yaml.safe_load(file)
+        path = Path(path)
+        try:
+            with path.open(encoding="utf-8") as file:
+                data = yaml.safe_load(file)
+        except yaml.YAMLError as error:
+            raise yaml.YAMLError(f"{path}: {error}") from error
         if not isinstance(data, dict):
             raise ValueError(f"{path}: a case file holds a mapping, got {data!r}")
-        return cls.from_dict(data)
+        try:
+            return cls.from_dict(data)
+        except (TypeError, ValueError) as error:
+            raise type(error)(f"{path}: {error}") from error

@@ -1,0 +1,58 @@
+# yaml-language-server: $schema=case.schema.json
+# Diocotron instability: a 2D non-neutral electron layer (4 to 6 mm wide) between
+# grounded walls 1 cm apart, periodic along y, in a uniform magnetic field
+# B_z = 0.1 T (external, code-specific; omega_ce = 1.759e10 rad/s, omega_D =
+# omega_pe^2 / omega_ce = 1.759e8 rad/s). The file density is the uniform box average of
+# the layer density 9.72e14 m^-3 (20 % fill); the layer and the magnetic field are load
+# parameters of the codes.
+# The mode has k a = 0.4 (a = 1 mm half width, y period 15.71 mm); dt = 0.05 / omega_D for
+# guiding-centre codes (full PIC resolves omega_ce, dt = 0.2 / omega_ce), 2250 steps.
+# Expected result: the linear eigenvalue of the bounded layer is omega = (0 + 0.192 i)
+# omega_D, a growth rate gamma = 3.38e7 rad/s (unbounded theory:
+# gamma = (omega_D / 2) sqrt(exp(-4 k a) - (1 - 2 k a)^2) = 0.201 omega_D).
+domain:
+  ndim: 2
+  lower_bound:
+  - 0 m
+  - 0 m
+  upper_bound:
+  - 0.01 m
+  - 0.015707963267948967 m
+  coordinates: cartesian
+  num_gridpoints:
+  - 65
+  - 48
+timing:
+  dt: 2.2743e-10 s
+  t_end: 5.11704e-07 s
+  num_steps: 2250
+field_bcs:
+  x:
+    type: dirichlet
+    min: 0 V
+    max: 0 V
+  y:
+    type: periodic
+particle_bcs:
+  x:
+    min: kill
+    max: kill
+  y:
+    min: periodic
+    max: periodic
+random:
+  seed: 42
+  generator: MT19937
+output:
+  every: 30
+  products:
+  - potential
+species:
+- particle: e-
+  name: electrons
+  number_density: 194400000000000 m^-3
+  temperature: 0 eV
+  particles_per_cell: 16
+  loading:
+    quiet: true
+nvel: 3
