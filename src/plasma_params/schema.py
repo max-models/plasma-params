@@ -229,6 +229,28 @@ def _distribution_errors(data: Any) -> list[str]:
     return problems
 
 
+def _normalization_errors(data: Any, cls: type[Any]) -> list[str]:
+    """Return the reader errors of the ``normalization`` reference mapping."""
+    from plasma_params.normalization import Normalization
+
+    reference = None
+    if cls is Normalization:
+        if isinstance(data, dict):
+            reference = data
+    elif isinstance(data, dict) and "normalization" in data:
+        if "normalization" in getattr(cls, "group_classes", {}):
+            candidate = data["normalization"]
+            if isinstance(candidate, dict):
+                reference = candidate
+    if reference is None:
+        return []
+    try:
+        Normalization.from_dict(reference)
+    except (TypeError, ValueError) as error:
+        return [f"normalization: {error}"]
+    return []
+
+
 def validation_errors(data: Any, cls: type[Any] | None = None) -> list[str]:
     """List the ways ``data`` differs from the JSON schema of ``cls`` (default `Case`).
 
@@ -254,6 +276,10 @@ def validation_errors(data: Any, cls: type[Any] | None = None) -> list[str]:
                 seen.add(problem)
                 problems.append(problem)
     for problem in _distribution_errors(data):
+        if problem not in seen:
+            seen.add(problem)
+            problems.append(problem)
+    for problem in _normalization_errors(data, cls):
         if problem not in seen:
             seen.add(problem)
             problems.append(problem)
