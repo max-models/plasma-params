@@ -52,6 +52,68 @@ GROUP_CLASSES: dict[str, type[Params]] = {
 }
 
 
+def _assign_path(data: Any, path: str, value: Any) -> None:
+    """Replace the value at the dotted ``path`` of the file form ``data`` in place.
+
+    A step into a mapping is a key; a step into a sequence is a non-negative index or the
+    name of an item (its ``name``, else its ``particle``).
+    """
+    if not isinstance(path, str):
+        raise TypeError(f"a replace path is a string, got {path!r}")
+    tokens = path.split(".")
+    if not path or any(not token for token in tokens):
+        raise ValueError(f"path {path!r} must be dotted non-empty keys and indices")
+    current = data
+    for position, token in enumerate(tokens):
+        last = position == len(tokens) - 1
+        if isinstance(current, dict):
+            if token not in current:
+                known = sorted(str(key) for key in current)
+                raise KeyError(
+                    f"unknown path {path!r}: no key {token!r}; known: {known}"
+                )
+            if last:
+                current[token] = value
+            else:
+                current = current[token]
+        elif isinstance(current, list):
+            if token.isdigit() or (token.startswith("-") and token[1:].isdigit()):
+                index = int(token)
+                if index < 0 or index >= len(current):
+                    raise ValueError(
+                        f"path {path!r}: index {token!r} is out of range for "
+                        f"{len(current)} items"
+                    )
+            else:
+                labels = [
+                    item.get("name", item.get("particle"))
+                    if isinstance(item, dict)
+                    else None
+                    for item in current
+                ]
+                matches = [i for i, label in enumerate(labels) if label == token]
+                if not matches:
+                    names = [label for label in labels if label is not None]
+                    raise KeyError(
+                        f"unknown path {path!r}: no item {token!r}; names: {names}"
+                    )
+                if len(matches) > 1:
+                    raise ValueError(
+                        f"path {path!r}: item {token!r} is ambiguous "
+                        f"({len(matches)} matches)"
+                    )
+                index = matches[0]
+            if last:
+                current[index] = value
+            else:
+                current = current[index]
+        else:
+            raise TypeError(
+                f"path {path!r}: cannot step into {token!r} "
+                f"in a {type(current).__name__}"
+            )
+
+
 @dataclass
 class Case(Params):
     """The parameter groups of a run, checked against each other.
@@ -419,6 +481,26 @@ class Case(Params):
         if self.normalization is not None:
             params = self.normalization.from_si_case(params)
         return params
+
+    def replace(self, path: str, value: Any) -> Case:
+        """Return a new case with the parameter at the dotted ``path`` set to ``value``.
+
+        ``path`` names an entry of the case's configuration-file form: keys of mappings,
+        non-negative indices of sequences, or the name of a species (or other named item)
+        in a sequence, e.g. ``"species.e.temperature"``, ``"species.0.temperature"`` or
+        ``"timing.dt"``. The new case is validated like one read from a file; the original
+        case is not changed.
+        """
+        from copy import deepcopy
+
+        data = deepcopy(self.to_dict())
+        _assign_path(data, path, value)
+        try:
+            return type(self).from_dict(data)
+        except ValueError as error:
+            raise ValueError(f"path {path!r}: {error}") from error
+        except TypeError as error:
+            raise TypeError(f"path {path!r}: {error}") from error
 
     def to_file(self, path: str | Path) -> Path:
         """Write the case to the YAML file ``path`` and return it.
