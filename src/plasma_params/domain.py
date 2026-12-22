@@ -118,6 +118,16 @@ class Domain(Params):
             hi - lo for lo, hi in zip(self.lower_bound, self.upper_bound, strict=True)
         )
 
+    def _radii(self, radial_axis: int | None, what: str) -> tuple[int, float, float]:
+        """Return the checked radial axis of a cylindrical domain and its two radii [m]."""
+        index = radial_axis_index(self.ndim, radial_axis, what=what)
+        r_lo, r_hi = self.lower_bound[index], self.upper_bound[index]
+        if r_lo < 0.0:
+            raise ValueError(
+                f"a radius is >= 0, the lower bound of axis {radial_axis} is {r_lo}"
+            )
+        return index, r_lo, r_hi
+
     def volume(self, radial_axis: int | None = None) -> float:
         """Return the volume of the box [m^3 for 3D Cartesian, m^ndim otherwise].
 
@@ -128,14 +138,35 @@ class Domain(Params):
         """
         if self.coordinates == "cartesian":
             return math.prod(self.lengths)
-        index = radial_axis_index(self.ndim, radial_axis)
-        r_lo, r_hi = self.lower_bound[index], self.upper_bound[index]
-        if r_lo < 0.0:
-            raise ValueError(
-                f"a radius is >= 0, the lower bound of axis {radial_axis} is {r_lo}"
-            )
+        index, r_lo, r_hi = self._radii(radial_axis, "volume")
         others = (length for axis, length in enumerate(self.lengths) if axis != index)
         return math.pi * (r_hi**2 - r_lo**2) * math.prod(others)
+
+    def face_area(self, axis: str, side: str, radial_axis: int | None = None) -> float:
+        """Return the area of one face [m^2 for 3D Cartesian, m^(ndim - 1) otherwise].
+
+        ``axis`` is a name of `axes` and ``side`` ``"min"`` or ``"max"``. Cartesian: the product
+        of the lengths of the other axes (1 in 1D). Cylindrical, with ``radial_axis`` as in
+        `volume`: ``2 pi r`` times the other lengths for a face at a radius, and
+        ``pi (r_hi^2 - r_lo^2)`` times the remaining lengths for a face across the axis. A face
+        at r = 0 has no area and raises ``ValueError``.
+        """
+        if axis not in self.axes or side not in ("min", "max"):
+            raise ValueError(f"no face {axis}/{side}, the domain has {list(self.axes)}")
+        normal = self.axes.index(axis)
+        others = {i: length for i, length in enumerate(self.lengths) if i != normal}
+        if self.coordinates == "cartesian":
+            return math.prod(others.values())
+        index, r_lo, r_hi = self._radii(radial_axis, "face area")
+        if normal == index:
+            radius = r_lo if side == "min" else r_hi
+            if radius == 0.0:
+                raise ValueError(
+                    f"face {axis}/{side} is the axis r = 0, without an area"
+                )
+            return 2.0 * math.pi * radius * math.prod(others.values())
+        del others[index]
+        return math.pi * (r_hi**2 - r_lo**2) * math.prod(others.values())
 
     def check_region(self, region: LoadingRegion) -> None:
         """Raise ``ValueError`` unless ``region`` lies in the box (faces included).
@@ -145,10 +176,18 @@ class Domain(Params):
         if region.is_whole_domain:
             return
         lower, upper = region.bounds(self.ndim)
-        if not (self.contains(lower) and self.contains(upper)):
+        bounds = zip(
+            self.axes, self.lower_bound, lower, upper, self.upper_bound, strict=True
+        )
+        outside = [
+            axis
+            for axis, lo, a, b, hi in bounds
+            if not (lo <= a <= hi and lo <= b <= hi)
+        ]
+        if outside:
             raise ValueError(
                 f"the region from {lower} to {upper} m leaves the domain from "
-                f"{self.lower_bound} to {self.upper_bound} m"
+                f"{self.lower_bound} to {self.upper_bound} m along {outside}"
             )
 
     def contains(self, point: Iterable[float]) -> bool:

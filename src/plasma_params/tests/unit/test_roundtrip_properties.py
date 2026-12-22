@@ -1,5 +1,6 @@
 """Every group survives its file form, for generated values (Hypothesis)."""
 
+import dataclasses
 import json
 import os
 
@@ -28,8 +29,10 @@ from plasma_params import (
     RandomParams,
     SpaceFunction,
     Species,
+    SurfaceSource,
     Timing,
     UniformGrid,
+    VolumeSource,
 )
 from plasma_params.testing import assert_roundtrip
 
@@ -264,6 +267,29 @@ def background_gases(draw, name=None):
 
 
 @st.composite
+def sources(draw, domain, name, periodic=()):
+    """Return a source of the species ``name`` in ``domain``, off its ``periodic`` axes."""
+    drift = draw(st.lists(st.floats(-1e8, 1e8), max_size=3))
+    common = {
+        "species": name,
+        "loading": draw(st.one_of(st.none(), st.just(InitialLoading(drift=drift)))),
+    }
+    walls = [axis for axis in domain.axes if axis not in periodic]
+    if walls and draw(st.booleans()):
+        face = f"{draw(st.sampled_from(walls))}/{draw(st.sampled_from(['min', 'max']))}"
+        return SurfaceSource(face=face, flux=draw(NONNEGATIVE), **common)
+    region = LoadingRegion()
+    if draw(st.booleans()):
+        middle = [
+            lo + 0.5 * length
+            for lo, length in zip(domain.lower_bound, domain.lengths, strict=True)
+        ]
+        if all(lo < m for lo, m in zip(domain.lower_bound, middle, strict=True)):
+            region = LoadingRegion(lower_bound=domain.lower_bound, upper_bound=middle)
+    return VolumeSource(rate_density=draw(NONNEGATIVE), region=region, **common)
+
+
+@st.composite
 def cases(draw):
     domain = draw(domains())
     if draw(st.booleans()):  # a domain with nodes reads back as a UniformGrid
@@ -275,8 +301,12 @@ def cases(draw):
     names = draw(
         st.lists(st.text("abcdefgh", min_size=1, max_size=6), max_size=3, unique=True)
     )
+    periodic = [
+        axis for axis in domain.axes if isinstance(field_bcs.pair(axis)[0], Periodic)
+    ]
     return Case(
         domain=domain,
+        sources=[draw(sources(domain, name, periodic)) for name in names[:2]],
         timing=draw(st.one_of(st.none(), timings())),
         species=[draw(species(domain.ndim, name, own_bcs=False)) for name in names],
         field_bcs=draw(st.one_of(st.none(), st.just(field_bcs))),
@@ -301,6 +331,13 @@ def cases(draw):
 @given(background_gases())
 def test_background_gas(gas):
     assert_file_roundtrip(gas)
+
+
+@SETTINGS
+@given(domains().flatmap(lambda domain: sources(domain, "e")), POSITIVE)
+def test_source(source, temperature):
+    assert_file_roundtrip(source)
+    assert_file_roundtrip(dataclasses.replace(source, temperature=temperature))
 
 
 @SETTINGS

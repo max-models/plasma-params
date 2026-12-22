@@ -36,6 +36,7 @@ from plasma_params.output import Output
 from plasma_params.rng import RandomParams
 from plasma_params.scales import ResolutionIssue, ResolutionResult
 from plasma_params.schema import SCHEMA_VERSION, YAML_SCHEMA_HEADER
+from plasma_params.sources import Source, SurfaceSource
 from plasma_params.species import Species
 from plasma_params.timing import Timing
 
@@ -73,7 +74,7 @@ def _assign_path(data: Any, path: str, value: Any) -> None:
     """Replace the value at the dotted ``path`` of the file form ``data`` in place.
 
     A step into a mapping is a key; a step into a sequence is a non-negative index or the
-    name of an item (its ``name``, else its ``particle``).
+    name of an item (its ``name``, else its ``particle``, or the ``species`` of a source).
     """
     if not isinstance(path, str):
         raise TypeError(f"a replace path is a string, got {path!r}")
@@ -104,7 +105,7 @@ def _assign_path(data: Any, path: str, value: Any) -> None:
                     )
             else:
                 labels = [
-                    item.get("name", item.get("particle"))
+                    item.get("name", item.get("particle", item.get("species")))
                     if isinstance(item, dict)
                     else None
                     for item in current
@@ -214,7 +215,9 @@ class Case(Params):
     opposite another kind stays allowed); each loading fits ``ndim`` and ``nvel``; the
     expressions of ``external_field`` and the profiles of ``backgrounds`` use only axes of the
     domain. ``backgrounds`` is a list of `BackgroundGas` with distinct names; a gas may have the
-    name of a species (its tracked atoms).
+    name of a species (its tracked atoms). ``sources`` is a list of `VolumeSource` and
+    `SurfaceSource`: their species is one of the case, their region or face lies in the domain,
+    and no face is periodic or the axis r = 0. Sources of the same species add.
     """
 
     #: the class of each group; a code with its own groups overrides entries
@@ -227,6 +230,7 @@ class Case(Params):
     particle_bcs: ParticleBCs | None = None
     external_field: ExternalField | None = None
     backgrounds: Sequence[BackgroundGas] = field(default_factory=tuple)
+    sources: Sequence[Source] = field(default_factory=tuple)
     random: RandomParams | None = None
     output: Output | None = None
     normalization: Normalization | None = None
@@ -281,6 +285,20 @@ class Case(Params):
                 gas = normalization.to_si_background(gas)
             gases.append(BackgroundGas.from_value(gas))
         self._set("backgrounds", tuple(gases))
+        given = self.sources
+        if not isinstance(given, (list, tuple)):
+            raise TypeError(
+                "sources is a list of VolumeSource and SurfaceSource or their mappings, got "
+                f"{given!r}"
+            )
+        sources = []
+        for source in given:
+            if source is None:
+                raise TypeError("sources: an entry is a Source, got None")
+            if normalization is not None and isinstance(source, dict):
+                source = normalization.to_si_source(source)
+            sources.append(Source.from_value(source))
+        self._set("sources", tuple(sources))
         if isinstance(self.nvel, bool) or int(self.nvel) != self.nvel:
             raise ValueError(f"nvel must be an integer, got {self.nvel!r}")
         self._set("nvel", int(self.nvel))
@@ -384,6 +402,53 @@ class Case(Params):
             )
         return next(iter(found), None)
 
+    def _is_periodic(self, source: SurfaceSource, species: Species | None) -> bool:
+        """Return whether the field or the particles are periodic at the face of ``source``."""
+        axis, side = source.axis, SIDES.index(source.side)
+        if self.field_bcs is not None and axis in self.field_bcs.axes:
+            if isinstance(self.field_bcs.pair(axis)[side], Periodic):
+                return True
+        particle_bcs = self.particle_bcs
+        own = None if species is None else species.particle_bcs
+        for bcs in (own, particle_bcs):  # the first that sets the face holds
+            if bcs is not None and axis in bcs.axes:
+                condition = bcs.pair(axis)[side]
+                if condition is not None:
+                    return condition is ParticleBC.PERIODIC
+        return False
+
+    def _source_problems(self, source: Source) -> list[str]:
+        """Return why ``source`` does not fit the species, the domain and its faces."""
+        problems = source.problems(self.domain)
+        species = next((s for s in self.species if s.name == source.species), None)
+        if species is None:
+            names = [s.name for s in self.species]
+            problems.append(
+                f"no species {source.species!r} for the {source.kind} source; the case has "
+                f"{names}"
+            )
+        else:
+            try:
+                if source.loading is not None:
+                    source.loading.check(source.species, self.domain.ndim, self.nvel)
+                source.distribution_over(species)
+            except ValueError as error:
+                problems.append(str(error))
+        if not isinstance(source, SurfaceSource) or source.axis not in self.domain.axes:
+            return problems
+        face = f"{source.kind} source of {source.species!r}: face {source.face}"
+        if self._is_periodic(source, species):
+            problems.append(f"{face} is periodic, no particles enter there")
+        if self.domain.coordinates == "cylindrical":
+            try:
+                radial_axis = self.radial_axis
+            except ValueError:  # more than one, reported by `_axis_problems`
+                radial_axis = None
+            if radial_axis is not None and radial_axis == AXES.index(source.axis):
+                if source.side == "min" and self.domain.lower_bound[radial_axis] == 0.0:
+                    problems.append(f"{face} is the axis r = 0, without an area")
+        return problems
+
     def problems(self) -> list[str]:
         """Return each inconsistency between the groups, as a sentence."""
         problems: list[str] = []
@@ -433,6 +498,8 @@ class Case(Params):
             problems.append(f"background names must differ, repeated: {repeated}")
         for gas in self.backgrounds:
             problems += gas.problems(axes)
+        for index, source in enumerate(self.sources):
+            problems += [f"sources.{index}: {p}" for p in self._source_problems(source)]
         problems += self._axis_problems()
         return problems
 
@@ -594,6 +661,7 @@ class Case(Params):
             "type": "array",
             "items": BackgroundGas.json_schema(),
         }
+        properties["sources"] = {"type": "array", "items": Source.json_schema()}
         properties["nvel"] = {"enum": [1, 2, 3], "default": 3}
         return {
             "type": "object",
@@ -620,6 +688,8 @@ class Case(Params):
             params["species"] = [s.to_dict() for s in self.species]
         if self.backgrounds:
             params["backgrounds"] = [gas.to_dict() for gas in self.backgrounds]
+        if self.sources:
+            params["sources"] = [source.to_dict() for source in self.sources]
         params["nvel"] = self.nvel
         if self.normalization is not None:
             params = self.normalization.from_si_case(params)
@@ -651,8 +721,8 @@ class Case(Params):
         """Return a new case with the parameter at the dotted ``path`` set to ``value``.
 
         ``path`` names an entry of the case's configuration-file form: keys of mappings,
-        non-negative indices of sequences, or the name of a species or a background gas
-        in a sequence, e.g. ``"species.e.temperature"``, ``"species.0.temperature"`` or
+        non-negative indices of sequences, or the name of a species, a background gas
+        or the only source of a species in a sequence, e.g. ``"species.e.temperature"``, ``"species.0.temperature"`` or
         ``"timing.dt"``. The new case is validated like one read from a file; the original
         case is not changed.
         """

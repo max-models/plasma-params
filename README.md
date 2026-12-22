@@ -29,6 +29,9 @@ module of its own:
 - **Background gases** (`plasma_params.background`): `BackgroundGas`, a
   neutral gas the species collide with, given by its temperature and its
   pressure or density.
+- **Sources** (`plasma_params.sources`): `VolumeSource` and
+  `SurfaceSource`, particles added in a volume or through a face, with
+  their total rate.
 - **Domain** (`plasma_params.domain`): the box, `Domain`, which a code
   extends with its resolution.
 - **Time** (`plasma_params.timing`): `Timing`, from any two of `dt`,
