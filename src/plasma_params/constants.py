@@ -12,3 +12,7 @@ BOLTZMANN_CONSTANT = 1.380649e-23
 ELECTRON_MASS = 9.1093837139e-31
 #: the speed of light in vacuum [m/s]
 SPEED_OF_LIGHT = 299792458.0
+#: the vacuum permeability [N/A^2] (CODATA 2022)
+VACUUM_PERMEABILITY = 1.25663706127e-6
+#: the reduced Planck constant [J s]
+REDUCED_PLANCK_CONSTANT = 1.0545718176461565e-34

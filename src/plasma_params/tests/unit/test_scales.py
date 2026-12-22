@@ -5,16 +5,30 @@ import math
 import pytest
 
 from plasma_params import InitialLoading, Species
-from plasma_params.constants import ELECTRON_MASS, ELECTRON_VOLT, ELEMENTARY_CHARGE
+from plasma_params.constants import (
+    ELECTRON_MASS,
+    ELECTRON_VOLT,
+    ELEMENTARY_CHARGE,
+)
 from plasma_params.scales import (
     ResolutionIssue,
     ResolutionResult,
+    alfven_speed,
+    beta,
+    bohm_speed,
+    coulomb_logarithm,
     cyclotron_frequency,
     debye_length,
+    gyroradius,
+    lower_hybrid_frequency,
+    mean_free_path,
     plasma_frequency,
+    plasma_parameter,
     resolution_issues,
     resolution_report,
+    sheath_width,
     total_debye_length,
+    upper_hybrid_frequency,
 )
 
 ELECTRONS = Species("e-", number_density="1e16 m^-3", temperature="2 eV")
@@ -90,7 +104,10 @@ def test_each_criterion():
     assert debye.value == pytest.approx(2e-4 / ELECTRONS.debye_length)
     assert "debye_length" in debye.message and ">" in debye.message
     magnetised = resolution_issues([ELECTRONS], dx=5e-5, dt=1e-11, magnetic_field=0.2)
-    assert _criteria(magnetised) == {("cyclotron_frequency", "e-")}
+    assert _criteria(magnetised) == {
+        ("cyclotron_frequency", "e-"),
+        ("gyroradius", "e-"),
+    }
     em = resolution_issues([ELECTRONS], dx=1e-3, dt=1e-11, electromagnetic=True, ndim=2)
     courant = next(i for i in em if i.criterion == "light_cfl")
     assert courant.value == pytest.approx(299792458.0 * 1e-11 * math.sqrt(2) / 1e-3)
@@ -343,3 +360,179 @@ def test_resolution_report_takes_a_cylindrical_cell_volume():
         )
     with pytest.raises(ValueError, match="needs radial_bounds"):
         resolution_report([species], dx=[1e-4, 1e-4], dt=1e-12, ndim=2, radial_axis=0)
+
+
+def test_the_new_scales_agree_with_plasmapy():
+    plasmapy = pytest.importorskip("plasmapy")
+    import astropy.units as u
+    from astropy.constants import m_p
+    from plasmapy.formulary import (
+        Alfven_speed,
+        Coulomb_logarithm,
+        Debye_length,
+        Debye_number,
+        ion_sound_speed,
+    )
+    from plasmapy.formulary import beta as pp_beta
+    from plasmapy.formulary import gyroradius as pp_gyroradius
+    from plasmapy.formulary import lower_hybrid_frequency as pp_lower_hybrid
+    from plasmapy.formulary import upper_hybrid_frequency as pp_upper_hybrid
+
+    assert plasmapy
+    temperature = 100 * ELECTRON_VOLT
+    temperature_q = 100 * u.eV
+    n = 1e19
+    n_q = 1e19 * u.m**-3
+    B = 0.1
+    assert gyroradius(1e6, -ELEMENTARY_CHARGE, ELECTRON_MASS, B) == pytest.approx(
+        pp_gyroradius(
+            B * u.T, "e-", Vperp=1e6 * u.m / u.s, relativistic=False
+        ).si.value,
+        rel=1e-8,
+    )
+    assert gyroradius(1e6, ELEMENTARY_CHARGE, m_p.si.value, B) == pytest.approx(
+        pp_gyroradius(
+            B * u.T, "p+", Vperp=1e6 * u.m / u.s, relativistic=False
+        ).si.value,
+        rel=1e-8,
+    )
+    ln_lambda = coulomb_logarithm(
+        temperature,
+        n,
+        ELEMENTARY_CHARGE,
+        ELECTRON_MASS,
+        ELEMENTARY_CHARGE,
+        m_p.si.value,
+    )
+    assert ln_lambda == pytest.approx(
+        Coulomb_logarithm(temperature_q, n_q, ("e-", "p+")), rel=1e-8
+    )
+    assert coulomb_logarithm(temperature, n) == pytest.approx(
+        Coulomb_logarithm(temperature_q, n_q, ("e-", "e-")), rel=1e-8
+    )
+    assert plasma_parameter(n, temperature) == pytest.approx(
+        Debye_number(temperature_q, n_q).si.value, rel=1e-8
+    )
+    assert plasma_parameter(n, temperature, weight=2.0) == pytest.approx(
+        Debye_number(temperature_q, n_q).si.value / 2.0, rel=1e-8
+    )
+    assert mean_free_path(1e16, 1e-20) == pytest.approx(1e4)
+    assert mean_free_path(1e16, math.pi * 1e-10) == pytest.approx(1e-6 / math.pi)
+    assert bohm_speed(temperature, m_p.si.value) == pytest.approx(
+        ion_sound_speed(T_e=temperature_q, T_i=0 * u.K, ion="p+", gamma_e=1).si.value,
+        rel=1e-8,
+    )
+    assert sheath_width(n, temperature) == pytest.approx(
+        Debye_length(temperature_q, n_q).si.value, rel=1e-8
+    )
+    mass_density = 1.6e-8 * u.kg / u.m**3
+    assert alfven_speed(B, mass_density.si.value) == pytest.approx(
+        Alfven_speed(B * u.T, mass_density).si.value, rel=1e-8
+    )
+    assert beta(n, temperature, B) == pytest.approx(
+        pp_beta(temperature_q, n_q, B * u.T).si.value, rel=1e-8
+    )
+    assert lower_hybrid_frequency(
+        5e19, ELEMENTARY_CHARGE, m_p.si.value, 0.2
+    ) == pytest.approx(
+        pp_lower_hybrid(0.2 * u.T, n_i=5e19 * u.m**-3, ion="p+").si.value,
+        rel=1e-8,
+    )
+    assert upper_hybrid_frequency(5e19, 0.2) == pytest.approx(
+        pp_upper_hybrid(0.2 * u.T, n_e=5e19 * u.m**-3).si.value, rel=1e-8
+    )
+
+
+def test_the_new_scales_refuse_undefined_and_non_finite_inputs():
+    calls = [
+        lambda: gyroradius(1e6, ELEMENTARY_CHARGE, ELECTRON_MASS, 0.0),
+        lambda: gyroradius(1e6, 0.0, ELECTRON_MASS, 0.1),
+        lambda: gyroradius(1e6, ELEMENTARY_CHARGE, 0.0, 0.1),
+        lambda: gyroradius(1e6, ELEMENTARY_CHARGE, -ELECTRON_MASS, 0.1),
+        lambda: gyroradius(-1.0, ELEMENTARY_CHARGE, ELECTRON_MASS, 0.1),
+        lambda: gyroradius(math.nan, ELEMENTARY_CHARGE, ELECTRON_MASS, 0.1),
+        lambda: coulomb_logarithm(0.0, 1e19),
+        lambda: coulomb_logarithm(-1.0, 1e19),
+        lambda: coulomb_logarithm(1.0, 0.0),
+        lambda: coulomb_logarithm(1.0, 1e19, 0.0),
+        lambda: coulomb_logarithm(1.0, 1e19, ELEMENTARY_CHARGE, 0.0),
+        lambda: coulomb_logarithm(1.0, 1e19, relative_speed=-1.0),
+        lambda: coulomb_logarithm(math.inf, 1e19),
+        lambda: plasma_parameter(0.0, 1.0),
+        lambda: plasma_parameter(1e19, 0.0),
+        lambda: plasma_parameter(1e19, 1.0, 0.0),
+        lambda: plasma_parameter(1e19, 1.0, weight=0.0),
+        lambda: plasma_parameter(math.nan, 1.0),
+        lambda: mean_free_path(0.0, 1e-20),
+        lambda: mean_free_path(1e16, 0.0),
+        lambda: mean_free_path(1e16, -1e-20),
+        lambda: mean_free_path(math.inf, 1e-20),
+        lambda: bohm_speed(0.0, ELECTRON_MASS),
+        lambda: bohm_speed(1.0, 0.0),
+        lambda: bohm_speed(math.nan, ELECTRON_MASS),
+        lambda: sheath_width(0.0, 1.0),
+        lambda: sheath_width(1e19, 0.0),
+        lambda: sheath_width(1e19, 1.0, 0.0),
+        lambda: alfven_speed(0.1, 0.0),
+        lambda: alfven_speed(0.1, -1.0),
+        lambda: alfven_speed(math.inf, 1.0),
+        lambda: beta(0.0, 1.0, 0.1),
+        lambda: beta(1e19, 0.0, 0.1),
+        lambda: beta(1e19, 1.0, 0.0),
+        lambda: beta(1e19, math.nan, 0.1),
+        lambda: lower_hybrid_frequency(0.0, ELEMENTARY_CHARGE, ELECTRON_MASS, 0.1),
+        lambda: lower_hybrid_frequency(1e19, 0.0, ELECTRON_MASS, 0.1),
+        lambda: lower_hybrid_frequency(1e19, ELEMENTARY_CHARGE, 0.0, 0.1),
+        lambda: lower_hybrid_frequency(1e19, ELEMENTARY_CHARGE, ELECTRON_MASS, 0.0),
+        lambda: upper_hybrid_frequency(0.0, 0.1),
+        lambda: upper_hybrid_frequency(1e19, 0.0),
+        lambda: upper_hybrid_frequency(1e19, math.inf),
+    ]
+    for call in calls:
+        with pytest.raises(ValueError):
+            call()
+
+
+def test_the_new_scales_drop_the_charge_sign_and_allow_zero_gyroradius():
+    assert gyroradius(1e6, ELEMENTARY_CHARGE, ELECTRON_MASS, 0.1) == gyroradius(
+        1e6, -ELEMENTARY_CHARGE, ELECTRON_MASS, 0.1
+    )
+    assert gyroradius(0.0, ELEMENTARY_CHARGE, ELECTRON_MASS, 0.1) == 0.0
+    assert alfven_speed(0.0, 1e-6) == 0.0
+    assert lower_hybrid_frequency(
+        1e19, ELEMENTARY_CHARGE, ELECTRON_MASS, 0.1
+    ) == lower_hybrid_frequency(1e19, -ELEMENTARY_CHARGE, ELECTRON_MASS, 0.1)
+
+
+def test_the_gyroradius_criterion_passes_warns_and_fails():
+    radius = gyroradius(ELECTRONS.thermal_speed, ELECTRONS.charge, ELECTRONS.mass, 1.0)
+
+    def status(dx: float) -> list[str]:
+        report = resolution_report([ELECTRONS], dx=dx, dt=1e-13, magnetic_field=1.0)
+        return [r.status for r in report if r.criterion == "gyroradius"]
+
+    assert status(0.25 * radius) == ["pass"]
+    assert status(0.75 * radius) == ["warning"]
+    assert status(1.5 * radius) == ["failure"]
+    issues = resolution_issues(
+        [ELECTRONS], dx=1.5 * radius, dt=1e-13, magnetic_field=1.0
+    )
+    assert [(i.criterion, i.species) for i in issues] == [("gyroradius", "e-")]
+    with pytest.raises(ValueError, match="gyroradius_limit"):
+        resolution_report([ELECTRONS], dx=1e-4, dt=1e-12, gyroradius_limit=0.0)
+
+
+def test_the_gyroradius_criterion_is_absent_at_zero_field_or_for_a_neutral():
+    def criteria(species, magnetic_field):
+        report = resolution_report(
+            species, dx=1e-4, dt=1e-12, magnetic_field=magnetic_field
+        )
+        return {r.criterion for r in report}
+
+    assert "gyroradius" not in criteria([ELECTRONS], 0.0)
+    assert "gyroradius" in criteria([ELECTRONS], 0.1)
+    neutral = Species("Ar", temperature="0.03 eV")
+    assert "gyroradius" not in criteria([neutral], 0.1)
+    assert "cyclotron_frequency" not in criteria([neutral], 0.1)
+    cold = Species("e-", number_density="1e16 m^-3", temperature="0 K")
+    assert "gyroradius" not in criteria([cold], 0.1)
