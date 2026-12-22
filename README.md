@@ -23,6 +23,9 @@ module of its own:
   for each face of a box, with values that are numbers, typed Python
   functions of x, y, z and t (`SpaceFunction`), one-line expressions, or
   tabulated profiles (`FaceProfile`).
+- **External fields** (`plasma_params.external_field`): `ExternalField`,
+  a magnetic and an electric field given by numbers, expressions or the
+  file of a field map.
 - **Domain** (`plasma_params.domain`): the box, `Domain`, which a code
   extends with its resolution.
 - **Time** (`plasma_params.timing`): `Timing`, from any two of `dt`,

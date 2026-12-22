@@ -18,6 +18,7 @@ A code with its own groups (a `Domain` with a resolution) subclasses `Case` and 
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,6 +29,7 @@ from plasma_params.base import Params
 from plasma_params.boundary import Axis, FieldBCs, ParticleBC, ParticleBCs, Periodic
 from plasma_params.boundary.values import AXES, SIDES
 from plasma_params.domain import Domain, UniformGrid
+from plasma_params.external_field import ExternalField
 from plasma_params.normalization import Normalization
 from plasma_params.output import Output
 from plasma_params.rng import RandomParams
@@ -47,6 +49,7 @@ GROUP_CLASSES: dict[str, type[Params]] = {
     "timing": Timing,
     "field_bcs": FieldBCs,
     "particle_bcs": ParticleBCs,
+    "external_field": ExternalField,
     "random": RandomParams,
     "output": Output,
 }
@@ -193,7 +196,8 @@ class Case(Params):
     the number of velocity components (1 to 3). The checks: the boundary conditions are along
     exactly the axes of the domain; a periodic field axis has periodic particle faces on both
     sides, and two periodic particle faces a periodic field axis (one periodic particle face
-    opposite another kind stays allowed); each loading fits ``ndim`` and ``nvel``.
+    opposite another kind stays allowed); each loading fits ``ndim`` and ``nvel``; the
+    expressions of ``external_field`` use only axes of the domain.
     """
 
     #: the class of each group; a code with its own groups overrides entries
@@ -204,6 +208,7 @@ class Case(Params):
     species: Sequence[Species] = field(default_factory=tuple)
     field_bcs: FieldBCs | None = None
     particle_bcs: ParticleBCs | None = None
+    external_field: ExternalField | None = None
     random: RandomParams | None = None
     output: Output | None = None
     normalization: Normalization | None = None
@@ -388,6 +393,8 @@ class Case(Params):
                     s.loading.check(s.name, self.domain.ndim, self.nvel)
                 except ValueError as error:
                     problems.append(str(error))
+        if self.external_field is not None:
+            problems += self.external_field.problems(axes)
         problems += self._axis_problems()
         return problems
 
@@ -404,6 +411,17 @@ class Case(Params):
         """Raise `UnsupportedError` unless the code of ``capabilities`` supports the case."""
         capabilities.check(self)
 
+    def max_magnetic_field(self) -> float | None:
+        """Return the largest external ``|B|`` [T], or ``None`` without a magnetic field.
+
+        nan when it is not known here: a field map, a time-dependent expression, or an
+        expression without a `UniformGrid` or not finite on its nodes
+        (`VectorField.max_magnitude`).
+        """
+        if self.external_field is None or self.external_field.magnetic is None:
+            return None
+        return self.external_field.magnetic.max_magnitude(self.domain, self.field_bcs)
+
     def resolution_report(
         self,
         dx: float | Sequence[float] | None = None,
@@ -416,9 +434,17 @@ class Case(Params):
         ``dx`` defaults to the node spacing of a `UniformGrid` domain (periodic along the
         periodic field axes); ``dt`` [s] defaults to the timing's; ``options`` go to
         `plasma_params.scales.resolution_report` (``magnetic_field``, ``electromagnetic``,
-        the limits).
+        the limits). ``magnetic_field`` defaults to the largest ``|B|`` of ``external_field``
+        (`max_magnetic_field`); where that is not known, its criteria are warnings of value nan.
         """
         from plasma_params.scales import resolution_report
+
+        if options.get("magnetic_field") is None:
+            magnetic_field = self.max_magnetic_field()
+            if magnetic_field is not None and math.isnan(magnetic_field):
+                options["unknown_magnetic_field"] = True
+            elif magnetic_field:  # a zero field has no criterion
+                options["magnetic_field"] = magnetic_field
 
         if dx is None:
             if not isinstance(self.domain, UniformGrid):
@@ -471,8 +497,9 @@ class Case(Params):
 
         ``dx`` defaults to the node spacing of a `UniformGrid` domain (periodic along the
         periodic field axes); ``dt`` [s] defaults to the timing's; ``options`` go to
-        `plasma_params.scales.resolution_report` (``magnetic_field``, ``electromagnetic``,
-        the limits).
+        `plasma_params.scales.resolution_report` (``magnetic_field``, by default that of
+        ``external_field``, ``electromagnetic``, the limits). A criterion that cannot be
+        evaluated here is a warning of `resolution_report`, not an issue.
         """
         return [
             ResolutionIssue(r.criterion, r.species, r.value, r.limit)

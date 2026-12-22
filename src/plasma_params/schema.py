@@ -255,6 +255,27 @@ def _normalization_errors(data: Any, cls: type[Any]) -> list[str]:
     return []
 
 
+def _external_field_errors(data: Any, cls: type[Any]) -> list[str]:
+    """Return what the reader refuses in the external fields: units, expressions, finiteness."""
+    from plasma_params.external_field import ExternalField, VectorField
+
+    path, group, reader = "", data, cls
+    if "external_field" in getattr(cls, "group_classes", {}):
+        path = "external_field"
+        group = data.get(path) if isinstance(data, dict) else None
+        reader = cls.group_classes[path]
+    elif not issubclass(cls, (ExternalField, VectorField)):
+        return []
+    if not isinstance(group, dict):
+        return []
+    try:
+        reader.from_dict(group)
+    except (TypeError, ValueError) as error:
+        text = str(error)
+        return [text if text.startswith("external_field") else f"{path}: {text}"]
+    return []
+
+
 def validation_errors(data: Any, cls: type[Any] | None = None) -> list[str]:
     """List the ways ``data`` differs from the JSON schema of ``cls`` (default `Case`).
 
@@ -280,6 +301,10 @@ def validation_errors(data: Any, cls: type[Any] | None = None) -> list[str]:
                 seen.add(problem)
                 problems.append(problem)
     for problem in _distribution_errors(data):
+        if problem not in seen:
+            seen.add(problem)
+            problems.append(problem)
+    for problem in _external_field_errors(data, cls):
         if problem not in seen:
             seen.add(problem)
             problems.append(problem)

@@ -183,6 +183,12 @@ class Normalization(Params):
         return self.potential / self.length
 
     @property
+    def magnetic_field(self) -> float:
+        """Return the reference magnetic field ``m_e / (e time)`` [T], where omega_c = omega_p."""
+        assert self.time is not None
+        return ELECTRON_MASS / (ELEMENTARY_CHARGE * self.time)
+
+    @property
     def potential(self) -> float:
         """Return the reference potential ``temperature / e`` [V]."""
         assert self.temperature is not None
@@ -258,9 +264,9 @@ class Normalization(Params):
     def from_si_case(self, params: dict[str, Any]) -> dict[str, Any]:
         """Return the SI file form ``params`` written in normalized units."""
         out = dict(params)
-        for name in ("domain", "timing", "field_bcs"):
+        for name, mapper in _GROUP_MAPPERS.items():
             if isinstance(out.get(name), dict):
-                out[name] = _GROUP_MAPPERS[name](out[name], self, False)
+                out[name] = mapper(out[name], self, False)
         if isinstance(out.get("species"), Sequence):
             out["species"] = [
                 _map_species(s, self, False) if isinstance(s, dict) else s
@@ -516,8 +522,28 @@ def _map_species(
     return out
 
 
+def _map_external_field(
+    data: dict[str, Any], norm: Normalization, to_si: bool
+) -> dict[str, Any]:
+    """Scale the plain components of the external fields; expressions and paths stay."""
+    out = dict(data)
+    for name, factor, unit in (
+        ("magnetic", norm.magnetic_field, "T"),
+        ("electric", norm.electric_field, "V/m"),
+    ):
+        if isinstance(out.get(name), dict):
+            out[name] = {
+                key: _map_quantity(value, factor, unit, to_si)
+                if key in ("x", "y", "z")
+                else value
+                for key, value in out[name].items()
+            }
+    return out
+
+
 _GROUP_MAPPERS = {
     "domain": _map_domain,
     "timing": _map_timing,
     "field_bcs": _map_field_bcs,
+    "external_field": _map_external_field,
 }

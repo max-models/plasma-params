@@ -365,7 +365,8 @@ class ResolutionResult:
     """One resolution criterion evaluated against its ``limit``.
 
     ``status`` is ``"pass"`` (inside the warning fraction of the limit),
-    ``"warning"`` (between that and the limit) or ``"failure"`` (beyond the limit).
+    ``"warning"`` (between that and the limit, or a ``value`` of nan: the field it needs is not
+    known) or ``"failure"`` (beyond the limit).
     ``criterion`` and ``species`` are as in :class:`ResolutionIssue`.
     """
 
@@ -379,6 +380,8 @@ class ResolutionResult:
     def message(self) -> str:
         """Return the result as a sentence."""
         who = f"species {self.species!r}: " if self.species else ""
+        if math.isnan(self.value):
+            return f"{who}{self.criterion} is not known ({self.status})"
         relation = _relation(self.criterion)
         return (
             f"{who}{self.criterion} {self.value:.3g} {relation} "
@@ -469,6 +472,7 @@ def resolution_report(
     debye_markers_limit: float = 10.0,
     gyroradius_limit: float = 1.0,
     warning_fraction: float = 0.5,
+    unknown_magnetic_field: bool = False,
     radial_axis: int | None = None,
     radial_bounds: tuple[float, float] | None = None,
 ) -> list[ResolutionResult]:
@@ -490,6 +494,10 @@ def resolution_report(
     * at least ``debye_markers_limit`` markers per Debye length^ndim, for a species with
       ``particles_per_cell``.
 
+    With ``unknown_magnetic_field`` (a field that exists but is not known, such as a map in a
+    file), the two criteria of the magnetic field are listed with value nan and status
+    ``"warning"``; a ``magnetic_field`` cannot be given with it.
+
     Each criterion has a status: ``"pass"`` while its value is within ``warning_fraction``
     of its limit (at most ``warning_fraction * limit`` for an upper limit, at least
     ``limit / warning_fraction`` for the lower limit of ``debye_markers``), ``"warning"``
@@ -505,6 +513,8 @@ def resolution_report(
             f"gyroradius_limit must be finite and > 0, got {gyroradius_limit}"
         )
     if magnetic_field is not None:
+        if unknown_magnetic_field:
+            raise ValueError("give magnetic_field or unknown_magnetic_field, not both")
         magnetic_field = _number("magnetic_field", magnetic_field)
     spacings = _spacings(dx, ndim)
     if radial_axis is not None:
@@ -553,6 +563,14 @@ def resolution_report(
                     max(spacings) / radius,
                     gyroradius_limit,
                 )
+        if unknown_magnetic_field and s.charge != 0.0:
+            unknown = [("cyclotron_frequency", frequency_limit)]
+            if s.thermal_speed > 0.0:
+                unknown.append(("gyroradius", gyroradius_limit))
+            results += [
+                ResolutionResult(criterion, s.name, math.nan, limit, "warning")
+                for criterion, limit in unknown
+            ]
         speed = _fastest_speed(s, nvel)
         if speed > 0.0:
             check(

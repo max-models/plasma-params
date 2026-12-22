@@ -301,6 +301,11 @@ class SpaceFunction:
         return instance
 
     @property
+    def coordinates(self) -> tuple[str, ...]:
+        """Return the coordinates among x, y and z the function uses."""
+        return tuple(name for name in AXES if name in self._uses)
+
+    @property
     def is_time_dependent(self) -> bool:
         """Return whether the function uses ``t``."""
         return "t" in self._uses

@@ -15,6 +15,8 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
+
 from plasma_params.base import Params
 from plasma_params.units import unit_field
 
@@ -245,5 +247,24 @@ class UniformGrid(Domain):
             length / cells
             for length, cells in zip(
                 self.lengths, self.num_cells(periodic), strict=True
+            )
+        )
+
+    def node_positions(
+        self, periodic: Sequence[bool] | FieldBCs | None = None
+    ) -> tuple[np.ndarray, ...]:
+        """Return the positions of the nodes along each axis [m].
+
+        A periodic axis leaves out its upper bound, which is the first node again; ``periodic``
+        is as in `node_spacing`.
+        """
+        return tuple(
+            np.linspace(lo, hi, n, endpoint=not is_periodic)
+            for lo, hi, n, is_periodic in zip(
+                self.lower_bound,
+                self.upper_bound,
+                self.num_gridpoints,
+                self.periodic_flags(periodic),
+                strict=True,
             )
         )
