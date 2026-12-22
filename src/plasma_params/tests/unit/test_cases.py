@@ -141,7 +141,8 @@ def test_a_malformed_or_unknown_case_names_its_file(tmp_path):
         Case.from_file(mapping)
     unknown = tmp_path / "unknown.yaml"
     unknown.write_text(
-        "domain:\n  ndim: 1\n  upper_bound: 1 m\n  bogus: 1\n", encoding="utf-8"
+        "schema_version: 1\ndomain:\n  ndim: 1\n  upper_bound: 1 m\n  bogus: 1\n",
+        encoding="utf-8",
     )
     with pytest.raises(ValueError, match="unknown.yaml"):
         Case.from_file(unknown)
@@ -152,6 +153,7 @@ def test_an_unknown_field_bc_key_names_the_file(tmp_path, bc):
     path = tmp_path / f"unknown_{bc}.yaml"
     faces = "" if bc == "periodic" else "    min: 0 V\n    max: 0 V\n"
     path.write_text(
+        "schema_version: 1\n"
         "domain:\n"
         "  ndim: 1\n"
         "  upper_bound: 1 m\n"
@@ -179,6 +181,7 @@ def test_a_non_mapping_field_bc_names_the_file(tmp_path):
 def test_a_case_with_duplicate_species_names_names_its_file(tmp_path):
     path = tmp_path / "duplicate_species.yaml"
     path.write_text(
+        "schema_version: 1\n"
         "domain:\n"
         "  ndim: 1\n"
         "  upper_bound: 1 m\n"

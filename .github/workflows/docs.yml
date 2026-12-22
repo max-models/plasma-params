@@ -36,3 +36,4 @@ jobs:
         api/plasma_params/boundary/index.html
         examples/units-and-boundaries/units_and_boundaries.ipynb
         example-scripts/rf-electrode/plot-1.png
+        case.schema.json

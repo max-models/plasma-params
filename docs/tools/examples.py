@@ -90,8 +90,20 @@ def build_example(source: Path, order: int) -> tuple[str, str]:
     return title, summary
 
 
+def write_schema() -> Path:
+    """Write the published JSON Schema of ``Case`` into the docs public directory."""
+    from plasma_params import Case
+    from plasma_params.schema import document
+
+    path = DOCS / "public" / "case.schema.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(document(Case), indent=2) + "\n", encoding="utf-8")
+    return path
+
+
 def main() -> None:
-    """Regenerate all example script pages and assets."""
+    """Regenerate all example script pages, assets and the case JSON Schema."""
+    write_schema()
     shutil.rmtree(CONTENT, ignore_errors=True)
     shutil.rmtree(PUBLIC, ignore_errors=True)
     examples = sorted(SOURCES.glob("*.py"))

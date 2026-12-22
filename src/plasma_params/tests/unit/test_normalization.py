@@ -7,6 +7,7 @@ import yaml
 
 from plasma_params import (
     RF,
+    SCHEMA_VERSION,
     Beam,
     Case,
     Dirichlet,
@@ -162,7 +163,12 @@ def test_booleans_are_refused_by_unit_fields():
     with pytest.raises(ValueError, match="number or a quantity"):
         to_unit(True, "m")
     with pytest.raises(ValueError, match="number or a quantity"):
-        Case.from_dict({"domain": {"ndim": 1, "upper_bound": True}})
+        Case.from_dict(
+            {
+                "schema_version": SCHEMA_VERSION,
+                "domain": {"ndim": 1, "upper_bound": True},
+            }
+        )
 
 
 def test_the_reference_pairs_accept_quantities_and_units():
@@ -380,6 +386,7 @@ def test_plain_numbers_scale_and_explicit_units_stay_si():
     norm = Normalization(number_density=1e19, temperature="5 eV")
     scaled = Case.from_dict(
         {
+            "schema_version": SCHEMA_VERSION,
             "domain": {"ndim": 1, "upper_bound": 2.0},
             "timing": {"dt": 0.5, "num_steps": 10},
             "normalization": norm.to_dict(),
@@ -389,6 +396,7 @@ def test_plain_numbers_scale_and_explicit_units_stay_si():
     assert scaled.timing.dt == 0.5 * norm.time
     explicit = Case.from_dict(
         {
+            "schema_version": SCHEMA_VERSION,
             "domain": {"ndim": 1, "upper_bound": "1 m"},
             "timing": {"dt": "1 ns", "num_steps": 10},
             "normalization": norm.to_dict(),
@@ -399,6 +407,7 @@ def test_plain_numbers_scale_and_explicit_units_stay_si():
     with pytest.raises(ValueError):
         Case.from_dict(
             {
+                "schema_version": SCHEMA_VERSION,
                 "domain": {"ndim": 1, "upper_bound": 2.0},
                 "normalization": {"number_density": "1e19 m^-3"},
             }
@@ -406,6 +415,7 @@ def test_plain_numbers_scale_and_explicit_units_stay_si():
     with pytest.raises(ValueError, match="unknown"):
         Case.from_dict(
             {
+                "schema_version": SCHEMA_VERSION,
                 "domain": {"ndim": 1, "upper_bound": 2.0},
                 "normalization": {
                     **norm.to_dict(),
@@ -485,6 +495,7 @@ def test_a_normalized_source_expression_stays_si():
 def test_plain_normalized_species_numbers_are_read_in_normalized_units():
     norm = Normalization(number_density=1e19, temperature="5 eV")
     data = {
+        "schema_version": SCHEMA_VERSION,
         "domain": {"ndim": 1, "upper_bound": 2.0},
         "timing": {"dt": 0.5, "num_steps": 10},
         "normalization": norm.to_dict(),
@@ -567,6 +578,7 @@ def test_face_profiles_convert_in_normalized_units():
         dirichlet.evaluate(x=0.0025), rel=1e-12, abs=0.0
     )
     raw = {
+        "schema_version": SCHEMA_VERSION,
         "domain": {"ndim": 1, "upper_bound": 10.0},
         "timing": {"dt": 0.1, "num_steps": 10},
         "normalization": norm.to_dict(),
@@ -597,6 +609,7 @@ def test_species_mass_and_charge_use_electron_units_for_plain_numbers():
 
     def raw_species(mass, charge):
         return {
+            "schema_version": SCHEMA_VERSION,
             "domain": {"ndim": 1, "upper_bound": 10.0},
             "timing": {"dt": 0.1, "num_steps": 10},
             "normalization": norm.to_dict(),
@@ -630,6 +643,7 @@ def test_species_mass_and_charge_use_electron_units_for_plain_numbers():
 def test_a_non_mapping_normalization_is_a_value_error():
     for value in (5, [1, 2], "x"):
         data = {
+            "schema_version": SCHEMA_VERSION,
             "domain": {"ndim": 1, "upper_bound": 1.0},
             "normalization": value,
         }

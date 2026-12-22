@@ -1,6 +1,7 @@
 """The JSON Schemas of the configuration-file forms."""
 
 import json
+from pathlib import Path
 
 import astropy.units as u
 import pytest
@@ -38,7 +39,13 @@ from plasma_params import (  # noqa: E402
     Timing,
     UniformGrid,
 )
-from plasma_params.schema import document, main, type_schema  # noqa: E402
+from plasma_params.schema import (  # noqa: E402
+    DIALECT,
+    SCHEMA_VERSION,
+    document,
+    main,
+    type_schema,
+)
 
 PROFILE = FaceProfile(coordinate="y", points=[0.0, 1.0], values=[0.0, 2.0])
 LOADING = InitialLoading(
@@ -371,3 +378,27 @@ def test_the_schema_allows_the_axis_forms_and_refuses_an_upper_axis():
         {"x": {"min": "axis", "max": "axis"}},
     ):
         assert list(particle.iter_errors(bad)), bad
+
+
+def test_the_published_case_schema_matches_case_json_schema():
+    from plasma_params.schema import validation_errors
+
+    root = Path(__file__).resolve().parents[4]
+    published = json.loads((root / "docs" / "public" / "case.schema.json").read_text())
+    assert published == json.loads(
+        json.dumps({"$schema": DIALECT, **Case.json_schema()})
+    )
+    assert published["properties"]["schema_version"] == {"const": SCHEMA_VERSION}
+    assert "schema_version" in published["required"]
+    assert validation_errors({"domain": {"ndim": 1}})  # missing schema_version
+
+
+def test_validate_refuses_a_missing_or_unknown_schema_version():
+    from plasma_params.schema import SchemaError, validate, validation_errors
+
+    assert validation_errors({"schema_version": SCHEMA_VERSION, "domain": {}}) == []
+    for version in (None, 0, SCHEMA_VERSION + 1, True):
+        data = {"schema_version": version, "domain": {}}
+        assert validation_errors(data, Case)
+        with pytest.raises(SchemaError):
+            validate(data, Case)

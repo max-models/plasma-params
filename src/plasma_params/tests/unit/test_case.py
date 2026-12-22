@@ -6,6 +6,7 @@ import pytest
 import yaml
 
 from plasma_params import (
+    SCHEMA_VERSION,
     Axis,
     Case,
     DensityPerturbation,
@@ -47,6 +48,7 @@ def test_a_case_round_trips():
     assert_roundtrip(case)
     data = case.to_dict()
     assert list(data) == [
+        "schema_version",
         "domain",
         "timing",
         "field_bcs",
@@ -55,17 +57,23 @@ def test_a_case_round_trips():
         "species",
         "nvel",
     ]
+    assert data["schema_version"] == SCHEMA_VERSION
     assert Case.from_dict(data).species_named("Ar+").temperature == pytest.approx(
         0.03 * 1.602176634e-19
     )
     minimal = Case(domain={"ndim": 1})
-    assert minimal.to_dict() == {"domain": Domain().to_dict(), "nvel": 3}
+    assert minimal.to_dict() == {
+        "schema_version": SCHEMA_VERSION,
+        "domain": Domain().to_dict(),
+        "nvel": 3,
+    }
     assert_roundtrip(minimal)
 
 
 def test_groups_from_mappings():
     case = Case.from_dict(
         {
+            "schema_version": SCHEMA_VERSION,
             "domain": {"ndim": 1, "upper_bound": "1 cm"},
             "timing": {"dt": "1 ps", "num_steps": 10},
             "species": [{"particle": "e-", "temperature": "1 eV"}],
@@ -207,7 +215,9 @@ def test_a_code_sets_its_own_group_classes():
     class GridCase(Case):
         group_classes = {**Case.group_classes, "domain": Grid}
 
-    case = GridCase.from_dict({"domain": {"ndim": 1, "cells": 8}})
+    case = GridCase.from_dict(
+        {"schema_version": SCHEMA_VERSION, "domain": {"ndim": 1, "cells": 8}}
+    )
     assert isinstance(case.domain, Grid) and case.domain.cells == 8
     assert_roundtrip(case)
 
@@ -230,7 +240,10 @@ def test_a_case_reads_and_writes_a_yaml_file(tmp_path):
     path = tmp_path / "case.yaml"
     assert case.to_file(path) == path
     text = path.read_text()
-    assert text.splitlines()[0] == "# yaml-language-server: $schema=case.schema.json"
+    assert text.splitlines()[0] == (
+        "# yaml-language-server: "
+        "$schema=https://max-models.github.io/plasma-params/case.schema.json"
+    )
     assert Case.from_file(path) == case
     assert Case.from_file(path).to_dict() == case.to_dict()
     # a YAML file without the header (or with any other comments) reads the same
@@ -422,3 +435,45 @@ def test_a_cylindrical_resolution_check_validates_the_dx_length():
     )
     with pytest.raises(ValueError, match="dx needs 1 or 3 values"):
         case.check_resolution(dx=[1e-3, 1e-3], dt=1e-12, radial_axis=2)
+
+
+def test_a_case_file_needs_a_known_schema_version(tmp_path):
+    path = tmp_path / "case.yaml"
+    base = {"domain": {"ndim": 1}, "nvel": 3}
+    path.write_text(yaml.safe_dump(base, sort_keys=False), encoding="utf-8")
+    with pytest.raises(
+        ValueError, match=r"case\.yaml.*missing schema_version.*expected 1"
+    ):
+        Case.from_file(path)
+    path.write_text(
+        yaml.safe_dump({**base, "schema_version": 99}, sort_keys=False),
+        encoding="utf-8",
+    )
+    with pytest.raises(
+        ValueError, match=r"case\.yaml.*unknown schema_version.*99.*expected 1"
+    ):
+        Case.from_file(path)
+    path.write_text(
+        yaml.safe_dump({**base, "schema_version": True}, sort_keys=False),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match=r"case\.yaml.*unknown schema_version"):
+        Case.from_file(path)
+    path.write_text(
+        yaml.safe_dump({**base, "schema_version": SCHEMA_VERSION}, sort_keys=False),
+        encoding="utf-8",
+    )
+    assert Case.from_file(path) == Case(domain=Domain(ndim=1))
+    with pytest.raises(ValueError, match="missing schema_version"):
+        Case.from_dict(base)
+    with pytest.raises(ValueError, match=r"unknown schema_version.*99"):
+        Case.from_dict({**base, "schema_version": 99})
+
+
+def test_a_case_writes_its_schema_version(tmp_path):
+    case = _case()
+    path = case.to_file(tmp_path / "case.yaml")
+    data = yaml.safe_load(path.read_text())
+    assert data["schema_version"] == SCHEMA_VERSION
+    assert list(data)[0] == "schema_version"
+    assert Case.from_file(path) == case

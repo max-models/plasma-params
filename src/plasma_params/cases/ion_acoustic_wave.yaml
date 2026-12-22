@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=case.schema.json
+# yaml-language-server: $schema=https://max-models.github.io/plasma-params/case.schema.json
 # Current-driven ion-acoustic instability: a 1D periodic plasma with hot electrons
 # (n = 1e15 m^-3, T_e = 2 eV) drifting at 0.8 v_te through cooler ions (T_i = 0.1 eV,
 # T_e / T_i = 20) of reduced mass m_i = 100 m_e; 256 cells, box 16.07 mm with 5 wavelengths
@@ -7,6 +7,7 @@
 # Expected result: the kinetic dispersion relation at k lambda_De = 0.65 has the root
 # omega = (0.0622 + 0.0154 i) omega_pe (frequency 0.0622 omega_pe, linear growth
 # 0.0154 omega_pe); electron trapping limits the measured growth to about half of it.
+schema_version: 1
 domain:
   ndim: 1
   lower_bound:

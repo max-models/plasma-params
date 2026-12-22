@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=case.schema.json
+# yaml-language-server: $schema=https://max-models.github.io/plasma-params/case.schema.json
 # Diocotron instability: a 2D non-neutral electron layer (4 to 6 mm wide) between
 # grounded walls 1 cm apart, periodic along y, in a uniform magnetic field
 # B_z = 0.1 T (external, code-specific; omega_ce = 1.759e10 rad/s, omega_D =
@@ -11,6 +11,7 @@
 # Expected result: the linear eigenvalue of the bounded layer is omega = (0 + 0.192 i)
 # omega_D, a growth rate gamma = 3.38e7 rad/s (unbounded theory:
 # gamma = (omega_D / 2) sqrt(exp(-4 k a) - (1 - 2 k a)^2) = 0.201 omega_D).
+schema_version: 1
 domain:
   ndim: 2
   lower_bound:
