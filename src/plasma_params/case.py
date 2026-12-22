@@ -31,13 +31,14 @@ from plasma_params.domain import Domain, UniformGrid
 from plasma_params.normalization import Normalization
 from plasma_params.output import Output
 from plasma_params.rng import RandomParams
-from plasma_params.scales import ResolutionIssue, resolution_issues
+from plasma_params.scales import ResolutionIssue, ResolutionResult
 from plasma_params.schema import YAML_SCHEMA_HEADER
 from plasma_params.species import Species
 from plasma_params.timing import Timing
 
 if TYPE_CHECKING:
     from plasma_params.capabilities import Capabilities
+    from plasma_params.summary import CaseSummary
 
 #: the groups of a case and their classes, in the order of the file form
 GROUP_CLASSES: dict[str, type[Params]] = {
@@ -271,20 +272,22 @@ class Case(Params):
         """Raise `UnsupportedError` unless the code of ``capabilities`` supports the case."""
         capabilities.check(self)
 
-    def check_resolution(
+    def resolution_report(
         self,
         dx: float | Sequence[float] | None = None,
         dt: float | None = None,
         radial_axis: int | None = None,
         **options: Any,
-    ) -> list[ResolutionIssue]:
-        """Return the resolution criteria the grid spacing ``dx`` [m] breaches.
+    ) -> list[ResolutionResult]:
+        """Return every resolution criterion, with its pass, warning or failure status.
 
         ``dx`` defaults to the node spacing of a `UniformGrid` domain (periodic along the
         periodic field axes); ``dt`` [s] defaults to the timing's; ``options`` go to
-        `plasma_params.scales.resolution_issues` (``magnetic_field``, ``electromagnetic``,
+        `plasma_params.scales.resolution_report` (``magnetic_field``, ``electromagnetic``,
         the limits).
         """
+        from plasma_params.scales import resolution_report
+
         if dx is None:
             if not isinstance(self.domain, UniformGrid):
                 raise ValueError(
@@ -321,8 +324,61 @@ class Case(Params):
             radial_bounds = (max(r_lo, r_hi - spacing[index]), r_hi)
             options["radial_axis"] = radial_axis
             options["radial_bounds"] = radial_bounds
-        return resolution_issues(
+        return resolution_report(
             self.species, dx, dt, ndim=self.domain.ndim, nvel=self.nvel, **options
+        )
+
+    def check_resolution(
+        self,
+        dx: float | Sequence[float] | None = None,
+        dt: float | None = None,
+        radial_axis: int | None = None,
+        **options: Any,
+    ) -> list[ResolutionIssue]:
+        """Return the resolution criteria the grid spacing ``dx`` [m] breaches.
+
+        ``dx`` defaults to the node spacing of a `UniformGrid` domain (periodic along the
+        periodic field axes); ``dt`` [s] defaults to the timing's; ``options`` go to
+        `plasma_params.scales.resolution_report` (``magnetic_field``, ``electromagnetic``,
+        the limits).
+        """
+        return [
+            ResolutionIssue(r.criterion, r.species, r.value, r.limit)
+            for r in self.resolution_report(
+                dx=dx, dt=dt, radial_axis=radial_axis, **options
+            )
+            if r.status == "failure"
+        ]
+
+    def summary(
+        self,
+        code: Capabilities | str | None = None,
+        *,
+        dx: float | Sequence[float] | str | None = None,
+        dt: float | str | None = None,
+        magnetic_field: float | str | None = None,
+        electromagnetic: bool = False,
+        radial_axis: int | None = None,
+        **options: Any,
+    ) -> CaseSummary:
+        """Return a `plasma_params.summary.CaseSummary` of the case.
+
+        The scales of each species, the margins of the resolution criteria for ``dx``
+        [m] and ``dt`` [s] (also unit strings; defaults from the grid and timing), and the
+        features the ``code`` `Capabilities` (or its registered name) lacks. See
+        `plasma_params.summary.summarize`.
+        """
+        from plasma_params.summary import summarize
+
+        return summarize(
+            self,
+            code=code,
+            dx=dx,
+            dt=dt,
+            magnetic_field=magnetic_field,
+            electromagnetic=electromagnetic,
+            radial_axis=radial_axis,
+            **options,
         )
 
     @classmethod
