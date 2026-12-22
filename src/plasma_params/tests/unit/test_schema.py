@@ -315,3 +315,59 @@ def test_the_schema_lists_an_axis_face_and_rejects_its_value():
             }
         )
     )
+
+
+def test_the_schema_allows_the_axis_forms_and_refuses_an_upper_axis():
+    field = _validator(FieldBCs)
+    top_axis = {
+        "x": {"type": "axis", "max": {"type": "dirichlet", "value": "5 V"}},
+        "y": {"type": "periodic"},
+    }
+    assert list(field.iter_errors(top_axis)) == []
+    assert FieldBCs.from_dict(top_axis) == FieldBCs(
+        x=(Axis(), Dirichlet("5 V")), y=Periodic()
+    )
+    assert (
+        list(
+            field.iter_errors(
+                {
+                    "x": {
+                        "type": "axis",
+                        "min": {"type": "axis"},
+                        "max": {"type": "dirichlet", "value": "5 V"},
+                    }
+                }
+            )
+        )
+        == []
+    )
+    # an axis on the upper face, as the top-level type or the face's own type
+    for bad in (
+        {"x": {"type": "dirichlet", "min": "0 V", "max": {"type": "axis"}}},
+        {"x": {"type": "axis", "max": {"type": "axis"}}},
+        {
+            "x": {
+                "type": "axis",
+                "min": "0 V",
+                "max": {"type": "dirichlet", "value": "5 V"},
+            }
+        },
+        {"x": {"type": "axis", "min": {"type": "axis"}, "max": {"type": "axis"}}},
+        {"x": {"type": "axis"}},
+        {"x": {"type": "axis", "max": {"value": "5 V"}}},
+    ):
+        assert list(field.iter_errors(bad)), bad
+    particle = _validator(ParticleBCs)
+    assert (
+        list(
+            particle.iter_errors({"x": {"min": "axis", "max": "kill"}, "y": "periodic"})
+        )
+        == []
+    )
+    assert list(particle.iter_errors({"x": {"min": "axis", "max": None}})) == []
+    for bad in (
+        {"x": "axis"},
+        {"x": {"min": "kill", "max": "axis"}},
+        {"x": {"min": "axis", "max": "axis"}},
+    ):
+        assert list(particle.iter_errors(bad)), bad

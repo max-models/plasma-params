@@ -176,6 +176,12 @@ class Case(Params):
                 index = getattr(bcs, "radial_axis", None)
                 if index is not None:
                     found.add(index)
+        for species in self.species:
+            own = species.particle_bcs
+            if own is not None:
+                index = getattr(own, "radial_axis", None)
+                if index is not None:
+                    found.add(index)
         if len(found) > 1:
             raise ValueError(
                 f"axis faces on more than one radial axis: {sorted(found)}"
@@ -278,6 +284,10 @@ class Case(Params):
                 spacing = (float(dx),) * self.domain.ndim
             else:
                 spacing = tuple(float(d) for d in dx)
+                if len(spacing) != self.domain.ndim:
+                    raise ValueError(
+                        f"dx needs 1 or {self.domain.ndim} values, got {len(spacing)}"
+                    )
             r_lo, r_hi = (
                 self.domain.lower_bound[index],
                 self.domain.upper_bound[index],

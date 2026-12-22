@@ -163,16 +163,24 @@ class ParticleBCs(AxisConditions):
     def json_schema(cls) -> ConfigDict:
         """Return the schema of ``{x: {min: kill, max: reflect}, ...}`` or ``{x: kill}``.
 
-        A face may be left out (``x: {max: reflect}``), but not both.
+        A face may be left out (``x: {max: reflect}``), but not both. ``axis`` is only on a
+        lower face: a single condition (both faces) or an upper face cannot be ``axis``.
         """
-        condition = {"enum": [bc.value for bc in ParticleBC]}
-        unset = {"anyOf": [condition, {"type": "null"}]}
+        values = [bc.value for bc in ParticleBC]
+
+        def condition(allow_axis: bool) -> ConfigDict:
+            return {
+                "enum": [value for value in values if allow_axis or value != "axis"]
+            }
+
+        unset_lower = {"anyOf": [condition(True), {"type": "null"}]}
+        unset_upper = {"anyOf": [condition(False), {"type": "null"}]}
         axis = {
             "anyOf": [
-                condition,
+                condition(False),
                 {
                     "type": "object",
-                    "properties": {side: unset for side in SIDES},
+                    "properties": {"min": unset_lower, "max": unset_upper},
                     "minProperties": 1,
                     "additionalProperties": False,
                 },

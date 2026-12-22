@@ -279,17 +279,35 @@ class FieldBCs(AxisConditions):
 
     @classmethod
     def json_schema(cls) -> ConfigDict:
-        """Return the schema of ``{x: {type, min, max}, ...}``, including an axis face."""
-        face = {
-            "anyOf": [
+        """Return the schema of ``{x: {type, min, max}, ...}``, including an axis face.
+
+        The lower face may be ``{type: axis}``; the upper face never is, and the top-level
+        ``type: axis`` form names the axis on the lower face and the upper face's own type.
+        """
+        axis_face = {
+            "type": "object",
+            "properties": {"type": {"const": "axis"}},
+            "required": ["type"],
+            "additionalProperties": False,
+        }
+
+        def face(allow_axis: bool) -> ConfigDict:
+            options = [
                 value_schema("V", side_types=("dirichlet", "neumann")),
                 value_schema("V/m", side_types=("dirichlet", "neumann")),
-                {
-                    "type": "object",
-                    "properties": {"type": {"const": "axis"}},
-                    "required": ["type"],
-                    "additionalProperties": False,
-                },
+            ]
+            if allow_axis:
+                options.append(axis_face)
+            return {"anyOf": options}
+
+        upper_of_axis = {
+            "anyOf": [
+                value_schema(
+                    "V", side_types=("dirichlet", "neumann"), require_type=True
+                ),
+                value_schema(
+                    "V/m", side_types=("dirichlet", "neumann"), require_type=True
+                ),
             ]
         }
         axis = {
@@ -304,10 +322,20 @@ class FieldBCs(AxisConditions):
                     "type": "object",
                     "properties": {
                         "type": {"enum": ["dirichlet", "neumann"]},
-                        "min": face,
-                        "max": face,
+                        "min": face(True),
+                        "max": face(False),
                     },
                     "required": ["type", "min", "max"],
+                    "additionalProperties": False,
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {"const": "axis"},
+                        "min": axis_face,
+                        "max": upper_of_axis,
+                    },
+                    "required": ["type", "max"],
                     "additionalProperties": False,
                 },
             ]
