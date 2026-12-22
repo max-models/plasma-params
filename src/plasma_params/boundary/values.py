@@ -1,11 +1,13 @@
-"""The value of a boundary condition: a number, a function of x, y, z and t, or a table.
+"""The value of a boundary condition: a number, a function, a waveform or a table.
 
-A condition stores its value in one of three forms:
+A condition stores its value in one of four forms:
 
 * a ``float``, in the unit of the condition (V for `Dirichlet`, V/m for `Neumann`); a Quantity
   or a string such as ``"5 kV"`` is converted to it;
 * a `SpaceFunction`, a typed ``def f(x: float, y: float, z: float, t: float) -> float`` (or a
   one-line expression string such as ``"450 * sin(2 * pi * 13.56e6 * t)"`` wrapped into one);
+* a `Waveform` (`DC`, `RF`, `DCRF`, `MultiFrequency`, `Pulse`, `Ramp`), typed parameters of a
+  time-dependent drive in the unit of the condition;
 * a `FaceProfile`, values tabulated along one coordinate of the face, which a run may update.
 """
 
@@ -20,6 +22,7 @@ import astropy.units as u
 import numpy as np
 
 from plasma_params._types import Array, ConfigDict, ConfigValue
+from plasma_params.boundary.waveforms import WAVEFORM_SCHEMA, Waveform
 from plasma_params.units import parse_quantity, to_unit, with_unit
 
 AXES = ("x", "y", "z")
@@ -489,7 +492,12 @@ class FaceProfile:
     __hash__ = None  # type: ignore[assignment]  # mutable
 
 
-BoundaryValue = float | SpaceFunction | FaceProfile
+def _unit_factor(unit: str | None) -> float:
+    """Return the factor from ``unit`` to SI units."""
+    return 1.0 if not unit else u.Quantity(1.0, unit).si.value
+
+
+BoundaryValue = float | SpaceFunction | FaceProfile | Waveform
 
 #: the schema of ``{"func": {...}}``, a typed function of x, y, z and t
 FUNC_SCHEMA: ConfigDict = {
@@ -518,8 +526,9 @@ PROFILE_SCHEMA: ConfigDict = {
 def value_schema(unit: str, *, side_types: tuple[str, ...] = ()) -> ConfigDict:
     """Return the schema of one face's value in its file form.
 
-    ``{value: ...}``, ``{func: ...}`` or ``{profile: ...}``; with ``side_types`` also a bare
-    value and a ``type`` key, as the faces of `FieldBCs` are written.
+    ``{value: ...}``, ``{func: ...}``, ``{profile: ...}`` or ``{waveform: ...}``; with
+    ``side_types`` also a bare value and a ``type`` key, as the faces of `FieldBCs` are
+    written.
     """
     from plasma_params.schema import quantity
 
@@ -537,6 +546,7 @@ def value_schema(unit: str, *, side_types: tuple[str, ...] = ()) -> ConfigDict:
             ("value", quantity(unit)),
             ("func", FUNC_SCHEMA),
             ("profile", PROFILE_SCHEMA),
+            ("waveform", WAVEFORM_SCHEMA),
         )
     ]
     if side_types:
@@ -560,10 +570,13 @@ def boundary_value(
     A plain number is in ``unit``; a Quantity or a string with a unit (``"5 kV"``) is converted
     to it; a Python function is stored by its source; any other string is an expression in
     ``unit`` with ``x``, ``y``, ``z`` in ``length_unit``, wrapped into a `SpaceFunction`; a
-    mapping is the file form (``{"value": ...}``, ``{"func": ...}``, ``{"profile": ...}``).
+    mapping is the file form (``{"value": ...}``, ``{"func": ...}``, ``{"profile": ...}`` or
+    ``{"waveform": ...}``); a `Waveform` has its levels in ``unit``, converted to SI.
     """
     if isinstance(value, (SpaceFunction, FaceProfile)):
         return value
+    if isinstance(value, Waveform):
+        return value.scaled(_unit_factor(unit))
     if callable(value):
         function = cast("Callable[..., float]", value)
         return SpaceFunction(function, unit=unit, length_unit=length_unit)
@@ -582,26 +595,35 @@ def boundary_value(
     if isinstance(value, bool) or not _is_number(value):
         raise TypeError(
             f"{name}: a boundary value is a number, a quantity, a Python function, an "
-            f"expression or a FaceProfile, got {value!r}"
+            f"expression, a waveform or a FaceProfile, got {value!r}"
         )
     return float(value)
 
 
 def _value_from_dict(params: ConfigDict, unit: str, name: str) -> BoundaryValue:
-    if len(params) != 1 or next(iter(params)) not in {"value", "func", "profile"}:
+    if len(params) != 1 or next(iter(params)) not in {
+        "value",
+        "func",
+        "profile",
+        "waveform",
+    }:
         raise ValueError(
-            f"{name}: give one of value, func or profile, got {sorted(params)}"
+            f"{name}: give one of value, func, profile or waveform, got {sorted(params)}"
         )
     ((key, item),) = params.items()
     if key == "profile":
         return FaceProfile.from_dict(item, unit)
     if key == "func":
         return SpaceFunction.from_dict(item, unit)
+    if key == "waveform":
+        return Waveform.from_dict(item).scaled(_unit_factor(unit))
     return boundary_value(item, unit, name=name)
 
 
 def value_to_dict(value: BoundaryValue, unit: str) -> ConfigValue:
-    """Return the file form of a stored value: ``"5000 V"`` or a ``func``/``profile`` mapping."""
+    """Return the file form of a stored value: a quantity string or a mapping."""
+    if isinstance(value, Waveform):
+        return {"waveform": value.to_dict()}
     if isinstance(value, (SpaceFunction, FaceProfile)):
         return value.to_dict()
     return with_unit(value, unit)
@@ -615,6 +637,8 @@ def evaluate_value(
     t: Array | float | None = None,
 ) -> Any:
     """Return a stored value [SI] at the points and the time ``t``; a number is constant."""
+    if isinstance(value, Waveform):
+        return value.evaluate(t=t)
     if isinstance(value, (SpaceFunction, FaceProfile)):
         return value.evaluate(x=x, y=y, z=z, t=t)
     return value

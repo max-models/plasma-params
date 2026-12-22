@@ -14,6 +14,7 @@ from plasma_params.boundary.values import (
     BoundaryValue,
     FaceProfile,
     SpaceFunction,
+    Waveform,
     boundary_value,
     evaluate_value,
     value_schema,
@@ -30,7 +31,8 @@ class FieldBoundaryCondition(Params):
     ``value`` is a number in the unit of the class, a Quantity or a string such as ``"5 kV"``
     (stored in the class unit), a typed Python function ``def f(x, y, z, t) -> float`` with
     its constants inside, an expression of ``x``, ``y``, ``z`` (in ``length_unit``) and ``t``
-    [s] in ``unit`` (default: the class unit), a `SpaceFunction` or a `FaceProfile`.
+    [s] in ``unit`` (default: the class unit), a `SpaceFunction`, a `Waveform` (`DC`, `RF`,
+    `DCRF`, `MultiFrequency`, `Pulse`, `Ramp`) or a `FaceProfile`.
     """
 
     bc_type: ClassVar[BCTypeField]
@@ -71,7 +73,8 @@ class FieldBoundaryCondition(Params):
         """Return whether the value depends on time."""
         value = self.value
         return (
-            isinstance(value, (SpaceFunction, FaceProfile)) and value.is_time_dependent
+            isinstance(value, (SpaceFunction, FaceProfile, Waveform))
+            and value.is_time_dependent
         )
 
     def to_dict(self) -> ConfigDict:
@@ -86,7 +89,7 @@ class FieldBoundaryCondition(Params):
 
     @classmethod
     def json_schema(cls) -> ConfigDict:
-        """Return the schema of ``{value: ...}``, ``{func: ...}`` or ``{profile: ...}``."""
+        """Return the schema of a face value: value, func, profile or waveform."""
         return {
             "title": cls.__name__,
             "description": f"A condition on the potential, in {cls.default_unit}.",
