@@ -112,7 +112,8 @@ class Capabilities:
     profile, waveform), ``waveforms`` (the `Waveform` kinds: dc, rf, dcrf, multi_frequency,
     pulse, ramp) and ``particle_bcs`` (the `ParticleBC` names) the kinds it takes;
     ``external_fields`` the ways an external field may be given (uniform, expression, file);
-    ``sources`` the kinds of particle source (volume, surface);
+    ``sources`` the kinds of particle source (volume, surface); ``objects`` (solids inside the
+    domain, whose potential and particle condition are checked like those of a face),
     ``backgrounds`` (a background gas), ``background_profiles`` (its density profile),
     ``time_dependent_fields`` (boundary values and external fields), ``quiet_start``, ``perturbations``, ``jitter`` and
     ``custom_species`` (a species without a particle) switch features.
@@ -130,6 +131,7 @@ class Capabilities:
     backgrounds: bool = True
     background_profiles: bool = True
     sources: tuple[str, ...] = SOURCE_KINDS
+    objects: bool = True
     particle_bcs: tuple[str, ...] = field(
         default_factory=lambda: tuple(bc.value for bc in ParticleBC)
     )
@@ -177,6 +179,18 @@ class Capabilities:
             if bc is not None and bc.value not in self.particle_bcs
         ]
 
+    def _field_value_problems(self, bc: Any, who: str) -> list[str]:
+        """Return what is unsupported of the value of ``bc`` (a `Dirichlet` or `Neumann`)."""
+        problems = []
+        kind = value_kind(bc.value)
+        if kind not in self.field_values:
+            problems.append(f"{who}: a value given as {kind}")
+        if isinstance(bc.value, Waveform) and bc.value.kind not in self.waveforms:
+            problems.append(f"{who}: a {bc.value.kind} waveform")
+        if bc.is_time_dependent and not self.time_dependent_fields:
+            problems.append(f"{who}: a time-dependent value")
+        return problems
+
     def problems(self, case: Case) -> list[str]:
         """Return each feature of ``case`` the code does not support, as a sentence."""
         problems: list[str] = []
@@ -198,16 +212,7 @@ class Capabilities:
                         continue
                     if bc.bc_type in ("periodic", "axis"):
                         continue
-                    kind = value_kind(bc.value)
-                    if kind not in self.field_values:
-                        problems.append(f"{face}: a value given as {kind}")
-                    if (
-                        isinstance(bc.value, Waveform)
-                        and bc.value.kind not in self.waveforms
-                    ):
-                        problems.append(f"{face}: a {bc.value.kind} waveform")
-                    if bc.is_time_dependent and not self.time_dependent_fields:
-                        problems.append(f"{face}: a time-dependent value")
+                    problems += self._field_value_problems(bc, face)
         problems += self._particle_bc_problems(case.particle_bcs, "")
         if case.external_field is not None:
             for name, external in case.external_field.fields.items():
@@ -223,6 +228,15 @@ class Capabilities:
         for source in case.sources:
             if source.kind not in self.sources:
                 problems.append(f"species {source.species!r}: a {source.kind} source")
+        for item in case.objects:
+            who = f"object {item.name!r}"
+            if not self.objects:
+                problems.append(f"{who}: an object in the domain")
+                continue
+            if item.field_bc is not None:
+                problems += self._field_value_problems(item.field_bc, who)
+            if item.particle_bc.value not in self.particle_bcs:
+                problems.append(f"{who}: particle boundary {item.particle_bc.value}")
         for species in case.species:
             who = f"species {species.name!r}"
             problems += self._particle_bc_problems(species.particle_bcs, f"{who}: ")

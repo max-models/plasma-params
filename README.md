@@ -32,6 +32,9 @@ module of its own:
 - **Sources** (`plasma_params.sources`): `VolumeSource` and
   `SurfaceSource`, particles added in a volume or through a face, with
   their total rate.
+- **Objects** (`plasma_params.objects`): `CaseObject`, an electrode, a
+  wall or a probe inside the domain, with its potential and what happens
+  to the markers that reach it.
 - **Domain** (`plasma_params.domain`): the box, `Domain`, which a code
   extends with its resolution.
 - **Time** (`plasma_params.timing`): `Timing`, from any two of `dt`,
