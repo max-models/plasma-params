@@ -1,0 +1,465 @@
+"""The reference scales of a normalized case: density and temperature, or length and time.
+
+A case with a `Normalization` is written in units of the Debye length ``lambda_D`` and the
+inverse plasma frequency ``omega_p^-1`` of a reference electron plasma. The four reference
+quantities are not independent: given ``number_density`` and ``temperature`` (``k_B T`` [J])
+the code derives ``length`` (= lambda_D) and ``time`` (= 1 / omega_p); given ``length`` and
+``time`` it derives the other pair. The default charge and mass are the electron's.
+
+When a `Case` is read from a mapping or a YAML file with a ``normalization`` group, plain
+numbers in the physical groups are in those normalized units and are converted to SI on
+reading; quantities and strings with explicit units (and typed functions, profiles and
+waveforms carrying their own unit) are taken as SI. `Case.to_dict` writes a case with a
+normalization back in the normalized units, and a case without one unchanged.
+"""
+
+from __future__ import annotations
+
+import math
+import numbers
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from plasma_params.base import Params
+from plasma_params.constants import (
+    ELECTRON_MASS,
+    ELEMENTARY_CHARGE,
+    VACUUM_PERMITTIVITY,
+)
+from plasma_params.scales import debye_length, plasma_frequency
+from plasma_params.units import (
+    is_quantity,
+    parse_quantity,
+    to_unit,
+    unit_field,
+    with_unit,
+    with_unit_exact,
+)
+
+#: boundary values of Dirichlet and Neumann faces have these SI units
+_FACE_UNITS = {"dirichlet": "V", "neumann": "V/m"}
+
+
+@dataclass(frozen=True)
+class Normalization(Params):
+    """Reference scales of a normalized case, in SI units internally.
+
+    Give either ``(number_density, temperature)`` or ``(length, time)``, or both pairs when
+    they are consistent; the other pair is derived. ``temperature`` is ``k_B T`` [J] (an eV or
+    K quantity/string is accepted), ``number_density`` [m^-3], ``length`` [m] and ``time`` [s].
+    """
+
+    number_density: float | None = unit_field("m^-3", None)
+    temperature: float | None = unit_field("J", None)
+    length: float | None = unit_field("m", None)
+    time: float | None = unit_field("s", None)
+
+    def normalize(self) -> None:
+        """Derive the missing pair and check that both given pairs agree."""
+        n, temperature = self.number_density, self.temperature
+        length, time = self.length, self.time
+        has_density = n is not None
+        has_temperature = temperature is not None
+        has_length = length is not None
+        has_time = time is not None
+        if has_density != has_temperature:
+            raise ValueError(
+                "a normalization needs both number_density and temperature, or neither"
+            )
+        if has_length != has_time:
+            raise ValueError("a normalization needs both length and time, or neither")
+        if not (has_density and has_temperature) and not (has_length and has_time):
+            raise ValueError(
+                "a normalization needs (number_density, temperature) or (length, time)"
+            )
+        for name in ("number_density", "temperature", "length", "time"):
+            value = getattr(self, name)
+            if value is not None and not (math.isfinite(value) and value > 0.0):
+                raise ValueError(f"{name} must be finite and > 0, got {value!r}")
+        if has_density and has_temperature:
+            assert n is not None and temperature is not None
+            derived_length = debye_length(n, temperature, ELEMENTARY_CHARGE)
+            derived_time = 1.0 / plasma_frequency(n, ELEMENTARY_CHARGE, ELECTRON_MASS)
+            if has_length and has_time:
+                assert length is not None and time is not None
+                if not math.isclose(length, derived_length, rel_tol=1e-9):
+                    raise ValueError(
+                        f"the normalization length {length!r} contradicts the "
+                        f"(number_density, temperature) pair, whose Debye length is "
+                        f"{derived_length!r}"
+                    )
+                if not math.isclose(time, derived_time, rel_tol=1e-9):
+                    raise ValueError(
+                        f"the normalization time {time!r} contradicts the "
+                        f"(number_density, temperature) pair, whose plasma period is "
+                        f"{derived_time!r}"
+                    )
+            else:
+                self._set("length", derived_length)
+                self._set("time", derived_time)
+            return
+        assert length is not None and time is not None
+        derived_density = (
+            VACUUM_PERMITTIVITY * ELECTRON_MASS / (ELEMENTARY_CHARGE**2 * time**2)
+        )
+        derived_temperature = ELECTRON_MASS * (length / time) ** 2
+        self._set("number_density", derived_density)
+        self._set("temperature", derived_temperature)
+
+    @property
+    def debye_length(self) -> float:
+        """Return the reference length ``lambda_D`` [m], equal to ``length``."""
+        assert self.length is not None
+        return self.length
+
+    @property
+    def plasma_period(self) -> float:
+        """Return the reference time ``1 / omega_p`` [s], equal to ``time``."""
+        assert self.time is not None
+        return self.time
+
+    @property
+    def reference_density(self) -> float:
+        """Return the reference number density [m^-3], equal to ``number_density``."""
+        assert self.number_density is not None
+        return self.number_density
+
+    @property
+    def reference_temperature(self) -> float:
+        """Return the reference temperature ``k_B T`` [J], equal to ``temperature``."""
+        assert self.temperature is not None
+        return self.temperature
+
+    @property
+    def plasma_frequency(self) -> float:
+        """Return the reference plasma frequency ``omega_p = 1 / time`` [rad/s]."""
+        assert self.time is not None
+        return 1.0 / self.time
+
+    @property
+    def velocity(self) -> float:
+        """Return the reference velocity ``length / time`` [m/s]."""
+        assert self.length is not None and self.time is not None
+        return self.length / self.time
+
+    @property
+    def frequency(self) -> float:
+        """Return the reference frequency ``1 / time`` [Hz], the unit of waveform frequencies."""
+        return self.plasma_frequency
+
+    @property
+    def electric_field(self) -> float:
+        """Return the reference electric field ``(temperature / e) / length`` [V/m]."""
+        assert self.length is not None and self.temperature is not None
+        return self.potential / self.length
+
+    @property
+    def potential(self) -> float:
+        """Return the reference potential ``temperature / e`` [V]."""
+        assert self.temperature is not None
+        return self.temperature / ELEMENTARY_CHARGE
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return both pairs with their units, so the file states the reference scales."""
+        assert (
+            self.number_density is not None
+            and self.temperature is not None
+            and self.length is not None
+            and self.time is not None
+        )
+        return {
+            "number_density": with_unit(self.number_density, "m^-3"),
+            "temperature": with_unit_exact(self.temperature, "eV", "J"),
+            "length": with_unit(self.length, "m"),
+            "time": with_unit(self.time, "s"),
+        }
+
+    @classmethod
+    def json_schema(cls) -> dict[str, Any]:
+        """Return the schema of the reference pair: density and temperature, or length and time."""
+
+        def reference(unit: str) -> dict[str, Any]:
+            return {
+                "anyOf": [
+                    {"type": "number", "exclusiveMinimum": 0},
+                    {"type": "string"},
+                ],
+                "x-unit": unit,
+            }
+
+        return {
+            "type": "object",
+            "title": "Normalization",
+            "description": "The reference scales of a normalized case.",
+            "properties": {
+                "number_density": reference("m^-3"),
+                "temperature": reference("J"),
+                "length": reference("m"),
+                "time": reference("s"),
+            },
+            "anyOf": [
+                {"required": ["number_density", "temperature"]},
+                {"required": ["length", "time"]},
+            ],
+            "additionalProperties": False,
+        }
+
+    # -- conversion of the case groups ------------------------------------------------
+
+    def to_si_group(self, name: str, data: dict[str, Any]) -> dict[str, Any]:
+        """Return a normalized mapping of the group ``name`` in SI units."""
+        return _GROUP_MAPPERS.get(name, lambda value, _norm, _to_si: value)(
+            data, self, True
+        )
+
+    def to_si_species(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Return a normalized mapping of one species in SI units."""
+        return _map_species(data, self, True)
+
+    def from_si_case(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Return the SI file form ``params`` written in normalized units."""
+        out = dict(params)
+        for name in ("domain", "timing", "field_bcs"):
+            if isinstance(out.get(name), dict):
+                out[name] = _GROUP_MAPPERS[name](out[name], self, False)
+        if isinstance(out.get("species"), Sequence):
+            out["species"] = [
+                _map_species(s, self, False) if isinstance(s, dict) else s
+                for s in out["species"]
+            ]
+        return out
+
+
+def _scale_quantity(value: Any, factor: float) -> Any:
+    """Multiply plain normalized numbers by ``factor``; leave explicit-unit values as SI."""
+    if value is None or isinstance(value, bool):
+        return value
+    if is_quantity(value):
+        return value
+    if isinstance(value, numbers.Real):
+        return float(value) * factor
+    if isinstance(value, str):
+        try:
+            quantity = parse_quantity(value)
+        except (TypeError, ValueError):
+            return value
+        import astropy.units as u  # noqa: PLC0415
+
+        if quantity.unit == u.dimensionless_unscaled:
+            return float(quantity.value) * factor
+        return value
+    if isinstance(value, (list, tuple)):
+        return [_scale_quantity(item, factor) for item in value]
+    return value
+
+
+def _unscale_quantity(value: Any, factor: float, unit: str) -> Any:
+    """Return an SI file-form quantity divided by ``factor`` as a plain number."""
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, (list, tuple)):
+        return [_unscale_quantity(item, factor, unit) for item in value]
+    if isinstance(value, str) or is_quantity(value):
+        number = float(to_unit(value, unit))
+    elif isinstance(value, numbers.Real):
+        number = float(value)
+    else:
+        return value
+    return number / factor
+
+
+def _map_quantity(value: Any, factor: float, unit: str, to_si: bool) -> Any:
+    if to_si:
+        return _scale_quantity(value, factor)
+    return _unscale_quantity(value, factor, unit)
+
+
+def _map_waveform(
+    waveform: Any, value_factor: float, time_factor: float, frequency_factor: float
+) -> Any:
+    if not isinstance(waveform, dict):
+        return waveform
+    out = dict(waveform)
+    for key in ("amplitude", "level", "start", "end"):
+        if key in out:
+            out[key] = _scale_quantity(out[key], value_factor)
+    if "frequency" in out:
+        out["frequency"] = _scale_quantity(out["frequency"], frequency_factor)
+    for key in ("t_start", "t_end"):
+        if key in out:
+            out[key] = _scale_quantity(out[key], time_factor)
+    if isinstance(out.get("components"), list):
+        out["components"] = [
+            _map_waveform(item, value_factor, time_factor, frequency_factor)
+            if isinstance(item, dict)
+            else item
+            for item in out["components"]
+        ]
+    return out
+
+
+def _map_face(face: Any, face_type: str, norm: Normalization, to_si: bool) -> Any:
+    """Scale one field face value (bare, value, waveform, func or profile)."""
+    unit = _FACE_UNITS[face_type]
+    value_scale = norm.potential if face_type == "dirichlet" else norm.electric_field
+    if to_si:
+        value_factor, time_factor, frequency_factor = (
+            value_scale,
+            norm.plasma_period,
+            1.0 / norm.plasma_period,
+        )
+
+        def scalar(value: Any) -> Any:
+            return _scale_quantity(value, value_scale)
+
+    else:
+        value_factor, time_factor, frequency_factor = (
+            1.0 / value_scale,
+            1.0 / norm.plasma_period,
+            norm.plasma_period,
+        )
+
+        def scalar(value: Any) -> Any:
+            return _unscale_quantity(value, value_scale, unit)
+
+    if not isinstance(face, dict):
+        return scalar(face)
+    out = dict(face)
+    if "value" in out:
+        out["value"] = scalar(out["value"])
+    if "waveform" in out:
+        out["waveform"] = _map_waveform(
+            out["waveform"], value_factor, time_factor, frequency_factor
+        )
+    return out
+
+
+def _map_field_bcs(
+    data: dict[str, Any], norm: Normalization, to_si: bool
+) -> dict[str, Any]:
+    """Scale the Dirichlet/Neumann values, waveforms and frequencies of field boundaries."""
+    out: dict[str, Any] = {}
+    for axis, entry in data.items():
+        if not isinstance(entry, dict):
+            out[axis] = entry
+            continue
+        item = dict(entry)
+        axis_type = item.get("type")
+        if axis_type is None:
+            for side in ("min", "max"):
+                face = item.get(side)
+                if isinstance(face, dict) and "type" in face:
+                    axis_type = face["type"]
+                    break
+        if axis_type == "periodic" or axis_type is None:
+            out[axis] = item
+            continue
+        if axis_type == "axis":
+            for side in ("min", "max"):
+                face = item.get(side)
+                if isinstance(face, dict):
+                    face_type = face.get("type")
+                    if face_type in _FACE_UNITS:
+                        item[side] = _map_face(face, face_type, norm, to_si)
+            out[axis] = item
+            continue
+        if axis_type in _FACE_UNITS:
+            for side in ("min", "max"):
+                face = item.get(side)
+                if face is None:
+                    continue
+                if isinstance(face, dict):
+                    if face.get("type") == "axis":
+                        continue
+                    face_type = face.get("type", axis_type)
+                else:
+                    face_type = axis_type
+                if face_type in _FACE_UNITS:
+                    item[side] = _map_face(face, face_type, norm, to_si)
+        out[axis] = item
+    return out
+
+
+def _map_domain(
+    data: dict[str, Any], norm: Normalization, to_si: bool
+) -> dict[str, Any]:
+    out = dict(data)
+    for key in ("lower_bound", "upper_bound"):
+        if key in out:
+            out[key] = _map_quantity(out[key], norm.debye_length, "m", to_si)
+    return out
+
+
+def _map_timing(
+    data: dict[str, Any], norm: Normalization, to_si: bool
+) -> dict[str, Any]:
+    out = dict(data)
+    for key in ("dt", "t_start", "t_end"):
+        if key in out:
+            out[key] = _map_quantity(out[key], norm.plasma_period, "s", to_si)
+    return out
+
+
+def _map_distribution(
+    data: dict[str, Any], norm: Normalization, to_si: bool
+) -> dict[str, Any]:
+    out = dict(data)
+    if "drift" in out:
+        out["drift"] = _map_quantity(out["drift"], norm.velocity, "m/s", to_si)
+    if "temperatures" in out:
+        out["temperatures"] = _map_quantity(
+            out["temperatures"], norm.reference_temperature, "J", to_si
+        )
+    if "spread" in out:
+        out["spread"] = _map_quantity(out["spread"], norm.velocity, "m/s", to_si)
+    if "temperature" in out:
+        out["temperature"] = _map_quantity(
+            out["temperature"], norm.reference_temperature, "J", to_si
+        )
+    if "knots" in out:
+        out["knots"] = _map_quantity(out["knots"], norm.velocity, "m/s", to_si)
+    if "values" in out and out.get("kind") == "tabulated":
+        # the speed PDF is a density in velocity: its values scale inversely with velocity
+        factor = 1.0 / norm.velocity if to_si else norm.velocity
+        out["values"] = _scale_quantity(out["values"], factor)
+    return out
+
+
+def _map_loading(
+    data: dict[str, Any], norm: Normalization, to_si: bool
+) -> dict[str, Any]:
+    out = dict(data)
+    if "drift" in out:
+        out["drift"] = _map_quantity(out["drift"], norm.velocity, "m/s", to_si)
+    if "temperatures" in out:
+        out["temperatures"] = _map_quantity(
+            out["temperatures"], norm.reference_temperature, "J", to_si
+        )
+    if isinstance(out.get("distribution"), dict):
+        out["distribution"] = _map_distribution(out["distribution"], norm, to_si)
+    return out
+
+
+def _map_species(
+    data: dict[str, Any], norm: Normalization, to_si: bool
+) -> dict[str, Any]:
+    out = dict(data)
+    if "number_density" in out:
+        out["number_density"] = _map_quantity(
+            out["number_density"], norm.reference_density, "m^-3", to_si
+        )
+    if "temperature" in out:
+        out["temperature"] = _map_quantity(
+            out["temperature"], norm.reference_temperature, "J", to_si
+        )
+    if isinstance(out.get("loading"), dict):
+        out["loading"] = _map_loading(out["loading"], norm, to_si)
+    return out
+
+
+_GROUP_MAPPERS = {
+    "domain": _map_domain,
+    "timing": _map_timing,
+    "field_bcs": _map_field_bcs,
+}
