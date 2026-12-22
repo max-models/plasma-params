@@ -268,7 +268,7 @@ def test_field_file_form_with_mixed_faces_values_and_profiles():
         (
             {"x": {"type": "dirichlet", "min": {}, "max": 0}},
             ValueError,
-            "value, func or profile",
+            "value, func, profile or waveform",
         ),
     ],
 )

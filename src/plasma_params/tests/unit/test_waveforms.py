@@ -134,11 +134,34 @@ def test_evaluate_shapes_and_non_finite_times():
     assert math.isnan(MultiFrequency([RF(1.0, 1.0)]).evaluate(t=math.nan))
     assert math.isnan(Ramp(0.0, 1.0, 0.0, 1.0).evaluate(t=math.nan))
     assert Pulse(1.0, 0.0, 1.0).evaluate(t=math.inf) == 0.0
+    assert math.isnan(Pulse(1.0, 0.0, 1.0).evaluate(t=math.nan))
+    pulse_mixed = Pulse(7.0, 0.0, 1.0).evaluate(t=np.array([0.5, math.nan, -1.0]))
+    assert pulse_mixed[0] == 7.0 and math.isnan(pulse_mixed[1])
+    assert pulse_mixed[2] == 0.0
     assert Ramp(0.0, 1.0, 0.0, 1.0).evaluate(t=math.inf) == 1.0
     # t=None evaluates at 0
     assert DCRF(1.0, 2.0, 1.0, 0.0).evaluate() == pytest.approx(1.0)
     assert Pulse(1.0, 0.0, 1.0).evaluate() == 1.0
     assert Pulse(1.0, 1.0, 2.0).evaluate() == 0.0
+
+
+@pytest.mark.parametrize(
+    ("waveform", "time_dependent"),
+    [
+        (DC(level=1.0), False),
+        (RF(amplitude=2.0, frequency=3.0, phase=0.5), True),
+        (DCRF(level=1.0, amplitude=2.0, frequency=3.0), True),
+        (MultiFrequency([RF(amplitude=2.0, frequency=3.0)]), True),
+        (Pulse(amplitude=2.0, t_start=0.0, t_end=1.0), True),
+        (Ramp(start=0.0, end=1.0, t_start=0.0, t_end=1.0), True),
+    ],
+)
+def test_time_dependence(waveform, time_dependent):
+    assert waveform.is_time_dependent is time_dependent
+    assert Dirichlet(waveform).is_time_dependent is time_dependent
+    assert Neumann(waveform).is_time_dependent is time_dependent
+    if not time_dependent:
+        assert not Dirichlet(waveform).is_time_dependent
 
 
 @pytest.mark.parametrize("cls", [DC, RF, DCRF, MultiFrequency, Pulse, Ramp])
@@ -155,6 +178,67 @@ def test_equality_and_hash_compare_by_fields(cls):
     assert sample == other and hash(sample) == hash(other)
     assert len({sample, other}) == 1
     assert sample != object()
+
+
+def test_equality_and_hash_compare_each_field():
+    samples = [
+        (DC(level=1.0), [DC(level=2.0)], (1.0,)),
+        (
+            RF(amplitude=2.0, frequency=3.0, phase=0.5),
+            [
+                RF(amplitude=2.5, frequency=3.0, phase=0.5),
+                RF(amplitude=2.0, frequency=4.0, phase=0.5),
+                RF(amplitude=2.0, frequency=3.0, phase=0.6),
+            ],
+            (2.0, 3.0, 0.5),
+        ),
+        (
+            DCRF(level=1.0, amplitude=2.0, frequency=3.0, phase=0.5),
+            [
+                DCRF(level=1.5, amplitude=2.0, frequency=3.0, phase=0.5),
+                DCRF(level=1.0, amplitude=2.5, frequency=3.0, phase=0.5),
+                DCRF(level=1.0, amplitude=2.0, frequency=4.0, phase=0.5),
+                DCRF(level=1.0, amplitude=2.0, frequency=3.0, phase=0.6),
+            ],
+            (1.0, 2.0, 3.0, 0.5),
+        ),
+        (
+            Pulse(amplitude=2.0, t_start=0.0, t_end=1.0),
+            [
+                Pulse(amplitude=2.5, t_start=0.0, t_end=1.0),
+                Pulse(amplitude=2.0, t_start=-0.5, t_end=1.0),
+                Pulse(amplitude=2.0, t_start=0.0, t_end=2.0),
+            ],
+            (2.0, 0.0, 1.0),
+        ),
+        (
+            Ramp(start=0.0, end=1.0, t_start=0.0, t_end=1.0),
+            [
+                Ramp(start=0.5, end=1.0, t_start=0.0, t_end=1.0),
+                Ramp(start=0.0, end=2.0, t_start=0.0, t_end=1.0),
+                Ramp(start=0.0, end=1.0, t_start=-0.5, t_end=1.0),
+                Ramp(start=0.0, end=1.0, t_start=0.0, t_end=2.0),
+            ],
+            (0.0, 1.0, 0.0, 1.0),
+        ),
+    ]
+    for sample, different, fields in samples:
+        assert hash(sample) == hash(fields)
+        assert sample == type(sample)(**sample.__dict__)
+        for other in different:
+            assert sample != other
+            assert hash(sample) != hash(other)
+    multi = MultiFrequency([RF(1.0, 2.0, 3.0), RF(4.0, 5.0)])
+    assert hash(multi) == hash((multi.components,))
+    changed = [
+        MultiFrequency([RF(1.5, 2.0, 3.0), RF(4.0, 5.0)]),
+        MultiFrequency([RF(1.0, 2.5, 3.0), RF(4.0, 5.0)]),
+        MultiFrequency([RF(1.0, 2.0, 3.5), RF(4.0, 5.0)]),
+        MultiFrequency([RF(1.0, 2.0, 3.0), RF(4.5, 5.0)]),
+        MultiFrequency([RF(1.0, 2.0, 3.0)]),
+    ]
+    for other in changed:
+        assert multi != other and hash(multi) != hash(other)
 
 
 def test_waveforms_round_trip_through_the_file_form():
@@ -227,6 +311,11 @@ def test_waveforms_round_trip_through_the_file_form():
 def test_waveform_file_form_errors():
     with pytest.raises(ValueError, match="needs a kind"):
         Waveform.from_dict({"amplitude": 1.0, "frequency": 1.0})
+    for kind in ([], {}, 1, True):
+        with pytest.raises(ValueError, match="kind"):
+            Waveform.from_dict({"kind": kind})
+    with pytest.raises(ValueError, match="kind"):
+        RF.from_dict({"kind": [], "amplitude": 1.0, "frequency": 1.0})
     with pytest.raises(ValueError, match="unknown waveform kind 'sawtooth'"):
         Waveform.from_dict({"kind": "sawtooth"})
     with pytest.raises(ValueError, match="unknown parameter"):
@@ -281,10 +370,11 @@ def test_waveform_parameter_ranges_and_multi_frequency_errors():
         DCRF(level=0.0, amplitude=1.0, frequency=0.0)
     with pytest.raises(ValueError, match="frequency"):
         MultiFrequency([{"amplitude": 1.0, "frequency": 0.0}])
-    with pytest.raises(ValueError, match="t_end > t_start"):
-        Pulse(amplitude=1.0, t_start=1.0, t_end=1.0)
-    with pytest.raises(ValueError, match="t_end > t_start"):
-        Ramp(start=0.0, end=1.0, t_start=2.0, t_end=1.0)
+    for t_start, t_end in [(1.0, 1.0), (2.0, 1.0)]:
+        with pytest.raises(ValueError, match="t_end > t_start"):
+            Pulse(amplitude=1.0, t_start=t_start, t_end=t_end)
+        with pytest.raises(ValueError, match="t_end > t_start"):
+            Ramp(start=0.0, end=1.0, t_start=t_start, t_end=t_end)
     with pytest.raises(ValueError, match="at least one component"):
         MultiFrequency([])
     with pytest.raises(ValueError, match="unknown parameter"):
@@ -334,29 +424,63 @@ def _waveform_case(face):
     )
 
 
-def test_capabilities_name_the_supported_waveforms():
-    wave = Dirichlet(RF(amplitude=1.0, frequency=1.0))
-    assert value_kind(wave.value) == "waveform"
-    assert "waveform" in Capabilities(code="any").field_values
-    assert Capabilities(code="any").problems(_waveform_case(wave)) == []
+@pytest.mark.parametrize(
+    ("waveform", "kind"),
+    [
+        (DC(1.0), "dc"),
+        (RF(amplitude=1.0, frequency=1.0), "rf"),
+        (DCRF(level=1.0, amplitude=1.0, frequency=1.0), "dcrf"),
+        (MultiFrequency([RF(1.0, 1.0)]), "multi_frequency"),
+        (Pulse(1.0, 0.0, 1.0), "pulse"),
+        (Ramp(0.0, 1.0, 0.0, 1.0), "ramp"),
+    ],
+)
+def test_capabilities_name_the_supported_waveforms(waveform, kind):
+    wave = Dirichlet(waveform)
+    assert value_kind(waveform) == "waveform"
+    default = Capabilities(code="any")
+    assert "waveform" in default.field_values
+    assert default.waveforms == (
+        "dc",
+        "rf",
+        "dcrf",
+        "multi_frequency",
+        "pulse",
+        "ramp",
+    )
+    assert default.problems(_waveform_case(wave)) == []
 
     code = Capabilities(code="rf only", waveforms=("dc", "rf"))
     assert code.waveforms == ("dc", "rf")
-    assert code.problems(_waveform_case(Dirichlet(DC(1.0)))) == []
-    assert code.problems(_waveform_case(wave)) == []
-    assert code.problems(_waveform_case(Dirichlet(Pulse(1.0, 0.0, 1.0)))) == [
-        "field boundary x/min: a pulse waveform",
-        "field boundary x/max: a pulse waveform",
-    ]
-    with pytest.raises(ValueError, match=r"waveforms: unknown \['sawtooth'\]"):
-        Capabilities(code="x", waveforms=("sawtooth",))
+    if kind in ("dc", "rf"):
+        assert code.problems(_waveform_case(wave)) == []
+    else:
+        assert code.problems(_waveform_case(wave)) == [
+            f"field boundary x/min: a {kind} waveform",
+            f"field boundary x/max: a {kind} waveform",
+        ]
 
     no_waveform = Capabilities(code="static", field_values="constant")
-    assert no_waveform.problems(_waveform_case(Dirichlet(DC(1.0)))) == [
-        "field boundary x/min: a value given as waveform",
-        "field boundary x/max: a value given as waveform",
-    ]
     assert no_waveform.problems(_waveform_case(wave)) == [
         "field boundary x/min: a value given as waveform",
         "field boundary x/max: a value given as waveform",
     ]
+
+
+def test_capabilities_refuse_unknown_and_non_string_names():
+    with pytest.raises(ValueError, match=r"waveforms: unknown \['sawtooth'\]"):
+        Capabilities(code="x", waveforms=("sawtooth",))
+    for kwargs in [
+        {"waveforms": None},
+        {"waveforms": {}},
+        {"waveforms": ("dc", 1)},
+        {"waveforms": "sawtooth"},
+        {"field_values": None},
+        {"field_values": {}},
+        {"coordinates": 1},
+        {"particle_bcs": None},
+        {"ndim": None},
+        {"ndim": {"x": 2}},
+    ]:
+        with pytest.raises(ValueError):
+            Capabilities(code="x", **kwargs)

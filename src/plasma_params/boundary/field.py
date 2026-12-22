@@ -78,7 +78,7 @@ class FieldBoundaryCondition(Params):
         )
 
     def to_dict(self) -> ConfigDict:
-        """Return ``{"value": "5000 V"}``, ``{"func": {...}}`` or ``{"profile": {...}}``."""
+        """Return a face value: ``{"value": ...}`` or a func, profile or waveform mapping."""
         side = value_to_dict(self.value, self.default_unit)
         return side if isinstance(side, dict) else {"value": side}
 
@@ -158,7 +158,7 @@ def _side_from_dict(axis: str, side: str, axis_type: str, item: ConfigValue) -> 
         )
     if not item:
         raise ValueError(
-            f"field boundary '{axis}/{side}': give one of value, func or profile"
+            f"field boundary '{axis}/{side}': give one of value, func, profile or waveform"
         )
     return _SIDE_TYPES[side_type](item)
 

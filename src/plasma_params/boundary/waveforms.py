@@ -100,6 +100,11 @@ class Waveform:
                 raise ValueError(
                     f"a waveform needs a kind, one of {list(WAVEFORM_KINDS)}"
                 )
+            if not isinstance(kind, str):
+                raise ValueError(
+                    f"a waveform kind is a string, one of {list(WAVEFORM_KINDS)}, "
+                    f"got {kind!r}"
+                )
             waveform_type = _WAVEFORMS.get(kind)
             if waveform_type is None:
                 raise ValueError(
@@ -107,6 +112,8 @@ class Waveform:
                 )
             return waveform_type.from_dict(params)
         kind = params.get("kind", cls.kind)
+        if not isinstance(kind, str):
+            raise ValueError(f"a {cls.kind} waveform kind is a string, got {kind!r}")
         if kind != cls.kind:
             raise ValueError(
                 f"a {cls.kind} waveform has kind {cls.kind!r}, got {kind!r}"
@@ -362,6 +369,7 @@ class Pulse(Waveform):
             values = np.where(
                 (time >= self.t_start) & (time < self.t_end), self.amplitude, 0.0
             )
+            values = np.where(np.isnan(time), np.nan, values)
         return _result(values, time.shape == ())
 
     def _scaled(self, factor: float) -> Pulse:
