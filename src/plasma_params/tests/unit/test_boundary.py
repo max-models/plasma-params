@@ -167,7 +167,7 @@ def test_the_value_forms_of_a_mapping():
     )
     assert isinstance(func, SpaceFunction) and func.unit == "V/m"
     assert func.evaluate(x=2.0) == pytest.approx(2000.0)
-    with pytest.raises(ValueError, match="one of value, func or profile"):
+    with pytest.raises(ValueError, match="one of value, func, profile or waveform"):
         boundary_value({"value": 1, "func": {}}, "V")
 
 
@@ -268,7 +268,7 @@ def test_field_file_form_with_mixed_faces_values_and_profiles():
         (
             {"x": {"type": "dirichlet", "min": {}, "max": 0}},
             ValueError,
-            "value, func or profile",
+            "value, func, profile or waveform",
         ),
     ],
 )

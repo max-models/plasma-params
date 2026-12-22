@@ -15,18 +15,25 @@ every feature of the case the code lacks.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from numbers import Integral
 from typing import TYPE_CHECKING, Any
 
-from plasma_params.boundary import FaceProfile, ParticleBC, SpaceFunction
+from plasma_params.boundary import (
+    WAVEFORM_KINDS,
+    FaceProfile,
+    ParticleBC,
+    SpaceFunction,
+    Waveform,
+)
 from plasma_params.boundary.values import SIDES
 
 if TYPE_CHECKING:
     from plasma_params.case import Case
 
 FIELD_BC_TYPES = ("dirichlet", "neumann", "periodic")
-FIELD_VALUE_KINDS = ("constant", "expression", "profile")
+FIELD_VALUE_KINDS = ("constant", "expression", "profile", "waveform")
 
 
 class UnsupportedError(ValueError):
@@ -41,7 +48,9 @@ class UnsupportedError(ValueError):
 
 
 def value_kind(value: Any) -> str:
-    """Return the kind of a boundary value: ``"constant"``, ``"expression"`` or ``"profile"``."""
+    """Return the kind of a boundary value: constant, expression, profile or waveform."""
+    if isinstance(value, Waveform):
+        return "waveform"
     if isinstance(value, SpaceFunction):
         return "expression"
     if isinstance(value, FaceProfile):
@@ -49,8 +58,43 @@ def value_kind(value: Any) -> str:
     return "constant"
 
 
-def _tuple(value: Iterable[Any]) -> tuple[Any, ...]:
-    return (value,) if isinstance(value, (str, int)) else tuple(value)
+def _names(value: Any, name: str) -> tuple[str, ...]:
+    """Return a name or a sequence of names as a tuple of strings."""
+    if isinstance(value, str):
+        items: tuple[Any, ...] = (value,)
+    elif isinstance(value, (Mapping, bytes, bytearray)) or value is None:
+        raise ValueError(f"{name}: a name or a sequence of names, got {value!r}")
+    else:
+        try:
+            items = tuple(value)
+        except TypeError as error:
+            raise ValueError(
+                f"{name}: a name or a sequence of names, got {value!r}"
+            ) from error
+    for item in items:
+        if not isinstance(item, str):
+            raise ValueError(f"{name}: names are strings, got {item!r}")
+    return tuple(items)
+
+
+def _integers(value: Any, name: str) -> tuple[int, ...]:
+    """Return a whole number or a sequence of them as a tuple of ints."""
+    if isinstance(value, bool):
+        raise ValueError(f"{name}: whole numbers, got {value!r}")
+    if isinstance(value, Integral):
+        return (int(value),)
+    if isinstance(value, (Mapping, bytes, bytearray, str)) or value is None:
+        raise ValueError(f"{name}: whole numbers, got {value!r}")
+    try:
+        items = tuple(value)
+    except TypeError as error:
+        raise ValueError(f"{name}: whole numbers, got {value!r}") from error
+    converted = []
+    for item in items:
+        if isinstance(item, bool) or not isinstance(item, Integral):
+            raise ValueError(f"{name}: whole numbers, got {item!r}")
+        converted.append(int(item))
+    return tuple(converted)
 
 
 @dataclass(frozen=True)
@@ -59,7 +103,8 @@ class Capabilities:
 
     ``ndim`` and ``nvel`` are the numbers of axes and velocity components, ``coordinates``,
     ``field_bcs`` (dirichlet, neumann, periodic), ``field_values`` (constant, expression,
-    profile) and ``particle_bcs`` (the `ParticleBC` names) the kinds it takes;
+    profile, waveform), ``waveforms`` (the `Waveform` kinds: dc, rf, dcrf, multi_frequency,
+    pulse, ramp) and ``particle_bcs`` (the `ParticleBC` names) the kinds it takes;
     ``time_dependent_fields``, ``quiet_start``, ``perturbations``, ``jitter`` and
     ``custom_species`` (a species without a particle) switch features.
     """
@@ -70,6 +115,7 @@ class Capabilities:
     coordinates: tuple[str, ...] = ("cartesian", "cylindrical")
     field_bcs: tuple[str, ...] = FIELD_BC_TYPES
     field_values: tuple[str, ...] = FIELD_VALUE_KINDS
+    waveforms: tuple[str, ...] = WAVEFORM_KINDS
     time_dependent_fields: bool = True
     particle_bcs: tuple[str, ...] = field(
         default_factory=lambda: tuple(bc.value for bc in ParticleBC)
@@ -81,16 +127,18 @@ class Capabilities:
 
     def __post_init__(self) -> None:
         """Store the lists as tuples and check the names."""
-        for name in ("ndim", "nvel", "coordinates", "field_bcs", "field_values"):
-            object.__setattr__(self, name, _tuple(getattr(self, name)))
-        object.__setattr__(
-            self,
-            "particle_bcs",
-            tuple(ParticleBC(bc).value for bc in _tuple(self.particle_bcs)),
+        for name in ("ndim", "nvel"):
+            object.__setattr__(self, name, _integers(getattr(self, name), name))
+        for name in ("coordinates", "field_bcs", "field_values", "waveforms"):
+            object.__setattr__(self, name, _names(getattr(self, name), name))
+        particle_bcs = tuple(
+            ParticleBC(bc).value for bc in _names(self.particle_bcs, "particle_bcs")
         )
+        object.__setattr__(self, "particle_bcs", particle_bcs)
         for name, known in (
             ("field_bcs", FIELD_BC_TYPES),
             ("field_values", FIELD_VALUE_KINDS),
+            ("waveforms", WAVEFORM_KINDS),
         ):
             unknown = sorted(set(getattr(self, name)) - set(known))
             if unknown:
@@ -131,6 +179,11 @@ class Capabilities:
                     kind = value_kind(bc.value)
                     if kind not in self.field_values:
                         problems.append(f"{face}: a value given as {kind}")
+                    if (
+                        isinstance(bc.value, Waveform)
+                        and bc.value.kind not in self.waveforms
+                    ):
+                        problems.append(f"{face}: a {bc.value.kind} waveform")
                     if bc.is_time_dependent and not self.time_dependent_fields:
                         problems.append(f"{face}: a time-dependent value")
         problems += self._particle_bc_problems(case.particle_bcs, "")

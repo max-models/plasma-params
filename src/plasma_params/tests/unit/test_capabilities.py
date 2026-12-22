@@ -117,6 +117,7 @@ def test_species_features():
     [
         ({"field_bcs": ("robin",)}, r"field_bcs: unknown \['robin'\]"),
         ({"field_values": ("table",)}, r"field_values: unknown \['table'\]"),
+        ({"waveforms": ("sawtooth",)}, r"waveforms: unknown \['sawtooth'\]"),
         ({"particle_bcs": ("absorb",)}, "absorb"),
     ],
 )

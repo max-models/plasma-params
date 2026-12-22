@@ -8,6 +8,9 @@ import pytest
 jsonschema = pytest.importorskip("jsonschema")
 
 from plasma_params import (  # noqa: E402
+    DC,
+    DCRF,
+    RF,
     Case,
     DensityPerturbation,
     Dirichlet,
@@ -16,11 +19,14 @@ from plasma_params import (  # noqa: E402
     FieldBCs,
     InitialLoading,
     LoadingRegion,
+    MultiFrequency,
     Neumann,
     Output,
     ParticleBC,
     ParticleBCs,
     Periodic,
+    Pulse,
+    Ramp,
     RandomParams,
     Species,
     Timing,
@@ -59,6 +65,14 @@ OBJECTS = [
     Species("e-", particle_bcs={"x": {"max": "reflect"}}),
     Dirichlet(5 * u.kV),
     Dirichlet("100 * sin(2 * pi * 1e6 * t)"),
+    Dirichlet(DC(5.0)),
+    Dirichlet(RF(450.0, 13.56e6, 0.5)),
+    Dirichlet(DCRF(level=-20.0, amplitude=100.0, frequency=13.56e6)),
+    Dirichlet(
+        MultiFrequency([RF(450.0, 13.56e6), {"amplitude": 50.0, "frequency": 27.12e6}])
+    ),
+    Dirichlet(Pulse(1.0, t_start=0.0, t_end=1e-6)),
+    Dirichlet(Ramp(start=0.0, end=5.0, t_start=0.0, t_end=1e-6)),
     Neumann(PROFILE),
     Periodic(),
     FieldBCs(x=(Dirichlet(0.0), Neumann("1 kV/m")), y=Periodic()),
@@ -119,6 +133,20 @@ def test_the_schema_takes_the_file_form(obj):
         (FieldBCs, {"w": {"type": "periodic"}}),
         (FieldBCs, {"x": {"type": "dirichlet", "min": {"value": 0, "func": {}}}}),
         (Dirichlet, {"func": {"unit": "V"}}),
+        (Dirichlet, {"waveform": {"kind": "sawtooth"}}),
+        (Dirichlet, {"waveform": {"kind": "rf", "amplitude": 1.0}}),
+        (
+            Dirichlet,
+            {"waveform": {"kind": "rf", "amplitude": 1.0, "frequency": 1.0, "x": 1}},
+        ),
+        (
+            Dirichlet,
+            {"waveform": {"kind": "multi_frequency", "components": []}},
+        ),
+        (
+            Dirichlet,
+            {"waveform": {"kind": "pulse", "amplitude": 1.0, "t_start": 0.0}},
+        ),
         (ParticleBCs, {"x": "absorb"}),
         (ParticleBCs, {"x": {}}),
         (ParticleBCs, {"x": {"min": "kill", "side": "kill"}}),
