@@ -18,7 +18,7 @@ A code with its own groups (a `Domain` with a resolution) subclasses `Case` and 
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -32,7 +32,7 @@ from plasma_params.normalization import Normalization
 from plasma_params.output import Output
 from plasma_params.rng import RandomParams
 from plasma_params.scales import ResolutionIssue, ResolutionResult
-from plasma_params.schema import YAML_SCHEMA_HEADER
+from plasma_params.schema import SCHEMA_VERSION, YAML_SCHEMA_HEADER
 from plasma_params.species import Species
 from plasma_params.timing import Timing
 
@@ -112,6 +112,76 @@ def _assign_path(data: Any, path: str, value: Any) -> None:
                 f"path {path!r}: cannot step into {token!r} "
                 f"in a {type(current).__name__}"
             )
+
+
+#: the required and optional keys of the provenance mapping written by `Case.to_file`
+PROVENANCE_REQUIRED = ("code", "code_version", "plasma_params_version", "git_hash")
+PROVENANCE_OPTIONAL = ("date",)
+PROVENANCE_KEYS = (*PROVENANCE_REQUIRED, *PROVENANCE_OPTIONAL)
+
+
+def _check_date(value: str) -> None:
+    """Raise ValueError unless ``value`` is an ISO 8601 UTC date or datetime."""
+    from datetime import datetime, timedelta
+
+    text = value[:-1] + "+00:00" if value.endswith(("Z", "z")) else value
+    try:
+        stamp = datetime.fromisoformat(text)
+    except ValueError as error:
+        raise ValueError(
+            f"provenance date {value!r} is not ISO 8601, e.g. 2026-01-02T03:04:05Z"
+        ) from error
+    if stamp.tzinfo is None and len(text) == 10:
+        return  # a calendar date is taken as UTC
+    if stamp.tzinfo is None or stamp.utcoffset() != timedelta(0):
+        raise ValueError(
+            f"provenance date {value!r} must be in UTC (a trailing Z or +00:00)"
+        )
+
+
+def _check_provenance(provenance: Mapping[str, Any]) -> ConfigDict:
+    """Return the checked provenance mapping, preserving required keys then the date."""
+    if not isinstance(provenance, Mapping):
+        raise ValueError(f"provenance must be a mapping, got {provenance!r}")
+    unknown = sorted(set(provenance) - set(PROVENANCE_KEYS))
+    if unknown:
+        raise ValueError(
+            f"unknown provenance key(s) {unknown}; known: {list(PROVENANCE_KEYS)}"
+        )
+    missing = [key for key in PROVENANCE_REQUIRED if key not in provenance]
+    if missing:
+        raise ValueError(f"provenance misses required key(s) {missing}")
+    checked: ConfigDict = {}
+    for key in PROVENANCE_KEYS:
+        if key not in provenance:
+            continue
+        value = provenance[key]
+        if not isinstance(value, str) or not value:
+            raise ValueError(
+                f"provenance {key!r} must be a non-empty string, got {value!r}"
+            )
+        if key == "date":
+            _check_date(value)
+        checked[key] = value
+    return checked
+
+
+def _write_temporary(path: Path, text: str) -> Path:
+    """Write ``text`` to a temporary file next to ``path`` and return its path."""
+    import os
+    import tempfile
+
+    descriptor, name = tempfile.mkstemp(
+        dir=path.parent, prefix=f".{path.name}.", suffix=".tmp"
+    )
+    temporary = Path(name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(text)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+    return temporary
 
 
 @dataclass
@@ -447,7 +517,8 @@ class Case(Params):
     def json_schema(cls) -> ConfigDict:
         """Return the schema of the file form: each group's schema under its key."""
         properties: ConfigDict = {
-            name: group.json_schema() for name, group in cls.group_classes.items()
+            "schema_version": {"const": SCHEMA_VERSION},
+            **{name: group.json_schema() for name, group in cls.group_classes.items()},
         }
         if cls.group_classes["domain"] is Domain:
             properties["domain"] = {
@@ -460,17 +531,18 @@ class Case(Params):
             "title": "Case",
             "description": "The parameter groups of a run.",
             "properties": properties,
-            "required": ["domain"],
+            "required": ["schema_version", "domain"],
             "additionalProperties": False,
         }
 
     def to_dict(self) -> ConfigDict:
         """Return the configuration-file form: each group's, without the absent ones.
 
-        With a `Normalization`, the physical groups are written in its units (plain numbers);
-        a case without one is written in SI as before.
+        It starts with ``schema_version`` (the current version of the file form). With a
+        `Normalization`, the physical groups are written in its units (plain numbers); a
+        case without one is written in SI.
         """
-        params: ConfigDict = {}
+        params: ConfigDict = {"schema_version": SCHEMA_VERSION}
         for name in self.group_classes:
             group = getattr(self, name)
             if group is not None:
@@ -481,6 +553,28 @@ class Case(Params):
         if self.normalization is not None:
             params = self.normalization.from_si_case(params)
         return params
+
+    @classmethod
+    def from_dict(cls, params: ConfigDict) -> Case:
+        """Read the file form of the case: check and strip ``schema_version`` first.
+
+        A missing or unknown ``schema_version`` raises ``ValueError`` naming the version
+        found and the expected one.
+        """
+        if not isinstance(params, Mapping):
+            raise TypeError(f"Case needs a mapping, got {params!r}")
+        data = dict(params)
+        missing = object()
+        found = data.pop("schema_version", missing)
+        if found is missing:
+            raise ValueError(
+                f"missing schema_version: found missing, expected {SCHEMA_VERSION!r}"
+            )
+        if isinstance(found, bool) or found != SCHEMA_VERSION:
+            raise ValueError(
+                f"unknown schema_version: found {found!r}, expected {SCHEMA_VERSION!r}"
+            )
+        return super().from_dict(data)
 
     def replace(self, path: str, value: Any) -> Case:
         """Return a new case with the parameter at the dotted ``path`` set to ``value``.
@@ -502,19 +596,53 @@ class Case(Params):
         except TypeError as error:
             raise TypeError(f"path {path!r}: {error}") from error
 
-    def to_file(self, path: str | Path) -> Path:
+    def to_file(
+        self, path: str | Path, provenance: Mapping[str, Any] | None = None
+    ) -> Path:
         """Write the case to the YAML file ``path`` and return it.
 
-        The file starts with ``# yaml-language-server: $schema=case.schema.json`` so an
-        editor with the YAML language server completes the keys when the schema is saved
-        next to it (``python -m plasma_params.schema Case > case.schema.json``).
+        The file starts with :data:`plasma_params.schema.YAML_SCHEMA_HEADER`, pointing at
+        the published schema, and starts its data with ``schema_version``. With
+        ``provenance``, a mapping of run metadata, write it in the sibling
+        ``<stem>.provenance.yaml``: required keys ``code``, ``code_version``,
+        ``plasma_params_version`` and ``git_hash``, optional ``date`` (ISO 8601, UTC); all
+        values are strings. Invalid provenance raises ``ValueError`` before any file is
+        written.
         """
+        import os
+
         import yaml
 
         path = Path(path)
+        text = (
+            f"{YAML_SCHEMA_HEADER}\n{yaml.safe_dump(self.to_dict(), sort_keys=False)}"
+        )
+        checked = None if provenance is None else _check_provenance(provenance)
+        provenance_path = (
+            None if checked is None else path.with_name(f"{path.stem}.provenance.yaml")
+        )
         path.parent.mkdir(parents=True, exist_ok=True)
-        text = yaml.safe_dump(self.to_dict(), sort_keys=False)
-        path.write_text(f"{YAML_SCHEMA_HEADER}\n{text}", encoding="utf-8")
+        case_tmp = _write_temporary(path, text)
+        provenance_tmp = None
+        try:
+            if checked is not None:
+                assert provenance_path is not None
+                provenance_tmp = _write_temporary(
+                    provenance_path, yaml.safe_dump(checked, sort_keys=False)
+                )
+                os.replace(provenance_tmp, provenance_path)
+            os.replace(case_tmp, path)
+        except BaseException:
+            case_tmp.unlink(missing_ok=True)
+            if provenance_tmp is not None:
+                provenance_tmp.unlink(missing_ok=True)
+            if (
+                checked is not None
+                and provenance_path is not None
+                and (provenance_path.is_file() or provenance_path.is_symlink())
+            ):
+                provenance_path.unlink(missing_ok=True)
+            raise
         return path
 
     @classmethod

@@ -1,10 +1,11 @@
-# yaml-language-server: $schema=case.schema.json
+# yaml-language-server: $schema=https://max-models.github.io/plasma-params/case.schema.json
 # Collisionless sheath: a 1D hydrogen plasma (n = 1e16 m^-3, T_e = 3 eV, cold ions)
 # between grounded absorbing walls 1 cm apart (77.7 electron Debye lengths, 257 nodes,
 # dx = 0.30 lambda_D, dt = 0.1 / omega_pe, 8000 steps = 3 ion plasma periods).
 # Expected result: the plasma floats positive with respect to the grounded walls; the wall
 # sheath drop approaches e |phi| / (k_B T_e) = 0.5 ln(m_i / (2 pi m_e)) = 2.84 for cold
 # ions (about 8.5 V for T_e = 3 eV) and the ion flux the Bohm flux n sqrt(T_e / m_i).
+schema_version: 1
 domain:
   ndim: 1
   lower_bound:

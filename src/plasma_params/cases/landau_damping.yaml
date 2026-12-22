@@ -1,10 +1,11 @@
-# yaml-language-server: $schema=case.schema.json
+# yaml-language-server: $schema=https://max-models.github.io/plasma-params/case.schema.json
 # Landau damping: a 5 % density perturbation (mode 1) excites a Langmuir wave in a
 # 1D periodic electron plasma with cold neutralizing protons, at k lambda_D = 0.5
 # (lambda_D = 0.743 mm, box 9.342 mm, 64 cells, dx = 0.196 lambda_D, dt = 0.1 / omega_pe).
 # Expected result: the wave oscillates at omega_r = 1.416 omega_pe and damps at
 # gamma = -0.153 omega_pe (the kinetic dispersion root at k lambda_D = 0.5), so the
 # electric field energy decays as exp(-2 |gamma| t) = exp(-0.306 omega_pe t).
+schema_version: 1
 domain:
   ndim: 1
   lower_bound:

@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://max-models.github.io/plasma-params/case.schema.json
 # Two counter-streaming electron beams in a doubly periodic box over cold protons: the
 # two-stream case of the picnic-SAPIC comparison (studies, code_to_code_benchmarks/sapic,
 # "two_stream"), with two changes so that every code reads it from the shared groups: the
@@ -6,6 +7,7 @@
 # 1.97e13 m^-3 of electrons in all: omega_pe = 2.50e8 rad/s, dt = 0.1 / omega_pe; each beam
 # drifts at 1e7 m/s along x with a thermal spread of 5e5 m/s (1.42 eV). As in the comparison,
 # the cells are 7.8 thermal Debye lengths: the beams' k v_0, not lambda_D, sets the scale.
+schema_version: 1
 domain:
   ndim: 2
   lower_bound: [0.0, 0.0]

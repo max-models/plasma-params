@@ -69,7 +69,7 @@ if TYPE_CHECKING:
     from plasma_params.particles import Particle, particle
     from plasma_params.rng import Generator, RandomParams
     from plasma_params.scan import Scan
-    from plasma_params.schema import validate
+    from plasma_params.schema import SCHEMA_VERSION, validate
     from plasma_params.species import Species
     from plasma_params.summary import CaseSummary
     from plasma_params.timing import Timing
@@ -121,6 +121,7 @@ _MODULES = {
     "Generator": "rng",
     "RandomParams": "rng",
     "validate": "schema",
+    "SCHEMA_VERSION": "schema",
     "Scan": "scan",
     "Species": "species",
     "Timing": "timing",
@@ -161,6 +162,7 @@ __all__ = [
     "RF",
     "RandomParams",
     "Ramp",
+    "SCHEMA_VERSION",
     "Scan",
     "Species",
     "SpaceFunction",

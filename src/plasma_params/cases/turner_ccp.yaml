@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=case.schema.json
+# yaml-language-server: $schema=https://max-models.github.io/plasma-params/case.schema.json
 # Turner et al. (2013) capacitively coupled plasma benchmark, case 1: a 1D3V helium
 # discharge between plane electrodes 6.7 cm apart, driven at x = 0 with 450 V at
 # 13.56 MHz (rf waveform) against a grounded electrode at x = 6.7 cm; 128 cells
@@ -9,6 +9,7 @@
 # Expected result: the full benchmark reaches periodic steady state after 1280 RF cycles
 # and its cycle-averaged ion density profile peaks at about 1.4e14 m^-3 (reference
 # Benchmark_A.csv of the ccp-benchmark set).
+schema_version: 1
 domain:
   ndim: 1
   lower_bound:

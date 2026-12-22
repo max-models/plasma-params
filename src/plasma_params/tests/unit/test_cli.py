@@ -115,7 +115,7 @@ def test_code_problems_print_and_exit_one(tmp_path, monkeypatch, capsys):
     [
         ("domain: [1, 2\n", "error:"),
         ("", "holds a mapping"),
-        ("domain: {ndim: 1, unknown_key: 2}\n", "unknown"),
+        ("schema_version: 1\ndomain: {ndim: 1, unknown_key: 2}\n", "unknown"),
     ],
 )
 def test_an_unreadable_or_invalid_case_exits_two(tmp_path, capsys, content, match):

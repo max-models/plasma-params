@@ -2,7 +2,7 @@
 
 import pytest
 
-from plasma_params import Case, Domain, Output
+from plasma_params import SCHEMA_VERSION, Case, Domain, Output
 from plasma_params.testing import assert_roundtrip
 
 
@@ -50,13 +50,23 @@ def test_bad_settings_are_refused(kwargs, error, match):
 
 def test_a_case_holds_the_output_group():
     case = Case.from_dict(
-        {"domain": {"ndim": 1}, "output": {"every": 5, "products": ["phi"]}}
+        {
+            "schema_version": SCHEMA_VERSION,
+            "domain": {"ndim": 1},
+            "output": {"every": 5, "products": ["phi"]},
+        }
     )
     assert case.output == Output(every=5, products=["phi"])
     assert case.to_dict()["output"] == {"every": 5, "products": ["phi"]}
     assert Case(domain=Domain()).output is None
     with pytest.raises(ValueError, match="unknown parameter"):
-        Case.from_dict({"domain": {"ndim": 1}, "output": {"evry": 5}})
+        Case.from_dict(
+            {
+                "schema_version": SCHEMA_VERSION,
+                "domain": {"ndim": 1},
+                "output": {"evry": 5},
+            }
+        )
 
 
 def test_every_product_has_its_own_interval_with_the_global_one_as_default():

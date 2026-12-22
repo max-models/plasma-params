@@ -14,7 +14,7 @@ their fields (the boundary conditions, `InitialLoading`, `Case`) override
 
 and a YAML file names it in its first line for the YAML language server of an editor::
 
-    # yaml-language-server: $schema=case.schema.json
+    # yaml-language-server: $schema=https://max-models.github.io/plasma-params/case.schema.json
 """
 
 from __future__ import annotations
@@ -31,8 +31,12 @@ from typing import Any
 #: the JSON Schema dialect of the schemas
 DIALECT = "https://json-schema.org/draft/2020-12/schema"
 
-#: the first line of a configuration file that names its schema to the YAML language server
-YAML_SCHEMA_HEADER = "# yaml-language-server: $schema=case.schema.json"
+#: the current version of the case file form
+SCHEMA_VERSION = 1
+
+#: the first line of a configuration file that names its published schema to the YAML
+#: language server
+YAML_SCHEMA_HEADER = "# yaml-language-server: $schema=https://max-models.github.io/plasma-params/case.schema.json"
 
 #: a physical value: a number in the field's unit, or a string with a unit
 QUANTITY: dict[str, Any] = {"anyOf": [{"type": "number"}, {"type": "string"}]}
