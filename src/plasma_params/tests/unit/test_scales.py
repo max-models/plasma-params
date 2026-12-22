@@ -9,6 +9,7 @@ from plasma_params.constants import (
     ELECTRON_MASS,
     ELECTRON_VOLT,
     ELEMENTARY_CHARGE,
+    SPEED_OF_LIGHT,
 )
 from plasma_params.scales import (
     ResolutionIssue,
@@ -389,12 +390,14 @@ def test_the_new_scales_agree_with_plasmapy():
             B * u.T, "e-", Vperp=1e6 * u.m / u.s, relativistic=False
         ).si.value,
         rel=1e-8,
+        abs=0.0,
     )
     assert gyroradius(1e6, ELEMENTARY_CHARGE, m_p.si.value, B) == pytest.approx(
         pp_gyroradius(
             B * u.T, "p+", Vperp=1e6 * u.m / u.s, relativistic=False
         ).si.value,
         rel=1e-8,
+        abs=0.0,
     )
     ln_lambda = coulomb_logarithm(
         temperature,
@@ -405,41 +408,45 @@ def test_the_new_scales_agree_with_plasmapy():
         m_p.si.value,
     )
     assert ln_lambda == pytest.approx(
-        Coulomb_logarithm(temperature_q, n_q, ("e-", "p+")), rel=1e-8
+        Coulomb_logarithm(temperature_q, n_q, ("e-", "p+")), rel=1e-8, abs=0.0
     )
     assert coulomb_logarithm(temperature, n) == pytest.approx(
-        Coulomb_logarithm(temperature_q, n_q, ("e-", "e-")), rel=1e-8
+        Coulomb_logarithm(temperature_q, n_q, ("e-", "e-")), rel=1e-8, abs=0.0
     )
     assert plasma_parameter(n, temperature) == pytest.approx(
-        Debye_number(temperature_q, n_q).si.value, rel=1e-8
+        Debye_number(temperature_q, n_q).si.value, rel=1e-8, abs=0.0
     )
     assert plasma_parameter(n, temperature, weight=2.0) == pytest.approx(
-        Debye_number(temperature_q, n_q).si.value / 2.0, rel=1e-8
+        Debye_number(temperature_q, n_q).si.value / 2.0, rel=1e-8, abs=0.0
     )
-    assert mean_free_path(1e16, 1e-20) == pytest.approx(1e4)
-    assert mean_free_path(1e16, math.pi * 1e-10) == pytest.approx(1e-6 / math.pi)
+    assert mean_free_path(1e16, 1e-20) == pytest.approx(1e4, rel=1e-12, abs=0.0)
+    assert mean_free_path(1e16, math.pi * 1e-10) == pytest.approx(
+        1e-6 / math.pi, rel=1e-12, abs=0.0
+    )
     assert bohm_speed(temperature, m_p.si.value) == pytest.approx(
         ion_sound_speed(T_e=temperature_q, T_i=0 * u.K, ion="p+", gamma_e=1).si.value,
         rel=1e-8,
+        abs=0.0,
     )
     assert sheath_width(n, temperature) == pytest.approx(
-        Debye_length(temperature_q, n_q).si.value, rel=1e-8
+        Debye_length(temperature_q, n_q).si.value, rel=1e-8, abs=0.0
     )
     mass_density = 1.6e-8 * u.kg / u.m**3
     assert alfven_speed(B, mass_density.si.value) == pytest.approx(
-        Alfven_speed(B * u.T, mass_density).si.value, rel=1e-8
+        Alfven_speed(B * u.T, mass_density).si.value, rel=1e-8, abs=0.0
     )
     assert beta(n, temperature, B) == pytest.approx(
-        pp_beta(temperature_q, n_q, B * u.T).si.value, rel=1e-8
+        pp_beta(temperature_q, n_q, B * u.T).si.value, rel=1e-8, abs=0.0
     )
     assert lower_hybrid_frequency(
         5e19, ELEMENTARY_CHARGE, m_p.si.value, 0.2
     ) == pytest.approx(
         pp_lower_hybrid(0.2 * u.T, n_i=5e19 * u.m**-3, ion="p+").si.value,
         rel=1e-8,
+        abs=0.0,
     )
     assert upper_hybrid_frequency(5e19, 0.2) == pytest.approx(
-        pp_upper_hybrid(0.2 * u.T, n_e=5e19 * u.m**-3).si.value, rel=1e-8
+        pp_upper_hybrid(0.2 * u.T, n_e=5e19 * u.m**-3).si.value, rel=1e-8, abs=0.0
     )
 
 
@@ -458,6 +465,11 @@ def test_the_new_scales_refuse_undefined_and_non_finite_inputs():
         lambda: coulomb_logarithm(1.0, 1e19, ELEMENTARY_CHARGE, 0.0),
         lambda: coulomb_logarithm(1.0, 1e19, relative_speed=-1.0),
         lambda: coulomb_logarithm(math.inf, 1e19),
+        lambda: coulomb_logarithm(0.01 * ELECTRON_VOLT, 1e27),
+        lambda: coulomb_logarithm(1e6 * ELECTRON_VOLT, 1e10),
+        lambda: coulomb_logarithm(
+            100 * ELECTRON_VOLT, 1e19, relative_speed=SPEED_OF_LIGHT
+        ),
         lambda: plasma_parameter(0.0, 1.0),
         lambda: plasma_parameter(1e19, 0.0),
         lambda: plasma_parameter(1e19, 1.0, 0.0),
@@ -480,13 +492,15 @@ def test_the_new_scales_refuse_undefined_and_non_finite_inputs():
         lambda: beta(1e19, 0.0, 0.1),
         lambda: beta(1e19, 1.0, 0.0),
         lambda: beta(1e19, math.nan, 0.1),
-        lambda: lower_hybrid_frequency(0.0, ELEMENTARY_CHARGE, ELECTRON_MASS, 0.1),
         lambda: lower_hybrid_frequency(1e19, 0.0, ELECTRON_MASS, 0.1),
         lambda: lower_hybrid_frequency(1e19, ELEMENTARY_CHARGE, 0.0, 0.1),
-        lambda: lower_hybrid_frequency(1e19, ELEMENTARY_CHARGE, ELECTRON_MASS, 0.0),
+        lambda: lower_hybrid_frequency(
+            1e19, ELEMENTARY_CHARGE, ELECTRON_MASS, math.nan
+        ),
+        lambda: lower_hybrid_frequency(0.0, ELEMENTARY_CHARGE, ELECTRON_MASS, 0.1),
         lambda: upper_hybrid_frequency(0.0, 0.1),
-        lambda: upper_hybrid_frequency(1e19, 0.0),
         lambda: upper_hybrid_frequency(1e19, math.inf),
+        lambda: upper_hybrid_frequency(1e19, math.nan),
     ]
     for call in calls:
         with pytest.raises(ValueError):
@@ -499,9 +513,38 @@ def test_the_new_scales_drop_the_charge_sign_and_allow_zero_gyroradius():
     )
     assert gyroradius(0.0, ELEMENTARY_CHARGE, ELECTRON_MASS, 0.1) == 0.0
     assert alfven_speed(0.0, 1e-6) == 0.0
+    temperature = 100 * ELECTRON_VOLT
+    assert plasma_parameter(1e19, temperature, -ELEMENTARY_CHARGE) == plasma_parameter(
+        1e19, temperature, ELEMENTARY_CHARGE
+    )
+    assert sheath_width(1e19, temperature, -ELEMENTARY_CHARGE) == sheath_width(
+        1e19, temperature, ELEMENTARY_CHARGE
+    )
+    assert coulomb_logarithm(
+        temperature, 1e19, -ELEMENTARY_CHARGE, ELECTRON_MASS
+    ) == coulomb_logarithm(temperature, 1e19, ELEMENTARY_CHARGE, ELECTRON_MASS)
     assert lower_hybrid_frequency(
         1e19, ELEMENTARY_CHARGE, ELECTRON_MASS, 0.1
     ) == lower_hybrid_frequency(1e19, -ELEMENTARY_CHARGE, ELECTRON_MASS, 0.1)
+
+
+def test_the_hybrid_frequencies_at_zero_field():
+    assert lower_hybrid_frequency(1e19, ELEMENTARY_CHARGE, ELECTRON_MASS, 0.0) == 0.0
+    assert upper_hybrid_frequency(1e19, 0.0) == plasma_frequency(
+        1e19, ELEMENTARY_CHARGE, ELECTRON_MASS
+    )
+
+
+def test_the_coulomb_logarithm_rejects_relativistic_speeds():
+    temperature, n = 100 * ELECTRON_VOLT, 1e19
+    assert coulomb_logarithm(temperature, n, relative_speed=0.99 * SPEED_OF_LIGHT) > 0.0
+    for speed in (SPEED_OF_LIGHT, 2.0 * SPEED_OF_LIGHT):
+        with pytest.raises(ValueError, match="speed of light"):
+            coulomb_logarithm(temperature, n, relative_speed=speed)
+    with pytest.raises(ValueError, match="speed of light"):
+        coulomb_logarithm(1e6 * ELECTRON_VOLT, 1e10)
+    with pytest.raises(ValueError, match="Coulomb logarithm"):
+        coulomb_logarithm(0.01 * ELECTRON_VOLT, 1e27)
 
 
 def test_the_gyroradius_criterion_passes_warns_and_fails():
@@ -514,12 +557,33 @@ def test_the_gyroradius_criterion_passes_warns_and_fails():
     assert status(0.25 * radius) == ["pass"]
     assert status(0.75 * radius) == ["warning"]
     assert status(1.5 * radius) == ["failure"]
+    multi = resolution_report(
+        [ELECTRONS],
+        dx=[0.25 * radius, 1.5 * radius],
+        dt=1e-13,
+        ndim=2,
+        magnetic_field=1.0,
+    )
+    row = next(r for r in multi if r.criterion == "gyroradius")
+    assert row.value == pytest.approx(1.5, rel=1e-12, abs=0.0)
     issues = resolution_issues(
         [ELECTRONS], dx=1.5 * radius, dt=1e-13, magnetic_field=1.0
     )
     assert [(i.criterion, i.species) for i in issues] == [("gyroradius", "e-")]
     with pytest.raises(ValueError, match="gyroradius_limit"):
         resolution_report([ELECTRONS], dx=1e-4, dt=1e-12, gyroradius_limit=0.0)
+
+
+def test_a_non_finite_magnetic_field_is_refused_for_a_cold_species():
+    cold = Species("e-", number_density="1e16 m^-3", temperature="0 K")
+    for magnetic_field in (math.nan, math.inf):
+        with pytest.raises(ValueError, match="magnetic_field"):
+            resolution_report(
+                [cold],
+                dx=1e-4,
+                dt=1e-12,
+                magnetic_field=magnetic_field,
+            )
 
 
 def test_the_gyroradius_criterion_is_absent_at_zero_field_or_for_a_neutral():

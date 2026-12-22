@@ -121,8 +121,8 @@ def gyroradius(
 
     ``speed`` is the speed perpendicular to the magnetic field [m/s], ``charge`` [C],
     ``mass`` [kg] and ``magnetic_field`` [T]. The charge sign is dropped. A zero speed
-    gives 0; a non-positive mass, zero charge, zero field or non-finite input raises
-    `ValueError` (non-numbers raise `TypeError`).
+    gives 0; a negative speed, non-positive mass, zero charge, zero field or non-finite
+    input raises `ValueError` (non-numbers raise `TypeError`).
     """
     speed = _number("speed", speed)
     if speed < 0.0:
@@ -150,7 +150,8 @@ def coulomb_logarithm(
     ``|q1 q2| / (4 pi eps0 mu V^2)`` and the de Broglie wavelength ``hbar / (2 mu V)``,
     with the reduced mass ``mu``; ``relative_speed`` [m/s] defaults to the most probable
     thermal speed ``sqrt(2 temperature / mu)``. Charge signs are dropped. Non-positive
-    temperature, density, masses, charges or speed, or non-finite input, raise `ValueError`.
+    temperature, density, masses, charges or speed, non-finite input, a relative speed at
+    or above the speed of light, or a resulting logarithm <= 0 raise `ValueError`.
     """
     temperature = _positive("temperature", temperature)
     number_density = _positive("number_density", number_density)
@@ -163,6 +164,10 @@ def coulomb_logarithm(
         speed = math.sqrt(2.0 * temperature / reduced_mass)
     else:
         speed = _positive("relative_speed", relative_speed)
+    if speed >= SPEED_OF_LIGHT:
+        raise ValueError(
+            f"the relative speed must be below the speed of light, got {speed!r} m/s"
+        )
     debye = debye_length(number_density, temperature, ELEMENTARY_CHARGE)
     impact = (
         charge1
@@ -170,7 +175,12 @@ def coulomb_logarithm(
         / (4.0 * math.pi * VACUUM_PERMITTIVITY * reduced_mass * speed**2)
     )
     broglie = REDUCED_PLANCK_CONSTANT / (2.0 * reduced_mass * speed)
-    return math.log(debye / max(impact, broglie))
+    result = math.log(debye / max(impact, broglie))
+    if result <= 0.0:
+        raise ValueError(
+            f"the Coulomb logarithm is {result:.3g}; weak coupling needs ln Lambda > 0"
+        )
+    return result
 
 
 def plasma_parameter(
@@ -266,13 +276,15 @@ def lower_hybrid_frequency(
 
     ``ion_number_density`` [m^-3], ``ion_charge`` [C], ``ion_mass`` [kg] and
     ``magnetic_field`` [T]; the electron charge and mass enter through ``omega_ce``. The
-    charge sign is dropped. Non-positive density, mass or field, zero charge or
+    charge sign is dropped. A zero field gives 0. Non-positive density, mass, zero charge or
     non-finite input raise `ValueError`.
     """
     density = _positive("ion_number_density", ion_number_density)
     charge = abs(_nonzero("ion_charge", ion_charge))
     mass = _positive("ion_mass", ion_mass)
-    magnetic_field = abs(_nonzero("magnetic_field", magnetic_field))
+    magnetic_field = abs(_number("magnetic_field", magnetic_field))
+    if magnetic_field == 0.0:
+        return 0.0
     omega_ci = cyclotron_frequency(charge, mass, magnetic_field)
     omega_pi = plasma_frequency(density, charge, mass)
     omega_ce = cyclotron_frequency(ELEMENTARY_CHARGE, ELECTRON_MASS, magnetic_field)
@@ -284,11 +296,11 @@ def upper_hybrid_frequency(
 ) -> float:
     """Return ``omega_uh = sqrt(omega_pe^2 + omega_ce^2)`` [rad/s].
 
-    ``electron_number_density`` [m^-3] and ``magnetic_field`` [T]. Non-positive density,
-    zero field or non-finite input raise `ValueError`.
+    ``electron_number_density`` [m^-3] and ``magnetic_field`` [T]; a zero field gives the
+    electron plasma frequency. Non-positive density or non-finite input raise `ValueError`.
     """
     density = _positive("electron_number_density", electron_number_density)
-    magnetic_field = abs(_nonzero("magnetic_field", magnetic_field))
+    magnetic_field = abs(_number("magnetic_field", magnetic_field))
     omega_pe = plasma_frequency(density, ELEMENTARY_CHARGE, ELECTRON_MASS)
     omega_ce = cyclotron_frequency(ELEMENTARY_CHARGE, ELECTRON_MASS, magnetic_field)
     return math.hypot(omega_pe, omega_ce)
@@ -492,6 +504,8 @@ def resolution_report(
         raise ValueError(
             f"gyroradius_limit must be finite and > 0, got {gyroradius_limit}"
         )
+    if magnetic_field is not None:
+        magnetic_field = _number("magnetic_field", magnetic_field)
     spacings = _spacings(dx, ndim)
     if radial_axis is not None:
         radial_axis = radial_axis_index(len(spacings), radial_axis, what="cell volume")
