@@ -341,6 +341,30 @@ def test_a_rate_that_cannot_be_given_is_refused():
         VolumeSource("e", 1.0).rate(huge, radial_axis=0)
 
 
+def test_a_cylinder_with_an_angle_has_no_rate_here():
+    # the full turn is in 2 pi already, a third axis would count it again
+    domain = Domain(ndim=3, upper_bound=[2.0, 3.0, 5.0], coordinates="cylindrical")
+    for source in (
+        VolumeSource("e", 1.0),
+        *(SurfaceSource("e", face, 1.0) for face in ("x/min", "y/max", "z/min")),
+    ):
+        with pytest.raises(ValueError, match="source of 'e'.*full turn.*got 3 axes"):
+            source.rate(domain, radial_axis=1)
+    with pytest.raises(ValueError, match="volume .*got 3 axes"):
+        domain.volume(radial_axis=1)
+
+
+def test_a_null_entry_is_one_not_given():
+    for params in (
+        {**VOLUME, "region": None, "loading": None, "temperature": None},
+        {**SURFACE, "loading": None, "temperature": None},
+    ):
+        assert Source.from_dict(params) == Source.from_dict(
+            {key: value for key, value in params.items() if value is not None}
+        )
+        assert validation_errors(params, Source) == []
+
+
 def test_no_face_of_that_name():
     for axis, side in (("y", "min"), ("x", "left")):
         with pytest.raises(ValueError, match=f"no face {axis}/{side}"):
@@ -427,6 +451,48 @@ def test_the_region_and_the_face_are_in_the_domain():
     with pytest.raises(ValueError, match=r"face z/max is on axis z.*\['x', 'y'\]"):
         _case({**SURFACE, "face": "z/max"}, domain=Domain(ndim=2))
     _case({**SURFACE, "face": "z/max"}, domain=Domain(ndim=3))
+
+
+def test_a_region_that_ends_on_the_face_up_to_rounding_is_in_the_domain():
+    refused_exactly = 0
+    for n in range(1, 200):
+        domain = Domain(upper_bound=f"{n / 10} cm")
+        source = VolumeSource("e", 1.0, region=LoadingRegion("0 mm", f"{n} mm"))
+        refused_exactly += source.region.upper_bound > domain.upper_bound
+        assert _case(source, domain=domain).sources[0] is source
+        assert source.rate(domain) <= domain.volume()  # moved onto the face
+        assert source.rate(domain) == _close(n * 1e-3)
+    assert refused_exactly > 0  # some of them do differ in the last digit
+
+    far = Domain(lower_bound=1000.0, upper_bound=1000.0 + 1e-6)
+    lower, upper = 1000.0, math.nextafter(far.upper_bound[0], math.inf)
+    assert far.region_bounds(LoadingRegion(lower, upper)) == (
+        (1000.0,),
+        far.upper_bound,
+    )
+
+    domain = Domain(ndim=2, lower_bound=-2.0, upper_bound=2.0)
+    for excess, fits in ((3e-9, True), (5e-9, False)):  # 1e-9 of the 4 m
+        for region in (
+            LoadingRegion([-2 - excess, 0], [0, 1]),
+            LoadingRegion([0, 0], [1, 2 + excess]),
+        ):
+            source = VolumeSource("e", 1.0, region=region)
+            if fits:
+                domain.check_region(region)
+                assert source.problems(domain) == []
+            else:
+                with pytest.raises(ValueError, match="leaves the domain"):
+                    domain.check_region(region)
+    sliver = VolumeSource("e", 1.0, region=LoadingRegion([2.0, 0], [2 + 1e-9, 1]))
+    with pytest.raises(ValueError, match=r"outside the domain along \['x'\]"):
+        sliver.rate(domain)
+
+
+def test_a_rounded_radius_below_zero_is_the_axis():
+    domain = Domain(ndim=1, upper_bound=2.0, coordinates="cylindrical")
+    source = VolumeSource("e", 1.0, region=LoadingRegion(-1e-12, 1.0))
+    assert source.rate(domain, radial_axis=0) == _close(math.pi)
 
 
 def test_the_loading_fits_the_velocity_components():

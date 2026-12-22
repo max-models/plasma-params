@@ -150,9 +150,10 @@ class Source(Params):
     def rate(self, domain: Domain, radial_axis: int | None = None) -> float:
         """Return the particles added per second, over the axes ``domain`` has.
 
-        Per second in 3D, and per second and per metre of every axis that is not there in 1D
-        and 2D. In a cylindrical domain ``radial_axis`` is the axis that is r
-        (`Case.radial_axis`), and the full turn about the axis is included.
+        In a Cartesian domain per second in 3D, and per second and per metre of every axis that
+        is not there in 1D and 2D. In a cylindrical domain ``radial_axis`` is the axis that is r
+        (`Case.radial_axis`), and the full turn about it is included: per second for r and z,
+        per second and per metre of the length for r alone.
         """
         problems = self.problems(domain)
         if problems:
@@ -243,10 +244,11 @@ class Source(Params):
             {
                 name: nonnegative(unit),
                 "temperature": nonnegative("J"),
-                "loading": loading,
+                "loading": {"anyOf": [loading, {"type": "null"}]},
                 **cls._place_schema(),
             },
         )
+        schema["properties"]["temperature"]["anyOf"].append({"type": "null"})
         for entry in schema["properties"].values():
             entry.pop("default", None)  # None and "" are "not given"
         schema["properties"] = {
@@ -299,16 +301,19 @@ class VolumeSource(Source):
     def problems(self, domain: Domain) -> list[str]:
         """Return the axes along which the region leaves ``domain``."""
         try:
-            domain.check_region(self.region)
+            lower, upper = domain.region_bounds(self.region)
         except ValueError as error:
             return [f"{self._who}: {error}"]
+        thin = [
+            a for a, lo, hi in zip(domain.axes, lower, upper, strict=True) if lo >= hi
+        ]
+        if thin:
+            return [f"{self._who}: the region is outside the domain along {thin}"]
         return []
 
     def _extent(self, domain: Domain, radial_axis: int | None) -> float:
         """Return the volume of the region."""
-        lower, upper = self.region.bounds(
-            domain.ndim, domain.lower_bound, domain.upper_bound
-        )
+        lower, upper = domain.region_bounds(self.region)
         box = Domain(
             ndim=domain.ndim,
             lower_bound=lower,
@@ -326,7 +331,7 @@ class VolumeSource(Source):
     @classmethod
     def _place_schema(cls) -> dict[str, dict[str, Any]]:
         """Return the schema of the region."""
-        return {"region": LoadingRegion.json_schema()}
+        return {"region": {"anyOf": [LoadingRegion.json_schema(), {"type": "null"}]}}
 
 
 @dataclass(frozen=True)
