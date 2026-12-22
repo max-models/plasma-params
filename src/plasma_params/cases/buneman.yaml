@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=case.schema.json
+# Buneman instability: a 1D periodic plasma with electrons drifting at v_0 = 1e6 m/s
+# through cold protons (n = 1e15 m^-3, real hydrogen mass ratio); the electrons have a
+# thermal spread v_th = 0.05 v_0 (T_e = 0.0142 eV) so the cells resolve the Debye length
+# (512 cells, box 14.09 mm = 4 wavelengths of k v_0 = omega_pe, dx = 0.98 lambda_D),
+# dt = 0.04 / omega_pe, 7500 steps (300 / omega_pe); a 0.1 % mode-4 electron density
+# perturbation seeds the wave.
+# Expected result: the cold Buneman mode at k v_0 = omega_pe (mode 4) grows at
+# gamma ~ 0.054 omega_pe (the cold-fluid asymptotic is sqrt(3)/2 (m_e / 2 m_i)^(1/3) =
+# 0.056 omega_pe) and saturates by trapping the electrons in the wave.
+domain:
+  ndim: 1
+  lower_bound:
+  - 0 m
+  upper_bound:
+  - 0.014087967113216337 m
+  coordinates: cartesian
+  num_gridpoints:
+  - 512
+timing:
+  dt: 2.2422e-11 s
+  t_end: 1.68165e-07 s
+  num_steps: 7500
+field_bcs:
+  x:
+    type: periodic
+particle_bcs:
+  x:
+    min: periodic
+    max: periodic
+random:
+  seed: 3
+  generator: MT19937
+output:
+  every: 25
+  products:
+  - potential
+  - number_density
+species:
+- particle: e-
+  name: electrons
+  number_density: 1e+15 m^-3
+  temperature: 0.014214 eV
+  particles_per_cell: 32
+  loading:
+    drift:
+    - 1000000 m/s
+    quiet: true
+    perturbations:
+    - amplitude: 0.001
+      mode: 4
+- particle: p+
+  name: protons
+  number_density: 1e+15 m^-3
+  temperature: 0 eV
+  particles_per_cell: 16
+  loading:
+    quiet: true
+nvel: 1

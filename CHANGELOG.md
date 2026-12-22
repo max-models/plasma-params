@@ -7,6 +7,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A library of verification cases in `plasma_params.cases` next to `two_stream.yaml`: `landau_damping`, `ion_acoustic_wave`, `buneman`, `diocotron`, `collisionless_sheath` and `turner_ccp`, each a valid `Case` whose leading comments carry its expected result; `case_names`, `case_files` and `case_note` list them and read the notes, and duplicate case names, missing notes and malformed or unknown fields name the file. The example "Verification cases".
+- `Case.from_file` names the file in malformed, unknown-field and validation errors; `FieldBCs.from_dict` rejects unknown keys inside an axis mapping and axis entries that are not mappings.
 - `Case.replace(path, value)` returns a validated new case with one parameter changed by its dotted file path (a mapping key, a sequence index or a species name, e.g. `"species.e.temperature"`); `plasma_params.Scan` expands a case over named parameters with lists of values as products and equal-length zips.
 - `Axis`: the face condition at r = 0 of a cylindrical domain for `FieldBCs` and `ParticleBCs`, only on one lower face; `Case` checks cylindrical coordinates and a zero lower bound and derives `Case.radial_axis`, and `scales.cell_volume` / the resolution checks use the cylindrical cell volume of that radial axis.
 - `plasma_params.distributions` and `InitialLoading.distribution`: `Maxwellian` (the default), `Kappa`, `Beam`, `LossCone` and `Tabulated` velocity distributions with their moments (`density`, `drift`, temperatures, thermal speeds) and `evaluate(v)`; `Species.thermal_speed`, `temperatures` and the resolution checks use the distribution's moments.
