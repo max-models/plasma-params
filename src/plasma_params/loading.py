@@ -1,4 +1,4 @@
-"""How the markers of a species are placed at the start: region, drift, temperatures, noise.
+"""How the markers of a species are placed at the start: region, distribution, density, noise.
 
 ::
 
@@ -8,7 +8,11 @@
         quiet=True,
         perturbations=[DensityPerturbation(amplitude=0.01, mode=1)],
     )
+    InitialLoading(distribution=Kappa(kappa=5.0, temperatures=["2 eV"]))
 
+The velocity shape is ``distribution`` (`Maxwellian` by default, which reads the legacy
+``drift`` and ``temperatures`` fields); the other distributions are `Kappa`, `Beam`,
+`LossCone` and `Tabulated`, with their fields documented in `plasma_params.distributions`.
 Speeds are m/s (or strings such as ``"1 km/s"``), temperatures J (or eV, K); a temperature is
 written to a file in eV.
 """
@@ -16,11 +20,19 @@ written to a file in eV.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from plasma_params._types import ConfigDict
 from plasma_params.base import Params
+from plasma_params.distributions import (
+    DISTRIBUTION_SCHEMA,
+    Distribution,
+    Kappa,
+    Maxwellian,
+    _speeds,
+    _temperatures,
+)
 from plasma_params.units import to_unit, unit_field, with_unit, with_unit_exact
 
 
@@ -85,36 +97,20 @@ class DensityPerturbation(Params):
         return params
 
 
-def _speeds(value: Any) -> tuple[float, ...]:
-    if value is None:
-        return ()
-    converted = to_unit(value, "m/s", "drift")
-    if isinstance(converted, (int, float)):
-        converted = [converted]
-    return tuple(float(item) for item in converted)
-
-
-def _temperatures(value: Any) -> tuple[float, ...] | None:
-    if value is None:
-        return None
-    if isinstance(value, (str, int, float)) or (
-        hasattr(value, "isscalar") and value.isscalar
-    ):
-        value = [value]
-    return tuple(float(to_unit(item, "J", "temperatures")) for item in value)
-
-
 @dataclass(frozen=True)
 class InitialLoading(Params):
     """How the markers of a species are placed at the start.
 
     ``drift`` is the mean velocity, one value per velocity component (fewer are padded with
     zeros); ``temperatures`` the temperature of each velocity component (default: the species'
-    ``temperature`` for every one). ``quiet`` asks for a quiet start (low-discrepancy positions,
-    velocities by the inverse normal CDF), whose ``velocity_bases`` decorrelate species loaded
-    on the same positions. ``perturbations`` modulate the density (`DensityPerturbation`).
-    ``jitter`` displaces each position at random by that fraction of the box length (standard
-    deviation), wrapped into the box, to seed an instability from a quiet start.
+    ``temperature`` for every one). ``distribution`` is the velocity distribution shape
+    (`Maxwellian` by default, using ``drift`` and ``temperatures``; `Kappa`, `Beam`, `LossCone`
+    or `Tabulated` carry their own drift and shape). ``quiet`` asks for a quiet start
+    (low-discrepancy positions, velocities by the inverse normal CDF), whose ``velocity_bases``
+    decorrelate species loaded on the same positions. ``perturbations`` modulate the density
+    (`DensityPerturbation`). ``jitter`` displaces each position at random by that fraction of
+    the box length (standard deviation), wrapped into the box, to seed an instability from a
+    quiet start.
     """
 
     drift: tuple[float, ...] = ()
@@ -123,11 +119,57 @@ class InitialLoading(Params):
     velocity_bases: tuple[int, ...] | None = None
     perturbations: tuple[DensityPerturbation, ...] = ()
     jitter: float = 0.0
+    distribution: Distribution = field(default_factory=Maxwellian)
 
     def normalize(self) -> None:
-        """Convert the units and the perturbations."""
-        self._set("drift", _speeds(self.drift))
-        self._set("temperatures", _temperatures(self.temperatures))
+        """Convert the units, read the distribution and convert the perturbations."""
+        drift = _speeds(self.drift)
+        temperatures = _temperatures(self.temperatures)
+        raw = self.distribution
+        if isinstance(raw, dict):
+            distribution = Distribution.from_dict(raw)
+        elif isinstance(raw, Distribution):
+            distribution = raw
+        elif raw is None:
+            distribution = Maxwellian()
+        else:
+            raise TypeError(
+                f"distribution is a Distribution or its mapping, got {raw!r}"
+            )
+        if isinstance(distribution, Maxwellian):
+            if drift and distribution.drift and drift != distribution.drift:
+                raise ValueError(
+                    "give drift on the loading or on the Maxwellian distribution, not both"
+                )
+            if (
+                temperatures is not None
+                and distribution.temperatures is not None
+                and temperatures != distribution.temperatures
+            ):
+                raise ValueError(
+                    "give temperatures on the loading or on the Maxwellian distribution, "
+                    "not both"
+                )
+            combined_drift = distribution.drift or drift
+            combined_temperatures = (
+                distribution.temperatures
+                if distribution.temperatures is not None
+                else temperatures
+            )
+            distribution = Maxwellian(
+                drift=combined_drift, temperatures=combined_temperatures
+            )
+            self._set("drift", combined_drift)
+            self._set("temperatures", combined_temperatures)
+        else:
+            if drift or temperatures is not None:
+                raise ValueError(
+                    "with a non-Maxwellian distribution, give drift and temperatures on the "
+                    "distribution, not on the loading"
+                )
+            self._set("drift", distribution.drift)
+            self._set("temperatures", None)
+        self._set("distribution", distribution)
         self._set("quiet", bool(self.quiet))
         if self.velocity_bases is not None:
             self._set("velocity_bases", tuple(int(b) for b in self.velocity_bases))
@@ -157,7 +199,7 @@ class InitialLoading(Params):
 
     @classmethod
     def json_schema(cls) -> ConfigDict:
-        """Return the schema of the file form: speeds and temperatures with their units."""
+        """Return the schema of the file form: speeds, temperatures and distributions."""
         from plasma_params.schema import dataclass_schema, quantity
 
         return dataclass_schema(
@@ -165,6 +207,7 @@ class InitialLoading(Params):
             {
                 "drift": quantity("m/s", per_axis=True),
                 "temperatures": quantity("J", per_axis=True),
+                "distribution": DISTRIBUTION_SCHEMA,
             },
         )
 
@@ -175,9 +218,14 @@ class InitialLoading(Params):
                 f"species {species!r}: drift has {len(self.drift)} components, "
                 f"the model nvel = {nvel}"
             )
-        if self.temperatures is not None and len(self.temperatures) != nvel:
+        temperatures = (
+            self.distribution.temperatures
+            if isinstance(self.distribution, (Maxwellian, Kappa))
+            else None
+        )
+        if temperatures is not None and len(temperatures) != nvel:
             raise ValueError(
-                f"species {species!r}: temperatures has {len(self.temperatures)} "
+                f"species {species!r}: temperatures has {len(temperatures)} "
                 f"components, the model nvel = {nvel}"
             )
         for perturbation in self.perturbations:
@@ -196,24 +244,38 @@ class InitialLoading(Params):
 
     def drift_of(self, nvel: int) -> tuple[float, ...]:
         """Return the drift with one value per velocity component."""
-        return self.drift + (0.0,) * (nvel - len(self.drift))
+        return self.distribution.drift_of(nvel)
+
+    def temperatures_of(
+        self, nvel: int, temperature: float, mass: float
+    ) -> tuple[float, ...]:
+        """Return the temperature [J] of each velocity component."""
+        return self.distribution.component_temperatures(nvel, mass, temperature)
 
     def thermal_speeds(
         self, nvel: int, temperature: float, mass: float
     ) -> tuple[float, ...]:
         """Return the thermal speed ``sqrt(T / m)`` of each velocity component."""
-        temperatures = (
-            (temperature,) * nvel if self.temperatures is None else self.temperatures
-        )
-        return tuple((t / mass) ** 0.5 for t in temperatures)
+        return self.distribution.thermal_speeds(nvel, mass, temperature)
+
+    def mean_temperature(self, temperature: float, mass: float) -> float:
+        """Return the scalar temperature [J] of the distribution moment."""
+        return self.distribution.mean_temperature(mass, temperature)
+
+    def thermal_speed(self, temperature: float, mass: float) -> float:
+        """Return the scalar thermal speed [m/s] of the distribution."""
+        return math.sqrt(self.mean_temperature(temperature, mass) / mass)
 
     def to_dict(self) -> ConfigDict:
         """Return the configuration-file form (m/s, temperatures in eV), without defaults."""
         params: ConfigDict = {}
-        if self.drift:
-            params["drift"] = with_unit(list(self.drift), "m/s")
-        if self.temperatures is not None:
-            params["temperatures"] = temperatures_to_eV(self.temperatures)
+        if isinstance(self.distribution, Maxwellian):
+            if self.drift:
+                params["drift"] = with_unit(list(self.drift), "m/s")
+            if self.temperatures is not None:
+                params["temperatures"] = temperatures_to_eV(self.temperatures)
+        else:
+            params["distribution"] = self.distribution.to_dict()
         if self.quiet:
             params["quiet"] = True
         if self.velocity_bases is not None:

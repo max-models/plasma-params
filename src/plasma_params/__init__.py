@@ -9,6 +9,7 @@ Each group of parameters is in a module of its own:
 * `plasma_params.particles`: particles by name (`particle`: mass, charge, element),
 * `plasma_params.species`: the particle species (`Species`), also custom ones,
 * `plasma_params.loading`: how markers are placed at the start (`InitialLoading`),
+* `plasma_params.distributions`: velocity distributions (`Maxwellian`, `Kappa`, `Beam`, `LossCone`, `Tabulated`),
 * `plasma_params.rng`: the random numbers (`RandomParams`, `Generator`),
 * `plasma_params.output`: what a run records, how often and where (`Output`),
 * `plasma_params.case`: a whole run, its groups checked against each other (`Case`),
@@ -48,6 +49,15 @@ if TYPE_CHECKING:
     )
     from plasma_params.capabilities import Capabilities, UnsupportedError
     from plasma_params.case import Case
+    from plasma_params.distributions import (
+        Beam,
+        Distribution,
+        Kappa,
+        LossCone,
+        Maxwellian,
+        Moments,
+        Tabulated,
+    )
     from plasma_params.domain import Domain, UniformGrid
     from plasma_params.loading import DensityPerturbation, InitialLoading, LoadingRegion
     from plasma_params.output import Output
@@ -80,10 +90,17 @@ _MODULES = {
     "Ramp": "boundary",
     "SpaceFunction": "boundary",
     "Waveform": "boundary",
+    "Beam": "distributions",
     "Capabilities": "capabilities",
     "Case": "case",
     "UnsupportedError": "capabilities",
+    "Distribution": "distributions",
     "Domain": "domain",
+    "Kappa": "distributions",
+    "LossCone": "distributions",
+    "Maxwellian": "distributions",
+    "Moments": "distributions",
+    "Tabulated": "distributions",
     "UniformGrid": "domain",
     "DensityPerturbation": "loading",
     "InitialLoading": "loading",
@@ -100,19 +117,25 @@ _MODULES = {
 
 __all__ = [
     "Params",
+    "Beam",
     "Capabilities",
     "Case",
     "DCRF",
     "DC",
     "DensityPerturbation",
     "Dirichlet",
+    "Distribution",
     "Domain",
     "FaceProfile",
     "Generator",
     "FieldBCs",
     "FieldBoundaryCondition",
     "InitialLoading",
+    "Kappa",
     "LoadingRegion",
+    "LossCone",
+    "Maxwellian",
+    "Moments",
     "MultiFrequency",
     "Neumann",
     "Output",
@@ -126,6 +149,7 @@ __all__ = [
     "Ramp",
     "Species",
     "SpaceFunction",
+    "Tabulated",
     "Timing",
     "UniformGrid",
     "UnsupportedError",

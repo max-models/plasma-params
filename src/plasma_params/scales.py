@@ -97,7 +97,7 @@ def total_debye_length(species: Iterable[Species]) -> float | None:
     inverse_squares = [
         s.debye_length ** (-2)
         for s in species
-        if _contributes(s) and s.temperature > 0.0
+        if _contributes(s) and s.effective_temperature > 0.0
     ]
     if not inverse_squares:
         return None
