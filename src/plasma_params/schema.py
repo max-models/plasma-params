@@ -205,6 +205,30 @@ def _leaf_errors(error: Any) -> Any:
         yield error
 
 
+def _distribution_errors(data: Any) -> list[str]:
+    """Return constructor errors of every ``distribution`` mapping in ``data``."""
+    from plasma_params.distributions import Distribution
+
+    problems: list[str] = []
+
+    def walk(value: Any, path: str) -> None:
+        if isinstance(value, dict):
+            if "distribution" in value and isinstance(value["distribution"], dict):
+                where = f"{path}.distribution" if path else "distribution"
+                try:
+                    Distribution.from_dict(value["distribution"])
+                except (TypeError, ValueError) as error:
+                    problems.append(f"{where}: {error}")
+            for key, item in value.items():
+                walk(item, f"{path}.{key}" if path else str(key))
+        elif isinstance(value, (list, tuple)):
+            for index, item in enumerate(value):
+                walk(item, f"{path}.{index}" if path else str(index))
+
+    walk(data, "")
+    return problems
+
+
 def validation_errors(data: Any, cls: type[Any] | None = None) -> list[str]:
     """List the ways ``data`` differs from the JSON schema of ``cls`` (default `Case`).
 
@@ -229,6 +253,10 @@ def validation_errors(data: Any, cls: type[Any] | None = None) -> list[str]:
             if problem not in seen:
                 seen.add(problem)
                 problems.append(problem)
+    for problem in _distribution_errors(data):
+        if problem not in seen:
+            seen.add(problem)
+            problems.append(problem)
     return problems
 
 

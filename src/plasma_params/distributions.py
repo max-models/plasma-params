@@ -130,6 +130,109 @@ def _speed_pdf(v: Array, v_th: float, *, kappa: float | None = None) -> Array:
     return np.where(v < 0.0, 0.0, values)
 
 
+def _drift_magnitude(drift: tuple[float, ...]) -> float:
+    """Return the magnitude [m/s] of a drift vector."""
+    return math.sqrt(sum(component * component for component in drift))
+
+
+def _drifting_speed_pdf(v: Array, v_th: float, drift: float) -> Array:
+    """Return the 3D speed PDF of a drifting Maxwellian with speed ``drift`` and ``v_th``."""
+    if drift == 0.0:
+        return _speed_pdf(v, v_th)
+    x = v * drift / v_th**2
+    with np.errstate(invalid="ignore", over="ignore", divide="ignore"):
+        base = np.exp(-(v**2 + drift**2) / (2.0 * v_th**2))
+        small = np.abs(x) < 1e-4
+        series = 1.0 + x**2 / 6.0 + x**4 / 120.0
+        safe = np.where(np.abs(x) < 1e-12, 1.0, 2.0 * x)
+        first = np.exp(-((v - drift) ** 2) / (2.0 * v_th**2))
+        second = np.exp(-((v + drift) ** 2) / (2.0 * v_th**2))
+        factor = np.where(small, base * series, (first - second) / safe)
+        values = math.sqrt(2.0 / math.pi) * v**2 / v_th**3 * factor
+    return np.where(v < 0.0, 0.0, values)
+
+
+def _kappa_drifting_speed_pdf(
+    v: Array, v_th: float, kappa: float, drift: float
+) -> Array:
+    """Return the 3D speed PDF of a drifting kappa distribution."""
+    if drift == 0.0:
+        return _speed_pdf(v, v_th, kappa=kappa)
+    factor = (2.0 * kappa - 3.0) * v_th**2
+    velocity_norm = (
+        math.gamma(kappa + 1.0) / (math.pi * factor) ** 1.5 / math.gamma(kappa - 0.5)
+    )
+    b = factor + v**2 + drift**2
+    x = 2.0 * v * drift / b
+    with np.errstate(invalid="ignore", over="ignore", divide="ignore"):
+        small = np.abs(x) < 1e-4
+        series = 1.0 + (kappa + 1.0) * (kappa + 2.0) / 6.0 * x**2
+        safe = np.where(np.abs(x) < 1e-12, 1.0, 2.0 * kappa * x)
+        exact = ((1.0 - x) ** (-kappa) - (1.0 + x) ** (-kappa)) / safe
+        angular = np.where(small, series, exact)
+        values = (
+            4.0
+            * math.pi
+            * v**2
+            * velocity_norm
+            * (factor / b) ** (kappa + 1.0)
+            * angular
+        )
+    return np.where(v < 0.0, 0.0, values)
+
+
+def _loss_cone_drifting_speed_pdf(
+    v: float, v_th: float, loss_angle: float, drift: tuple[float, ...]
+) -> float:
+    """Return the speed PDF of a drifting loss-cone distribution at one speed."""
+    if v == 0.0:
+        return 0.0
+    cos_angle = math.cos(loss_angle)
+    sin2 = 1.0 - cos_angle**2
+    components = list(drift) + [0.0] * (3 - len(drift))
+    if len(drift) == 1:
+        components = [0.0, 0.0, drift[0]]
+    elif len(drift) == 2:
+        components = [drift[0], 0.0, drift[1]]
+    vx, vy, vz = components[:3]
+    sigma3 = (2.0 * math.pi * v_th**2) ** 1.5
+    prefactor = 2.0 * math.pi * v * v / (cos_angle * sigma3)
+    if vx == 0.0 and vy == 0.0:
+        a = v * v + vz * vz
+        discriminant = cos_angle**2 * (v * v - vz * vz * sin2)
+        if discriminant <= 0.0:
+            return 0.0
+        root = math.sqrt(discriminant)
+        mu1 = (vz * sin2 - root) / v
+        mu2 = (vz * sin2 + root) / v
+        low, high = max(-1.0, mu1), min(1.0, mu2)
+        if low >= high:
+            return 0.0
+        slope = v * vz / v_th**2
+        exponent_low = -(a - 2.0 * v * vz * low) / (2.0 * v_th**2)
+        exponent_high = -(a - 2.0 * v * vz * high) / (2.0 * v_th**2)
+        if abs(slope) < 1e-12:
+            integral = math.exp(exponent_low) * (high - low)
+        else:
+            integral = (math.exp(exponent_high) - math.exp(exponent_low)) / slope
+        return prefactor * integral
+    mu_nodes, mu_weights = np.polynomial.legendre.leggauss(96)
+    phi_nodes = np.linspace(0.0, 2.0 * math.pi, 65)[:-1]
+    dphi = 2.0 * math.pi / len(phi_nodes)
+    cos_theta = mu_nodes[:, None]
+    sin_theta = np.sqrt(1.0 - cos_theta**2)
+    cos_phi = np.cos(phi_nodes)[None, :]
+    sin_phi = np.sin(phi_nodes)[None, :]
+    wx = v * sin_theta * cos_phi - vx
+    wy = v * sin_theta * sin_phi - vy
+    wz = v * cos_theta - vz
+    norm2 = wx**2 + wy**2 + wz**2
+    allowed = wz**2 <= cos_angle**2 * norm2
+    weights = mu_weights[:, None] * dphi
+    values = np.exp(-norm2 / (2.0 * v_th**2)) * allowed * weights
+    return float(v * v / (cos_angle * sigma3) * values.sum())
+
+
 @dataclass(frozen=True)
 class Moments:
     """The moments of a velocity distribution: density, drift, temperature, thermal speed."""
@@ -159,6 +262,11 @@ class Distribution(Params):
                 raise ValueError(
                     f"a distribution needs a kind, one of {list(DISTRIBUTION_KINDS)}"
                 )
+            if not isinstance(kind, str):
+                raise ValueError(
+                    f"a distribution kind is a string, one of "
+                    f"{list(DISTRIBUTION_KINDS)}, got {kind!r}"
+                )
             distribution_type = _DISTRIBUTIONS.get(kind)
             if distribution_type is None:
                 raise ValueError(
@@ -168,6 +276,10 @@ class Distribution(Params):
             cls = distribution_type
         else:
             kind = params.get("kind", cls.kind)
+            if not isinstance(kind, str):
+                raise ValueError(
+                    f"a {cls.kind} distribution kind is a string, got {kind!r}"
+                )
             if kind != cls.kind:
                 raise ValueError(
                     f"a {cls.kind} distribution has kind {cls.kind!r}, got {kind!r}"
@@ -223,7 +335,7 @@ class Distribution(Params):
             raise ValueError(
                 f"a {self.kind} distribution needs temperatures or a fallback temperature"
             )
-        return _positive(temperature, "temperature")
+        return _positive(temperature, "temperature", allow_zero=True)
 
     def component_temperatures(
         self,
@@ -351,7 +463,7 @@ class Maxwellian(Distribution):
         v_th = math.sqrt(mean / mass)
         if v_th == 0.0:
             raise ValueError("the Maxwellian speed PDF needs a temperature > 0")
-        values = _speed_pdf(speed, v_th)
+        values = _drifting_speed_pdf(speed, v_th, _drift_magnitude(self.drift))
         return float(values) if speed.shape == () else values
 
     def to_dict(self) -> ConfigDict:
@@ -430,7 +542,9 @@ class Kappa(Distribution):
         v_th = math.sqrt(mean / mass)
         if v_th == 0.0:
             raise ValueError("the kappa speed PDF needs a temperature > 0")
-        values = _speed_pdf(speed, v_th, kappa=float(self.kappa))
+        values = _kappa_drifting_speed_pdf(
+            speed, v_th, float(self.kappa), _drift_magnitude(self.drift)
+        )
         return float(values) if speed.shape == () else values
 
     def to_dict(self) -> ConfigDict:
@@ -497,7 +611,7 @@ class Beam(Distribution):
     ) -> Any:
         """Return the 3D speed PDF of the beam's Gaussian spread at speed ``v`` [m/s]."""
         speed = _as_speed(v)
-        values = _speed_pdf(speed, self.spread)
+        values = _drifting_speed_pdf(speed, self.spread, _drift_magnitude(self.drift))
         return float(values) if speed.shape == () else values
 
     def to_dict(self) -> ConfigDict:
@@ -568,7 +682,22 @@ class LossCone(Distribution):
         """Return the speed PDF [1/(m/s)] of the loss-cone distribution at speed ``v``."""
         speed = _as_speed(v)
         v_th = math.sqrt(self.temperature / mass)
-        values = _speed_pdf(speed, v_th)
+        if not self.drift:
+            values = _speed_pdf(speed, v_th)
+        elif speed.shape == ():
+            values = _loss_cone_drifting_speed_pdf(
+                float(speed), v_th, self.loss_angle, self.drift
+            )
+        else:
+            values = np.array(
+                [
+                    _loss_cone_drifting_speed_pdf(
+                        float(s), v_th, self.loss_angle, self.drift
+                    )
+                    for s in speed.ravel()
+                ],
+                dtype=float,
+            ).reshape(speed.shape)
         return float(values) if speed.shape == () else values
 
     def to_dict(self) -> ConfigDict:
@@ -709,8 +838,18 @@ _DRIFT: dict[str, Any] = {
         {"type": "array", "items": _QUANTITY},
     ]
 }
+_POSITIVE: dict[str, Any] = {
+    "anyOf": [
+        {"type": "number", "exclusiveMinimum": 0},
+        {"type": "string"},
+    ]
+}
 _TEMPERATURES: dict[str, Any] = {
-    "anyOf": [{"type": "array", "items": _QUANTITY}, {"type": "null"}]
+    "anyOf": [
+        {"type": "array", "items": _QUANTITY},
+        _QUANTITY,
+        {"type": "null"},
+    ]
 }
 _DISTRIBUTION_SCHEMAS: dict[str, dict[str, Any]] = {
     "maxwellian": {
@@ -719,20 +858,24 @@ _DISTRIBUTION_SCHEMAS: dict[str, dict[str, Any]] = {
     },
     "kappa": {
         "properties": {
-            "kappa": _NUMBER,
+            "kappa": {"type": "number", "exclusiveMinimum": 1.5},
             "drift": _DRIFT,
             "temperatures": _TEMPERATURES,
         },
         "required": ["kappa"],
     },
     "beam": {
-        "properties": {"spread": _QUANTITY, "drift": _DRIFT},
+        "properties": {"spread": _POSITIVE, "drift": _DRIFT},
         "required": ["spread"],
     },
     "loss_cone": {
         "properties": {
-            "temperature": _QUANTITY,
-            "loss_angle": _NUMBER,
+            "temperature": _POSITIVE,
+            "loss_angle": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": math.pi / 2.0,
+            },
             "drift": _DRIFT,
         },
         "required": ["temperature", "loss_angle"],
@@ -740,7 +883,7 @@ _DISTRIBUTION_SCHEMAS: dict[str, dict[str, Any]] = {
     "tabulated": {
         "properties": {
             "knots": _DRIFT,
-            "values": {"type": "array", "items": _NUMBER},
+            "values": {"type": "array", "items": {"type": "number", "minimum": 0}},
             "drift": _DRIFT,
         },
         "required": ["knots", "values"],

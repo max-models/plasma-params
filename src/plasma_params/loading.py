@@ -258,9 +258,13 @@ class InitialLoading(Params):
         """Return the thermal speed ``sqrt(T / m)`` of each velocity component."""
         return self.distribution.thermal_speeds(nvel, mass, temperature)
 
+    def mean_temperature(self, temperature: float, mass: float) -> float:
+        """Return the scalar temperature [J] of the distribution moment."""
+        return self.distribution.mean_temperature(mass, temperature)
+
     def thermal_speed(self, temperature: float, mass: float) -> float:
         """Return the scalar thermal speed [m/s] of the distribution."""
-        return math.sqrt(self.distribution.mean_temperature(mass, temperature) / mass)
+        return math.sqrt(self.mean_temperature(temperature, mass) / mass)
 
     def to_dict(self) -> ConfigDict:
         """Return the configuration-file form (m/s, temperatures in eV), without defaults."""

@@ -156,18 +156,26 @@ class Species(Params):
         return self._derived
 
     @property
+    def effective_temperature(self) -> float:
+        """Return the scalar temperature [J] of the loading distribution or ``temperature``."""
+        assert self.mass is not None
+        if self.loading is not None:
+            return self.loading.mean_temperature(self.temperature, self.mass)
+        return self.temperature
+
+    @property
     def thermal_speed(self) -> float:
         """Return the scalar thermal speed [m/s] of the loading distribution or temperature."""
         assert self.mass is not None
-        if self.loading is not None:
-            return self.loading.thermal_speed(self.temperature, self.mass)
-        return (self.temperature / self.mass) ** 0.5
+        return (self.effective_temperature / self.mass) ** 0.5
 
     @property
     def debye_length(self) -> float:
         """Return the Debye length of the species, ``sqrt(eps0 T / (n q^2))`` [m]."""
         assert self.charge is not None
-        return scales.debye_length(self.number_density, self.temperature, self.charge)
+        return scales.debye_length(
+            self.number_density, self.effective_temperature, self.charge
+        )
 
     @property
     def plasma_frequency(self) -> float:
@@ -193,10 +201,11 @@ class Species(Params):
             except ValueError as error:
                 if "components, nvel" not in str(error):
                     raise
+                values = getattr(self.loading.distribution, "temperatures", None)
+                count = len(values) if values is not None else 0
                 raise ValueError(
-                    f"species {self.name!r}: loading.temperatures has "
-                    f"{len(self.loading.temperatures or ())} values for {nvel} "
-                    "velocity components"
+                    f"species {self.name!r}: loading.temperatures has {count} values "
+                    f"for {nvel} velocity components"
                 ) from error
         return (self.temperature,) * nvel
 
