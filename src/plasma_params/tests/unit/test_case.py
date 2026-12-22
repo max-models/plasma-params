@@ -6,6 +6,7 @@ import pytest
 import yaml
 
 from plasma_params import (
+    Axis,
     Case,
     DensityPerturbation,
     Dirichlet,
@@ -21,6 +22,7 @@ from plasma_params import (
     Timing,
     UniformGrid,
 )
+from plasma_params.scales import resolution_issues
 from plasma_params.testing import assert_roundtrip
 
 
@@ -273,3 +275,150 @@ def test_a_case_file_errors(tmp_path):
     with pytest.raises(yaml.YAMLError):
         bad.write_text("domain: [1, 2\n")
         Case.from_file(bad)
+
+
+def test_axis_faces_need_a_cylindrical_domain_starting_at_zero():
+    domain = Domain(ndim=2, upper_bound=["2 cm", "1 cm"], coordinates="cylindrical")
+    case = _case(
+        domain=domain,
+        field_bcs=FieldBCs(x=(Axis(), Dirichlet("1 kV")), y=Periodic()),
+        particle_bcs=ParticleBCs(x=("axis", "kill"), y="periodic"),
+    )
+    assert case.radial_axis == 0
+    assert_roundtrip(case)
+    assert Case.from_dict(case.to_dict()).radial_axis == 0
+
+    with pytest.raises(ValueError, match="only in a cylindrical domain"):
+        _case(
+            domain=Domain(ndim=2, upper_bound=["2 cm", "1 cm"]),
+            field_bcs=FieldBCs(x=(Axis(), Dirichlet(0.0)), y=Periodic()),
+        )
+    with pytest.raises(ValueError, match="needs lower_bound 0 on axis x"):
+        _case(
+            domain=Domain(
+                ndim=2,
+                lower_bound=[1e-3, 0.0],
+                upper_bound=["2 cm", "1 cm"],
+                coordinates="cylindrical",
+            ),
+            field_bcs=FieldBCs(x=(Axis(), Dirichlet(0.0)), y=Periodic()),
+        )
+    with pytest.raises(ValueError, match="needs lower_bound 0 on axis y"):
+        _case(
+            domain=Domain(
+                ndim=2,
+                lower_bound=[0.0, -1e-3],
+                upper_bound=["2 cm", "1 cm"],
+                coordinates="cylindrical",
+            ),
+            particle_bcs=ParticleBCs(y=("axis", "kill"), x="kill"),
+        )
+    with pytest.raises(ValueError, match="more than one radial axis"):
+        _case(
+            domain=domain,
+            field_bcs=FieldBCs(x=(Axis(), Dirichlet(0.0)), y=Periodic()),
+            particle_bcs=ParticleBCs(y=("axis", "kill"), x="kill"),
+        )
+
+
+def test_a_cylindrical_resolution_check_uses_the_radial_axis():
+    species = Species(
+        "e-",
+        number_density="1e16 m^-3",
+        temperature="2 eV",
+        particles_per_cell=10,
+    )
+    grid = UniformGrid(
+        ndim=2,
+        upper_bound=["2 cm", "1 cm"],
+        num_gridpoints=[101, 51],
+        coordinates="cylindrical",
+    )
+    case = _case(
+        domain=grid,
+        species=[species],
+        field_bcs=FieldBCs(x=(Axis(), Dirichlet(0.0)), y=Periodic()),
+        particle_bcs=ParticleBCs(x=("axis", "kill"), y="periodic"),
+    )
+    issues = case.check_resolution(dt=1e-12)
+    errors = resolution_issues(
+        [species],
+        grid.node_spacing(case.field_bcs),
+        1e-12,
+        ndim=2,
+        radial_axis=0,
+        radial_bounds=(grid.upper_bound[0] - 2e-4, grid.upper_bound[0]),
+        nvel=case.nvel,
+    )
+    assert [(i.criterion, i.species, i.value) for i in issues] == [
+        (i.criterion, i.species, i.value) for i in errors
+    ]
+    with pytest.raises(ValueError, match="needs radial_axis"):
+        _case(
+            domain=Domain(
+                ndim=2,
+                upper_bound=["2 cm", "1 cm"],
+                coordinates="cylindrical",
+            ),
+            species=[species],
+        ).check_resolution(dx=1e-4, dt=1e-12)
+    with pytest.raises(ValueError, match=r"radial_axis is one of 0\.\.1"):
+        _case(
+            domain=Domain(
+                ndim=2,
+                upper_bound=["2 cm", "1 cm"],
+                coordinates="cylindrical",
+            ),
+            species=[species],
+        ).check_resolution(dx=1e-4, dt=1e-12, radial_axis=2)
+
+
+def test_a_species_axis_face_sets_the_radial_axis():
+    species = Species(
+        "e-",
+        number_density="1e16 m^-3",
+        temperature="2 eV",
+        particles_per_cell=10,
+        particle_bcs=ParticleBCs(x=("axis", "kill")),
+    )
+    grid = UniformGrid(
+        ndim=2,
+        upper_bound=["2 cm", "1 cm"],
+        num_gridpoints=[101, 51],
+        coordinates="cylindrical",
+    )
+    case = _case(
+        domain=grid,
+        species=[species],
+        field_bcs=FieldBCs(x=(Dirichlet(0.0), Dirichlet(0.0)), y=Periodic()),
+        particle_bcs=ParticleBCs(x=("kill", "kill"), y="periodic"),
+    )
+    assert case.problems() == []
+    assert case.radial_axis == 0
+    issues = case.check_resolution(dt=1e-12)
+    errors = resolution_issues(
+        [species],
+        grid.node_spacing(case.field_bcs),
+        1e-12,
+        ndim=2,
+        radial_axis=0,
+        radial_bounds=(grid.upper_bound[0] - 2e-4, grid.upper_bound[0]),
+        nvel=case.nvel,
+    )
+    assert [(i.criterion, i.species, i.value) for i in issues] == [
+        (i.criterion, i.species, i.value) for i in errors
+    ]
+
+
+def test_a_cylindrical_resolution_check_validates_the_dx_length():
+    case = _case(
+        domain=Domain(
+            ndim=3,
+            upper_bound=["1 cm", "1 cm", "1 cm"],
+            coordinates="cylindrical",
+        ),
+        field_bcs=FieldBCs.grounded(3),
+        particle_bcs=ParticleBCs.absorbing(3),
+    )
+    with pytest.raises(ValueError, match="dx needs 1 or 3 values"):
+        case.check_resolution(dx=[1e-3, 1e-3], dt=1e-12, radial_axis=2)

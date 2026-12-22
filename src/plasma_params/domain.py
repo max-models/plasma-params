@@ -26,6 +26,19 @@ AXIS_NAMES = ("x", "y", "z")
 COORDINATES = ("cartesian", "cylindrical")
 
 
+def radial_axis_index(
+    ndim: int, radial_axis: int | None, *, what: str = "volume"
+) -> int:
+    """Return the checked index of the radial axis of a cylindrical domain."""
+    if radial_axis is None:
+        raise ValueError(
+            f"the {what} of a cylindrical domain needs radial_axis, the axis that is r"
+        )
+    if isinstance(radial_axis, bool) or radial_axis not in range(ndim):
+        raise ValueError(f"radial_axis is one of 0..{ndim - 1}, got {radial_axis!r}")
+    return int(radial_axis)
+
+
 def per_axis(value: Any, ndim: int, name: str) -> tuple[Any, ...]:
     """Return ``value`` as one entry per axis; a scalar applies to every axis."""
     if isinstance(value, (str, bytes, dict)) or not isinstance(value, Iterable):
@@ -113,22 +126,13 @@ class Domain(Params):
         """
         if self.coordinates == "cartesian":
             return math.prod(self.lengths)
-        if radial_axis is None:
-            raise ValueError(
-                "the volume of a cylindrical domain needs radial_axis, the axis that is r"
-            )
-        if isinstance(radial_axis, bool) or radial_axis not in range(self.ndim):
-            raise ValueError(
-                f"radial_axis is one of 0..{self.ndim - 1}, got {radial_axis!r}"
-            )
-        r_lo, r_hi = self.lower_bound[radial_axis], self.upper_bound[radial_axis]
+        index = radial_axis_index(self.ndim, radial_axis)
+        r_lo, r_hi = self.lower_bound[index], self.upper_bound[index]
         if r_lo < 0.0:
             raise ValueError(
                 f"a radius is >= 0, the lower bound of axis {radial_axis} is {r_lo}"
             )
-        others = (
-            length for axis, length in enumerate(self.lengths) if axis != radial_axis
-        )
+        others = (length for axis, length in enumerate(self.lengths) if axis != index)
         return math.pi * (r_hi**2 - r_lo**2) * math.prod(others)
 
     def check_region(self, region: LoadingRegion) -> None:

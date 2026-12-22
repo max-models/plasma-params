@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from plasma_params import (
+    Axis,
     Dirichlet,
     FaceProfile,
     FieldBCs,
@@ -174,7 +175,7 @@ def test_the_value_forms_of_a_mapping():
 def test_a_periodic_face_needs_a_periodic_partner_and_has_no_value():
     with pytest.raises(ValueError, match="periodic on both faces"):
         FieldBCs(x=(Periodic(), Dirichlet()))
-    with pytest.raises(TypeError, match="Dirichlet, Neumann or Periodic"):
+    with pytest.raises(TypeError, match="Dirichlet, Neumann, Periodic or Axis"):
         FieldBCs(x="dirichlet")
     with pytest.raises(ValueError, match="needs a y"):
         FieldBCs(x=Dirichlet(), z=Dirichlet())
@@ -251,14 +252,14 @@ def test_field_file_form_with_mixed_faces_values_and_profiles():
         (
             {"x": {"type": "robin", "min": 0, "max": 1}},
             ValueError,
-            "dirichlet, neumann or periodic",
+            "dirichlet, neumann, periodic or axis",
         ),
         ({"x": {"type": "dirichlet", "min": 0}}, ValueError, r"needs \['max'\]"),
         ({"w": {"type": "periodic"}}, ValueError, "along x, y and z"),
         (
             {"x": {"type": "dirichlet", "min": {"type": "periodic"}, "max": 0}},
             ValueError,
-            "dirichlet or neumann",
+            "dirichlet, neumann or axis",
         ),
         (
             {"x": {"type": "dirichlet", "min": {"value": 1, "unit": "V"}, "max": 0}},
@@ -358,3 +359,67 @@ def test_a_function_shadowing_an_injected_name_is_refused():
         Dirichlet(_reads_shadowed_pi)
     with pytest.raises(ValueError, match=r"outside name\(s\) \['sin'\]"):
         Dirichlet(_reads_shadowed_sin)
+
+
+def test_an_axis_face_is_only_a_lower_field_face_without_a_value():
+    bcs = FieldBCs(x=(Axis(), Dirichlet("5 V")), y=Periodic())
+    assert bcs.get_bc("x", "min").bc_type == "axis"
+    assert not bcs.get_bc("x", "min").is_time_dependent
+    assert not bcs.is_time_dependent
+    assert bcs.radial_axis == 0
+    assert bcs.to_dict()["x"] == {
+        "type": "dirichlet",
+        "min": {"type": "axis"},
+        "max": "5 V",
+    }
+    assert_roundtrip(bcs)
+    assert FieldBCs.from_dict(bcs.to_dict()) == bcs
+    assert (
+        FieldBCs.from_dict(
+            {
+                "x": {
+                    "type": "axis",
+                    "max": {"type": "dirichlet", "value": "5 V"},
+                },
+                "y": {"type": "periodic"},
+            }
+        )
+        == bcs
+    )
+    with pytest.raises(ValueError, match="no value"):
+        bcs.get_bc("x", "min").evaluate(x=0.0)
+    with pytest.raises(ValueError, match=r"field boundary x/max"):
+        FieldBCs(x=(Dirichlet(0.0), Axis()))
+    with pytest.raises(ValueError, match="only one axis face"):
+        FieldBCs(x=(Axis(), Dirichlet(0.0)), y=(Axis(), Dirichlet(0.0)))
+    with pytest.raises(ValueError, match="axis face has no value"):
+        FieldBCs.from_dict(
+            {
+                "x": {
+                    "type": "dirichlet",
+                    "min": {"type": "axis", "value": "0 V"},
+                    "max": "1 V",
+                }
+            }
+        )
+    with pytest.raises(ValueError, match="axis face is only on the lower face"):
+        FieldBCs.from_dict(
+            {"x": {"type": "dirichlet", "min": "0 V", "max": {"type": "axis"}}}
+        )
+
+
+def test_an_axis_particle_face_is_only_a_lower_face():
+    bcs = ParticleBCs(x=("axis", "kill"), y="periodic")
+    assert bcs.get_bc("x", "min") is ParticleBC.AXIS
+    assert bcs.radial_axis == 0
+    assert_roundtrip(bcs)
+    assert (
+        ParticleBCs.from_dict({"x": {"min": "axis", "max": "kill"}, "y": "periodic"})
+        == bcs
+    )
+    with pytest.raises(ValueError, match=r"particle boundary x/max"):
+        ParticleBCs(x=("kill", "axis"))
+    with pytest.raises(ValueError, match="only one axis face"):
+        ParticleBCs(x=("axis", "kill"), y=("axis", "kill"))
+    with pytest.raises(ValueError, match="unknown particle boundary"):
+        ParticleBCs(x="wall")

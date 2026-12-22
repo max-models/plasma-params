@@ -26,6 +26,7 @@ from plasma_params.constants import (
     SPEED_OF_LIGHT,
     VACUUM_PERMITTIVITY,
 )
+from plasma_params.domain import radial_axis_index
 
 if TYPE_CHECKING:
     from plasma_params.species import Species
@@ -176,6 +177,48 @@ def _spacings(dx: float | Sequence[float], ndim: int) -> tuple[float, ...]:
     return spacings
 
 
+def cell_volume(
+    spacings: float | Sequence[float],
+    *,
+    ndim: int | None = None,
+    radial_axis: int | None = None,
+    radial_bounds: tuple[float, float] | None = None,
+) -> float:
+    """Return the volume [m^ndim] of a cell with ``spacings`` along each axis.
+
+    Cartesian cells are the product of the spacings. In cylindrical coordinates the cell
+    is the shell between radii ``radial_bounds = (r_lo, r_hi)`` [m] times the other
+    spacings: ``pi (r_hi^2 - r_lo^2)`` times the product of the spacings of the other axes.
+    ``radial_axis`` is the index of the radial axis, checked like `Domain.volume`.
+    """
+    if isinstance(spacings, (int, float)):
+        values = (float(spacings),)
+    else:
+        values = tuple(float(d) for d in spacings)
+    ndim = len(values) if ndim is None else ndim
+    if len(values) != ndim:
+        raise ValueError(f"spacings needs {ndim} values, got {len(values)}")
+    if not all(d > 0.0 and math.isfinite(d) for d in values):
+        raise ValueError(f"spacings must be finite and > 0, got {values}")
+    if radial_axis is None:
+        return math.prod(values)
+    index = radial_axis_index(ndim, radial_axis, what="cell volume")
+    if radial_bounds is None:
+        raise ValueError("a cylindrical cell volume needs radial_bounds (r_lo, r_hi)")
+    try:
+        r_lo, r_hi = (float(r) for r in radial_bounds)
+    except (TypeError, ValueError) as error:
+        raise ValueError(
+            f"radial_bounds is a pair (r_lo, r_hi), got {radial_bounds!r}"
+        ) from error
+    if not (math.isfinite(r_lo) and math.isfinite(r_hi) and 0.0 <= r_lo < r_hi):
+        raise ValueError(
+            f"radial_bounds must satisfy 0 <= r_lo < r_hi, got {radial_bounds!r}"
+        )
+    others = math.prod(d for i, d in enumerate(values) if i != index)
+    return math.pi * (r_hi**2 - r_lo**2) * others
+
+
 def _fastest_speed(species: Species, nvel: int) -> float:
     """Return ``|drift| + v_th``, with the largest thermal speed of the components."""
     assert species.mass is not None
@@ -203,6 +246,8 @@ def resolution_report(
     light_cfl_limit: float = 1.0,
     debye_markers_limit: float = 10.0,
     warning_fraction: float = 0.5,
+    radial_axis: int | None = None,
+    radial_bounds: tuple[float, float] | None = None,
 ) -> list[ResolutionResult]:
     """Return every resolution criterion of a grid spacing ``dx`` [m] and a time step ``dt`` [s].
 
@@ -230,6 +275,12 @@ def resolution_report(
     if not 0.0 < warning_fraction < 1.0:
         raise ValueError(f"warning_fraction must be in (0, 1), got {warning_fraction}")
     spacings = _spacings(dx, ndim)
+    if radial_axis is not None:
+        radial_axis = radial_axis_index(len(spacings), radial_axis, what="cell volume")
+        if radial_bounds is None:
+            raise ValueError(
+                "a cylindrical cell volume needs radial_bounds (r_lo, r_hi)"
+            )
     results: list[ResolutionResult] = []
 
     def check(criterion: str, name: str, value: float, limit: float) -> None:
@@ -268,7 +319,11 @@ def resolution_report(
                 "particle_cfl", s.name, speed * dt / min(spacings), particle_cfl_limit
             )
         if debye is not None and s.particles_per_cell is not None:
-            cell = math.prod(spacings)
+            cell = cell_volume(
+                spacings,
+                radial_axis=radial_axis,
+                radial_bounds=radial_bounds,
+            )
             check(
                 "debye_markers",
                 s.name,
@@ -295,6 +350,8 @@ def resolution_issues(
     particle_cfl_limit: float = 1.0,
     light_cfl_limit: float = 1.0,
     debye_markers_limit: float = 10.0,
+    radial_axis: int | None = None,
+    radial_bounds: tuple[float, float] | None = None,
 ) -> list[ResolutionIssue]:
     """Return the resolution criteria that a grid spacing ``dx`` [m] and a time step ``dt`` [s] breach.
 
@@ -316,6 +373,8 @@ def resolution_issues(
         particle_cfl_limit=particle_cfl_limit,
         light_cfl_limit=light_cfl_limit,
         debye_markers_limit=debye_markers_limit,
+        radial_axis=radial_axis,
+        radial_bounds=radial_bounds,
     )
     return [
         ResolutionIssue(r.criterion, r.species, r.value, r.limit)

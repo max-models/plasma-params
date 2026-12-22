@@ -523,12 +523,14 @@ PROFILE_SCHEMA: ConfigDict = {
 }
 
 
-def value_schema(unit: str, *, side_types: tuple[str, ...] = ()) -> ConfigDict:
+def value_schema(
+    unit: str, *, side_types: tuple[str, ...] = (), require_type: bool = False
+) -> ConfigDict:
     """Return the schema of one face's value in its file form.
 
     ``{value: ...}``, ``{func: ...}``, ``{profile: ...}`` or ``{waveform: ...}``; with
     ``side_types`` also a bare value and a ``type`` key, as the faces of `FieldBCs` are
-    written.
+    written. ``require_type`` requires the ``type`` key and refuses a bare value.
     """
     from plasma_params.schema import quantity
 
@@ -539,7 +541,7 @@ def value_schema(unit: str, *, side_types: tuple[str, ...] = ()) -> ConfigDict:
         {
             "type": "object",
             "properties": {**properties, key: schema},
-            "required": [key],
+            "required": ["type", key] if require_type else [key],
             "additionalProperties": False,
         }
         for key, schema in (
@@ -549,7 +551,7 @@ def value_schema(unit: str, *, side_types: tuple[str, ...] = ()) -> ConfigDict:
             ("waveform", WAVEFORM_SCHEMA),
         )
     ]
-    if side_types:
+    if side_types and not require_type:
         one_of.insert(0, quantity(unit))
     return {"oneOf": one_of}
 

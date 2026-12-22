@@ -8,7 +8,8 @@ from typing import Any
 
 from plasma_params._types import ConfigDict
 from plasma_params.boundary.axes import AxisConditions
-from plasma_params.boundary.values import SIDES
+from plasma_params.boundary.field import Axis
+from plasma_params.boundary.values import AXES, SIDES
 
 
 class ParticleBC(str, Enum):
@@ -22,6 +23,8 @@ class ParticleBC(str, Enum):
     PERIODIC = "periodic"
     #: the marker is removed and a new one loaded in the domain
     REINJECT = "reinject"
+    #: the symmetry axis r = 0 on the lower face of a cylindrical domain
+    AXIS = "axis"
 
     @property
     def bc_type(self) -> str:
@@ -46,6 +49,8 @@ class ParticleBCs(AxisConditions):
     def _condition(self, axis: str, condition: Any) -> ParticleBC | None:
         if condition is None:
             return None
+        if isinstance(condition, Axis):
+            return ParticleBC.AXIS
         try:
             return ParticleBC(condition)
         except ValueError as error:
@@ -53,6 +58,30 @@ class ParticleBCs(AxisConditions):
                 f"unknown particle boundary at {axis}: {condition!r}; one of "
                 f"{[bc.value for bc in ParticleBC]}"
             ) from error
+
+    def validate(self) -> None:
+        """Check that an axis face is only on one lower face."""
+        faces: list[str] = []
+        for axis in self.axes:
+            for side, bc in zip(SIDES, self.pair(axis), strict=True):
+                if bc is ParticleBC.AXIS:
+                    if side != "min":
+                        raise ValueError(
+                            f"particle boundary {axis}/max: an axis face is only on the lower face"
+                        )
+                    faces.append(f"{axis}/min")
+        if len(faces) > 1:
+            raise ValueError(
+                f"particle boundary: only one axis face is allowed, got {faces}"
+            )
+
+    @property
+    def radial_axis(self) -> int | None:
+        """Return the index of the axis with an axis face, or ``None``."""
+        for axis in self.axes:
+            if self.pair(axis)[0] is ParticleBC.AXIS:
+                return AXES.index(axis)
+        return None
 
     def get_bc(self, dir: str, side: str) -> ParticleBC | None:
         """Return the condition at the ``side`` (``"min"`` or ``"max"``) of ``dir``, None if unset."""
@@ -134,16 +163,24 @@ class ParticleBCs(AxisConditions):
     def json_schema(cls) -> ConfigDict:
         """Return the schema of ``{x: {min: kill, max: reflect}, ...}`` or ``{x: kill}``.
 
-        A face may be left out (``x: {max: reflect}``), but not both.
+        A face may be left out (``x: {max: reflect}``), but not both. ``axis`` is only on a
+        lower face: a single condition (both faces) or an upper face cannot be ``axis``.
         """
-        condition = {"enum": [bc.value for bc in ParticleBC]}
-        unset = {"anyOf": [condition, {"type": "null"}]}
+        values = [bc.value for bc in ParticleBC]
+
+        def condition(allow_axis: bool) -> ConfigDict:
+            return {
+                "enum": [value for value in values if allow_axis or value != "axis"]
+            }
+
+        unset_lower = {"anyOf": [condition(True), {"type": "null"}]}
+        unset_upper = {"anyOf": [condition(False), {"type": "null"}]}
         axis = {
             "anyOf": [
-                condition,
+                condition(False),
                 {
                     "type": "object",
-                    "properties": {side: unset for side in SIDES},
+                    "properties": {"min": unset_lower, "max": unset_upper},
                     "minProperties": 1,
                     "additionalProperties": False,
                 },

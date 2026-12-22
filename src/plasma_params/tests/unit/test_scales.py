@@ -13,6 +13,7 @@ from plasma_params.scales import (
     debye_length,
     plasma_frequency,
     resolution_issues,
+    resolution_report,
     total_debye_length,
 )
 
@@ -286,3 +287,59 @@ def test_the_warning_fraction_must_be_in_the_open_unit_interval():
     for fraction in (0.0, 1.0, -0.5, 1.5):
         with pytest.raises(ValueError, match="warning_fraction"):
             resolution_report([ELECTRONS], dx=5e-5, dt=1e-11, warning_fraction=fraction)
+
+
+def test_cylindrical_cell_volumes_use_the_radial_axis():
+    from plasma_params.scales import cell_volume
+
+    assert cell_volume([1.0, 2.0]) == pytest.approx(2.0)
+    # shell from r=0 to r=1 over length 2 m: pi * 1^2 * 2
+    assert cell_volume([0.5, 2.0], radial_axis=0, radial_bounds=(0.0, 0.5)) == (
+        pytest.approx(math.pi * 0.25 * 2.0)
+    )
+    assert cell_volume(
+        [2.0, 0.5], radial_axis=1, radial_bounds=(1.0, 1.5)
+    ) == pytest.approx(math.pi * (1.5**2 - 1.0) * 2.0)
+    with pytest.raises(ValueError, match=r"radial_axis is one of 0\.\.1"):
+        cell_volume([1.0, 2.0], radial_axis=2, radial_bounds=(0.0, 1.0))
+    with pytest.raises(ValueError, match="needs radial_bounds"):
+        cell_volume([1.0, 2.0], radial_axis=0)
+    with pytest.raises(ValueError, match="0 <= r_lo < r_hi"):
+        cell_volume([1.0, 2.0], radial_axis=0, radial_bounds=(1.0, 1.0))
+    with pytest.raises(ValueError, match="0 <= r_lo < r_hi"):
+        cell_volume([1.0, 2.0], radial_axis=0, radial_bounds=(-1.0, 1.0))
+    with pytest.raises(ValueError, match="spacings needs 2 values"):
+        cell_volume([1.0, 2.0, 3.0], ndim=2)
+
+
+def test_resolution_report_takes_a_cylindrical_cell_volume():
+    species = Species(
+        "e-",
+        number_density="1e16 m^-3",
+        temperature="2 eV",
+        particles_per_cell=10,
+    )
+    cartesian = resolution_report([species], dx=[1e-4, 1e-4], dt=1e-12, ndim=2)
+    cylindrical = resolution_report(
+        [species],
+        dx=[1e-4, 1e-4],
+        dt=1e-12,
+        ndim=2,
+        radial_axis=1,
+        radial_bounds=(1.0, 1.0001),
+    )
+    expected = math.pi * (1.0001**2 - 1.0**2) * 1e-4
+    cart_value = next(r.value for r in cartesian if r.criterion == "debye_markers")
+    cyl_value = next(r.value for r in cylindrical if r.criterion == "debye_markers")
+    assert cyl_value / cart_value == pytest.approx(1e-8 / expected)
+    with pytest.raises(ValueError, match=r"radial_axis is one of 0\.\.1"):
+        resolution_report(
+            [species],
+            dx=[1e-4, 1e-4],
+            dt=1e-12,
+            ndim=2,
+            radial_axis=2,
+            radial_bounds=(0.0, 1.0),
+        )
+    with pytest.raises(ValueError, match="needs radial_bounds"):
+        resolution_report([species], dx=[1e-4, 1e-4], dt=1e-12, ndim=2, radial_axis=0)

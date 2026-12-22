@@ -32,7 +32,7 @@ from plasma_params.boundary.values import SIDES
 if TYPE_CHECKING:
     from plasma_params.case import Case
 
-FIELD_BC_TYPES = ("dirichlet", "neumann", "periodic")
+FIELD_BC_TYPES = ("dirichlet", "neumann", "periodic", "axis")
 FIELD_VALUE_KINDS = ("constant", "expression", "profile", "waveform")
 
 
@@ -174,7 +174,7 @@ class Capabilities:
                     if bc.bc_type not in self.field_bcs:
                         problems.append(f"{face}: {bc.bc_type}")
                         continue
-                    if bc.bc_type == "periodic":
+                    if bc.bc_type in ("periodic", "axis"):
                         continue
                     kind = value_kind(bc.value)
                     if kind not in self.field_values:

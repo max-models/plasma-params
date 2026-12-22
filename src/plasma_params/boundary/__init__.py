@@ -2,6 +2,7 @@
 
 from plasma_params.boundary.axes import AxisConditions
 from plasma_params.boundary.field import (
+    Axis,
     Dirichlet,
     FieldBCs,
     FieldBoundaryCondition,
@@ -28,6 +29,7 @@ from plasma_params.boundary.waveforms import (
 )
 
 __all__ = [
+    "Axis",
     "AxisConditions",
     "BoundaryValue",
     "DCRF",

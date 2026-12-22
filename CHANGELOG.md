@@ -7,6 +7,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Axis`: the face condition at r = 0 of a cylindrical domain for `FieldBCs` and `ParticleBCs`, only on one lower face; `Case` checks cylindrical coordinates and a zero lower bound and derives `Case.radial_axis`, and `scales.cell_volume` / the resolution checks use the cylindrical cell volume of that radial axis.
 - `plasma_params.distributions` and `InitialLoading.distribution`: `Maxwellian` (the default), `Kappa`, `Beam`, `LossCone` and `Tabulated` velocity distributions with their moments (`density`, `drift`, temperatures, thermal speeds) and `evaluate(v)`; `Species.thermal_speed`, `temperatures` and the resolution checks use the distribution's moments.
 - `plasma_params.boundary` waveforms: `DC`, `RF`, `DCRF`, `MultiFrequency`, `Pulse` and `Ramp`, typed time-dependent boundary values of `Dirichlet` and `Neumann` in the unit of the condition, evaluated at `t` [s] and written to the file as their parameters (`{"waveform": {"kind": ..., ...}}`); `Capabilities.waveforms` (all kinds by default), `field_values` `"waveform"` and `value_kind` name waveform support.
 - `plasma_params.schema.validate(data, cls=Case)` and `validation_errors(data, cls=Case)` check a configuration mapping against the group's JSON Schema, naming each offending key and path (`SchemaError`); jsonschema is a runtime dependency.

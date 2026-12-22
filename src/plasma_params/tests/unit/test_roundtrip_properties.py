@@ -104,7 +104,7 @@ def loadings(draw, ndim=3):
     )
 
 
-faces = st.sampled_from([None, *ParticleBC])
+faces = st.sampled_from([None, *(bc for bc in ParticleBC if bc is not ParticleBC.AXIS)])
 
 
 @st.composite
