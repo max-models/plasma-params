@@ -1,4 +1,4 @@
-"""Conditions on the potential at the faces of the box: `Dirichlet`, `Neumann`, `Periodic`."""
+"""Conditions on the potential at the faces of the box: `Dirichlet`, `Neumann`, `Periodic`, `Axis`."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from plasma_params.boundary.values import (
     value_to_dict,
 )
 
-BCTypeField = Literal["dirichlet", "neumann", "periodic"]
+BCTypeField = Literal["dirichlet", "neumann", "periodic", "axis"]
 
 
 @dataclass(frozen=True)
@@ -133,7 +133,23 @@ class Periodic(Params):
         raise ValueError("a periodic boundary condition has no value")
 
 
-FieldCondition = Dirichlet | Neumann | Periodic
+@dataclass(frozen=True)
+class Axis(Params):
+    """The symmetry axis r = 0 on the lower face of a cylindrical domain. It has no value."""
+
+    bc_type: ClassVar[BCTypeField] = "axis"
+
+    @property
+    def is_time_dependent(self) -> bool:
+        """Return ``False``."""
+        return False
+
+    def evaluate(self, **_: Any) -> Any:
+        """Raise: an axis face has no value."""
+        raise ValueError("an axis boundary condition has no value")
+
+
+FieldCondition = Dirichlet | Neumann | Periodic | Axis
 _SIDE_TYPES: dict[str, type[FieldBoundaryCondition]] = {
     "dirichlet": Dirichlet,
     "neumann": Neumann,
@@ -146,10 +162,20 @@ def _side_from_dict(axis: str, side: str, axis_type: str, item: ConfigValue) -> 
         item = {"value": item}  # a bare value, e.g. ``min: 5 kV``
     item = dict(item)
     side_type = item.pop("type", axis_type)
+    if side_type == "axis":
+        if side != "min":
+            raise ValueError(
+                f"field boundary '{axis}/{side}': an axis face is only on the lower face"
+            )
+        if item:
+            raise ValueError(
+                f"field boundary '{axis}/{side}': an axis face has no value"
+            )
+        return Axis()
     if side_type not in _SIDE_TYPES:
         raise ValueError(
             f"field boundary '{axis}/{side}': a face of a {axis_type} axis is "
-            f"dirichlet or neumann, got {side_type!r}"
+            f"dirichlet, neumann or axis, got {side_type!r}"
         )
     if "unit" in item:
         raise ValueError(
@@ -173,19 +199,30 @@ class FieldBCs(AxisConditions):
     """
 
     def _condition(self, axis: str, condition: Any) -> Any:
-        if not isinstance(condition, (FieldBoundaryCondition, Periodic)):
+        if not isinstance(condition, (FieldBoundaryCondition, Periodic, Axis)):
             raise TypeError(
-                f"a field condition at {axis} is Dirichlet, Neumann or Periodic, "
+                f"a field condition at {axis} is Dirichlet, Neumann, Periodic or Axis, "
                 f"got {condition!r}"
             )
         return condition
 
     def validate(self) -> None:
-        """Check that periodic faces come in pairs."""
+        """Check periodic faces come in pairs and an axis face is one lower face."""
+        axis_faces: list[str] = []
         for axis in self.axes:
             lower, upper = self.pair(axis)
             if isinstance(lower, Periodic) != isinstance(upper, Periodic):
                 raise ValueError(f"axis {axis} is periodic on both faces or neither")
+            if isinstance(upper, Axis):
+                raise ValueError(
+                    f"field boundary {axis}/max: an axis face is only on the lower face"
+                )
+            if isinstance(lower, Axis):
+                axis_faces.append(f"{axis}/min")
+        if len(axis_faces) > 1:
+            raise ValueError(
+                f"field boundary: only one axis face is allowed, got {axis_faces}"
+            )
 
     def get_bc(self, dir: str, side: str) -> FieldCondition:
         """Return the condition at the ``side`` (``"min"`` or ``"max"``) of ``dir``."""
@@ -195,6 +232,14 @@ class FieldBCs(AxisConditions):
     def periodic_axes(self) -> tuple[bool, ...]:
         """Return whether each axis is periodic (periodic faces come in pairs)."""
         return tuple(isinstance(self.pair(axis)[0], Periodic) for axis in self.axes)
+
+    @property
+    def radial_axis(self) -> int | None:
+        """Return the index of the axis with an `Axis` face, or ``None``."""
+        for axis in self.axes:
+            if isinstance(self.pair(axis)[0], Axis):
+                return AXES.index(axis)
+        return None
 
     @classmethod
     def grounded(cls, ndim: int) -> FieldBCs:
@@ -219,10 +264,14 @@ class FieldBCs(AxisConditions):
             if isinstance(lower, Periodic):
                 params[axis] = {"type": "periodic"}
                 continue
-            entry: ConfigDict = {"type": lower.bc_type}
+            base = upper if isinstance(lower, Axis) else lower
+            entry: ConfigDict = {"type": base.bc_type}
             for key, bc in zip(SIDES, (lower, upper), strict=True):
+                if isinstance(bc, Axis):
+                    entry[key] = {"type": "axis"}
+                    continue
                 side = bc.to_dict()
-                if bc.bc_type != lower.bc_type:
+                if bc.bc_type != base.bc_type:
                     side["type"] = bc.bc_type
                 entry[key] = side["value"] if list(side) == ["value"] else side
             params[axis] = entry
@@ -230,21 +279,38 @@ class FieldBCs(AxisConditions):
 
     @classmethod
     def json_schema(cls) -> ConfigDict:
-        """Return the schema of ``{x: {type, min, max}, ...}``."""
+        """Return the schema of ``{x: {type, min, max}, ...}``, including an axis face."""
         face = {
             "anyOf": [
                 value_schema("V", side_types=("dirichlet", "neumann")),
                 value_schema("V/m", side_types=("dirichlet", "neumann")),
+                {
+                    "type": "object",
+                    "properties": {"type": {"const": "axis"}},
+                    "required": ["type"],
+                    "additionalProperties": False,
+                },
             ]
         }
         axis = {
-            "type": "object",
-            "properties": {
-                "type": {"enum": ["dirichlet", "neumann", "periodic"]},
-                "min": face,
-                "max": face,
-            },
-            "additionalProperties": False,
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": {"type": {"enum": ["periodic"]}},
+                    "required": ["type"],
+                    "additionalProperties": False,
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "type": {"enum": ["dirichlet", "neumann"]},
+                        "min": face,
+                        "max": face,
+                    },
+                    "required": ["type", "min", "max"],
+                    "additionalProperties": False,
+                },
+            ]
         }
         return {
             "type": "object",
@@ -290,15 +356,51 @@ class FieldBCs(AxisConditions):
             if axis_type == "periodic":
                 axes[axis] = (Periodic(), Periodic())
                 continue
+            if axis_type == "axis":
+                unknown = sorted(set(item) - {"type", "min", "max"})
+                if unknown:
+                    raise ValueError(
+                        f"field boundary '{axis}': unknown axis keys {unknown}"
+                    )
+                if "max" not in item:
+                    raise ValueError(f"field boundary '{axis}' needs ['max']")
+                if "min" in item:
+                    lower = _side_from_dict(axis, "min", "axis", item["min"])
+                    if not isinstance(lower, Axis):
+                        raise ValueError(
+                            f"field boundary '{axis}/min': an axis face is Axis"
+                        )
+                upper_item = item["max"]
+                if not isinstance(upper_item, dict) or "type" not in upper_item:
+                    raise ValueError(
+                        f"field boundary '{axis}/max': the upper face of an axis "
+                        "needs its type (dirichlet or neumann)"
+                    )
+                upper = _side_from_dict(axis, "max", upper_item["type"], upper_item)
+                if isinstance(upper, Axis):
+                    raise ValueError(
+                        f"field boundary '{axis}/max': an axis face is only on the lower face"
+                    )
+                axes[axis] = (Axis(), upper)
+                continue
             if axis_type not in _SIDE_TYPES:
                 raise ValueError(
-                    f"field boundary '{axis}': the type is dirichlet, neumann or "
-                    f"periodic, got {axis_type!r}"
+                    f"field boundary '{axis}': the type is dirichlet, neumann, "
+                    f"periodic or axis, got {axis_type!r}"
                 )
             missing = [key for key in SIDES if key not in item]
             if missing:
                 raise ValueError(f"field boundary '{axis}' needs {missing}")
-            axes[axis] = tuple(  # type: ignore[assignment]
+            pair = tuple(  # type: ignore[assignment]
                 _side_from_dict(axis, key, axis_type, item[key]) for key in SIDES
             )
+            if isinstance(pair[1], Axis):
+                raise ValueError(
+                    f"field boundary '{axis}/max': an axis face is only on the lower face"
+                )
+            if isinstance(pair[0], Axis) and isinstance(pair[1], Axis):
+                raise ValueError(
+                    f"field boundary '{axis}': an axis face is only on the lower face"
+                )
+            axes[axis] = pair
         return cls(**axes)

@@ -33,6 +33,7 @@ if TYPE_CHECKING:
         DC,
         DCRF,
         RF,
+        Axis,
         Dirichlet,
         FaceProfile,
         FieldBCs,
@@ -74,6 +75,7 @@ except PackageNotFoundError:  # not installed, e.g. run from a source tree
 
 #: the module of each class
 _MODULES = {
+    "Axis": "boundary",
     "DCRF": "boundary",
     "DC": "boundary",
     "Dirichlet": "boundary",
@@ -118,6 +120,7 @@ _MODULES = {
 __all__ = [
     "Params",
     "Beam",
+    "Axis",
     "Capabilities",
     "Case",
     "DCRF",

@@ -11,6 +11,7 @@ from plasma_params import (  # noqa: E402
     DC,
     DCRF,
     RF,
+    Axis,
     Beam,
     Case,
     DensityPerturbation,
@@ -87,6 +88,8 @@ OBJECTS = [
     Periodic(),
     FieldBCs(x=(Dirichlet(0.0), Neumann("1 kV/m")), y=Periodic()),
     FieldBCs(x=(Dirichlet("x * t", length_unit="mm"), Dirichlet(PROFILE))),
+    FieldBCs(x=(Axis(), Dirichlet("5 V")), y=Periodic()),
+    ParticleBCs(x=(ParticleBC.AXIS, "kill"), y="periodic"),
     ParticleBCs(x=(ParticleBC.REFLECT, "kill"), y="periodic", z="reinject"),
     ParticleBCs(x=(None, "reflect")),
     ParticleBCs(x="kill", y=(None, None), z="reflect"),
@@ -140,6 +143,11 @@ def test_the_schema_takes_the_file_form(obj):
         (Species, {"particle": "e-", "particles_per_cell": "many"}),
         (Species, {"particle": "e-", "loading": {"drfit": "1 m/s"}}),
         (FieldBCs, {"x": {"type": "robin", "min": 0, "max": 0}}),
+        (FieldBCs, {"x": {"type": "axis", "min": "0 V"}}),
+        (
+            FieldBCs,
+            {"x": {"type": "dirichlet", "min": {"type": "axis", "value": 0}, "max": 0}},
+        ),
         (FieldBCs, {"w": {"type": "periodic"}}),
         (FieldBCs, {"x": {"type": "dirichlet", "min": {"value": 0, "func": {}}}}),
         (Dirichlet, {"func": {"unit": "V"}}),
@@ -277,3 +285,33 @@ def test_validate_a_species_group():
     assert validate(species.to_dict(), Species) is None
     with pytest.raises(SchemaError, match="number_densiy"):
         validate({"particle": "e-", "number_densiy": "1e16 m^-3"}, Species)
+
+
+def test_the_schema_lists_an_axis_face_and_rejects_its_value():
+    assert '"axis"' in json.dumps(FieldBCs.json_schema())
+    assert '"axis"' in json.dumps(ParticleBCs.json_schema())
+    assert (
+        list(
+            _validator(FieldBCs).iter_errors(
+                {
+                    "x": {
+                        "type": "dirichlet",
+                        "min": {"type": "axis"},
+                        "max": "5 V",
+                    }
+                }
+            )
+        )
+        == []
+    )
+    assert list(
+        _validator(FieldBCs).iter_errors(
+            {
+                "x": {
+                    "type": "dirichlet",
+                    "min": {"type": "axis", "value": "0 V"},
+                    "max": "5 V",
+                }
+            }
+        )
+    )

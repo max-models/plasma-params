@@ -25,7 +25,8 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from plasma_params._types import ConfigDict
 from plasma_params.base import Params
-from plasma_params.boundary import FieldBCs, ParticleBC, ParticleBCs, Periodic
+from plasma_params.boundary import Axis, FieldBCs, ParticleBC, ParticleBCs, Periodic
+from plasma_params.boundary.values import AXES, SIDES
 from plasma_params.domain import Domain, UniformGrid
 from plasma_params.output import Output
 from plasma_params.rng import RandomParams
@@ -118,6 +119,69 @@ class Case(Params):
                 )
         return problems
 
+    def _axis_problems(self) -> list[str]:
+        """Return problems of axis faces against the domain's coordinates and origin."""
+        entries: list[tuple[str, str, str]] = []
+        for name in ("field_bcs", "particle_bcs"):
+            bcs = getattr(self, name)
+            if bcs is None:
+                continue
+            for axis in bcs.axes:
+                for side, bc in zip(SIDES, bcs.pair(axis), strict=True):
+                    if isinstance(bc, Axis) or bc is ParticleBC.AXIS:
+                        entries.append((name, axis, side))
+        for s in self.species:
+            own = s.particle_bcs
+            if own is None:
+                continue
+            for axis in own.axes:
+                for side, bc in zip(SIDES, own.pair(axis), strict=True):
+                    if bc is ParticleBC.AXIS:
+                        entries.append((f"species {s.name!r}", axis, side))
+        problems: list[str] = []
+        radial: set[str] = set()
+        for who, axis, side in entries:
+            face = f"{who}: axis face {axis}/{side}"
+            if side != "min":
+                problems.append(f"{face}: an axis face is only on the lower face")
+                continue
+            if self.domain.coordinates != "cylindrical":
+                problems.append(
+                    f"{face}: only in a cylindrical domain, got "
+                    f"{self.domain.coordinates!r}"
+                )
+                continue
+            if axis not in self.domain.axes:
+                problems.append(f"{face}: the domain has axes {list(self.domain.axes)}")
+                continue
+            index = AXES.index(axis)
+            if self.domain.lower_bound[index] != 0.0:
+                problems.append(
+                    f"{face}: needs lower_bound 0 on axis {axis}, got "
+                    f"{self.domain.lower_bound[index]}"
+                )
+            radial.add(axis)
+        if len(radial) > 1:
+            problems.append(
+                f"axis faces on more than one radial axis: {sorted(radial)}"
+            )
+        return problems
+
+    @property
+    def radial_axis(self) -> int | None:
+        """Return the radial axis index implied by axis faces, or ``None``."""
+        found: set[int] = set()
+        for bcs in (self.field_bcs, self.particle_bcs):
+            if bcs is not None:
+                index = getattr(bcs, "radial_axis", None)
+                if index is not None:
+                    found.add(index)
+        if len(found) > 1:
+            raise ValueError(
+                f"axis faces on more than one radial axis: {sorted(found)}"
+            )
+        return next(iter(found), None)
+
     def problems(self) -> list[str]:
         """Return each inconsistency between the groups, as a sentence."""
         problems: list[str] = []
@@ -159,6 +223,7 @@ class Case(Params):
                     s.loading.check(s.name, self.domain.ndim, self.nvel)
                 except ValueError as error:
                     problems.append(str(error))
+        problems += self._axis_problems()
         return problems
 
     def species_named(self, name: str) -> Species:
@@ -178,6 +243,7 @@ class Case(Params):
         self,
         dx: float | Sequence[float] | None = None,
         dt: float | None = None,
+        radial_axis: int | None = None,
         **options: Any,
     ) -> list[ResolutionIssue]:
         """Return the resolution criteria the grid spacing ``dx`` [m] breaches.
@@ -198,6 +264,27 @@ class Case(Params):
                 raise ValueError("check_resolution needs dt: the case has no timing")
             dt = self.timing.dt
         assert dt is not None
+        if self.domain.coordinates == "cylindrical":
+            if radial_axis is None:
+                radial_axis = self.radial_axis
+            if radial_axis is None:
+                raise ValueError(
+                    "a cylindrical resolution check needs radial_axis: set an Axis face "
+                    "or pass radial_axis"
+                )
+            self.domain.volume(radial_axis=radial_axis)
+            index = radial_axis
+            if isinstance(dx, (int, float)):
+                spacing = (float(dx),) * self.domain.ndim
+            else:
+                spacing = tuple(float(d) for d in dx)
+            r_lo, r_hi = (
+                self.domain.lower_bound[index],
+                self.domain.upper_bound[index],
+            )
+            radial_bounds = (max(r_lo, r_hi - spacing[index]), r_hi)
+            options["radial_axis"] = radial_axis
+            options["radial_bounds"] = radial_bounds
         return resolution_issues(
             self.species, dx, dt, ndim=self.domain.ndim, nvel=self.nvel, **options
         )
