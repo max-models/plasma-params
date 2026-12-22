@@ -360,6 +360,10 @@ class FieldBCs(AxisConditions):
             x: {type: dirichlet, min: 0 V, max: 5 kV}
             y: {type: periodic}
         """
+        if not isinstance(params, dict):
+            raise ValueError(
+                f"field boundaries need a mapping per axis, got {params!r}"
+            )
         unknown = set(params) - {"x", "y", "z"}
         if unknown:
             raise ValueError(
@@ -367,6 +371,17 @@ class FieldBCs(AxisConditions):
             )
         axes: dict[str, tuple[Any, Any]] = {}
         for axis, item in params.items():
+            if not isinstance(item, dict):
+                raise ValueError(
+                    f"field boundary '{axis}' needs a mapping with type, min and max, "
+                    f"got {item!r}"
+                )
+            unknown = sorted(set(item) - {"type", "min", "max"})
+            if unknown:
+                raise ValueError(
+                    f"field boundary '{axis}': unknown key(s) {unknown}; "
+                    "known: ['max', 'min', 'type']"
+                )
             # The axis ``type`` applies to both faces unless a face carries its own (e.g. a
             # Neumann plasma face opposite a Dirichlet extraction face).
             axis_type = item.get("type")
@@ -385,11 +400,6 @@ class FieldBCs(AxisConditions):
                 axes[axis] = (Periodic(), Periodic())
                 continue
             if axis_type == "axis":
-                unknown = sorted(set(item) - {"type", "min", "max"})
-                if unknown:
-                    raise ValueError(
-                        f"field boundary '{axis}': unknown axis keys {unknown}"
-                    )
                 if "max" not in item:
                     raise ValueError(f"field boundary '{axis}' needs ['max']")
                 if "min" in item:

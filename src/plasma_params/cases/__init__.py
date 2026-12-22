@@ -66,9 +66,18 @@ def case_note(case: str | Path) -> str:
 
     The comment block before the first YAML key carries what the case is and its expected
     result; the ``# yaml-language-server:`` header line is left out. A file without a note
-    raises ``ValueError`` naming the file.
+    raises ``ValueError`` naming the file. A string with a ``.yaml`` or ``.yml`` suffix (or
+    an existing path) is a path; any other string names a shipped case.
     """
-    path = Path(case) if isinstance(case, Path) else case_file(case)
+    if isinstance(case, Path):
+        path = case
+    else:
+        candidate = Path(case)
+        path = (
+            candidate
+            if candidate.suffix in CASE_SUFFIXES or candidate.is_file()
+            else case_file(case)
+        )
     lines: list[str] = []
     for line in path.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()

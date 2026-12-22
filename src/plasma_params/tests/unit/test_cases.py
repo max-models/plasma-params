@@ -122,6 +122,14 @@ def test_a_case_with_a_uniform_grid_reads_back():
     assert Case.from_dict(case.to_dict()) == case
 
 
+def test_the_buneman_case_seeds_its_fastest_mode():
+    case = Case.from_file(case_file("buneman"))
+    electrons = case.species_named("electrons")
+    assert any(
+        p.mode == 4 and p.amplitude > 0.0 for p in electrons.loading.perturbations
+    )
+
+
 def test_a_malformed_or_unknown_case_names_its_file(tmp_path):
     malformed = tmp_path / "malformed.yaml"
     malformed.write_text("domain: [1, 2\n", encoding="utf-8")
@@ -137,6 +145,35 @@ def test_a_malformed_or_unknown_case_names_its_file(tmp_path):
     )
     with pytest.raises(ValueError, match="unknown.yaml"):
         Case.from_file(unknown)
+
+
+@pytest.mark.parametrize("bc", ("periodic", "dirichlet"))
+def test_an_unknown_field_bc_key_names_the_file(tmp_path, bc):
+    path = tmp_path / f"unknown_{bc}.yaml"
+    faces = "" if bc == "periodic" else "    min: 0 V\n    max: 0 V\n"
+    path.write_text(
+        "domain:\n"
+        "  ndim: 1\n"
+        "  upper_bound: 1 m\n"
+        "field_bcs:\n"
+        "  x:\n"
+        f"    type: {bc}\n"
+        f"{faces}"
+        "    bogus: 2\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match=rf"unknown_{bc}\.yaml.*bogus"):
+        Case.from_file(path)
+
+
+def test_a_non_mapping_field_bc_names_the_file(tmp_path):
+    path = tmp_path / "non_mapping_bc.yaml"
+    path.write_text(
+        "domain:\n  ndim: 1\n  upper_bound: 1 m\nfield_bcs:\n  x: 1\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="non_mapping_bc.yaml"):
+        Case.from_file(path)
 
 
 def test_a_case_with_duplicate_species_names_names_its_file(tmp_path):
@@ -185,3 +222,5 @@ def test_a_missing_expected_result_note_names_its_file(tmp_path):
 def test_the_note_skips_the_schema_header():
     assert case_note("landau_damping").startswith("Landau damping:")
     assert "yaml-language-server" not in case_note("landau_damping")
+    path = case_file("landau_damping")
+    assert case_note(str(path)) == case_note(path) == case_note("landau_damping")

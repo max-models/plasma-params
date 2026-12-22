@@ -536,5 +536,5 @@ class Case(Params):
             raise ValueError(f"{path}: a case file holds a mapping, got {data!r}")
         try:
             return cls.from_dict(data)
-        except (TypeError, ValueError) as error:
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
             raise type(error)(f"{path}: {error}") from error
