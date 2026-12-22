@@ -8,9 +8,11 @@ the code derives ``length`` (= lambda_D) and ``time`` (= 1 / omega_p); given ``l
 
 When a `Case` is read from a mapping or a YAML file with a ``normalization`` group, plain
 numbers in the physical groups are in those normalized units and are converted to SI on
-reading; quantities and strings with explicit units (and typed functions, profiles and
-waveforms carrying their own unit) are taken as SI. `Case.to_dict` writes a case with a
-normalization back in the normalized units, and a case without one unchanged.
+reading; quantities and strings with explicit units are taken as SI, as are typed functions
+(which carry their own ``unit`` and ``length_unit``). Face profiles scale their points as
+lengths and their values as the face unit. Plain species ``mass`` and ``charge`` are in
+electron masses and elementary charges. `Case.to_dict` writes a case with a normalization back
+in the normalized units, and a case without one unchanged.
 """
 
 from __future__ import annotations
@@ -75,12 +77,24 @@ class Normalization(Params):
             )
         for name in ("number_density", "temperature", "length", "time"):
             value = getattr(self, name)
-            if value is not None and not (math.isfinite(value) and value > 0.0):
+            if value is not None and (
+                isinstance(value, bool) or not math.isfinite(value) or value <= 0.0
+            ):
                 raise ValueError(f"{name} must be finite and > 0, got {value!r}")
         if has_density and has_temperature:
             assert n is not None and temperature is not None
             derived_length = debye_length(n, temperature, ELEMENTARY_CHARGE)
             derived_time = 1.0 / plasma_frequency(n, ELEMENTARY_CHARGE, ELECTRON_MASS)
+            if not (
+                math.isfinite(derived_length)
+                and derived_length > 0.0
+                and math.isfinite(derived_time)
+                and derived_time > 0.0
+            ):
+                raise ValueError(
+                    "the normalization reference overflows or underflows: "
+                    f"length = {derived_length!r}, time = {derived_time!r}"
+                )
             if has_length and has_time:
                 assert length is not None and time is not None
                 if not math.isclose(length, derived_length, rel_tol=1e-9):
@@ -100,10 +114,24 @@ class Normalization(Params):
                 self._set("time", derived_time)
             return
         assert length is not None and time is not None
-        derived_density = (
-            VACUUM_PERMITTIVITY * ELECTRON_MASS / (ELEMENTARY_CHARGE**2 * time**2)
-        )
-        derived_temperature = ELECTRON_MASS * (length / time) ** 2
+        try:
+            derived_density = (
+                VACUUM_PERMITTIVITY * ELECTRON_MASS / (ELEMENTARY_CHARGE**2 * time**2)
+            )
+            derived_temperature = ELECTRON_MASS * (length / time) ** 2
+        except (OverflowError, ZeroDivisionError) as error:
+            raise ValueError("the normalization reference overflows") from error
+        if not (
+            math.isfinite(derived_density)
+            and derived_density > 0.0
+            and math.isfinite(derived_temperature)
+            and derived_temperature > 0.0
+        ):
+            raise ValueError(
+                "the normalization reference overflows or underflows: "
+                f"number_density = {derived_density!r}, "
+                f"temperature = {derived_temperature!r}"
+            )
         self._set("number_density", derived_density)
         self._set("temperature", derived_temperature)
 
@@ -178,12 +206,16 @@ class Normalization(Params):
     @classmethod
     def json_schema(cls) -> dict[str, Any]:
         """Return the schema of the reference pair: density and temperature, or length and time."""
+        pattern = (
+            r"^\s*\+?(?!0+(?:\.0*)?(?:[eE][+-]?\d+)?\s)"
+            r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?\d+)?\s*\S"
+        )
 
         def reference(unit: str) -> dict[str, Any]:
             return {
                 "anyOf": [
                     {"type": "number", "exclusiveMinimum": 0},
-                    {"type": "string"},
+                    {"type": "string", "pattern": pattern},
                 ],
                 "x-unit": unit,
             }
@@ -197,6 +229,12 @@ class Normalization(Params):
                 "temperature": reference("J"),
                 "length": reference("m"),
                 "time": reference("s"),
+            },
+            "dependentRequired": {
+                "number_density": ["temperature"],
+                "temperature": ["number_density"],
+                "length": ["time"],
+                "time": ["length"],
             },
             "anyOf": [
                 {"required": ["number_density", "temperature"]},
@@ -299,6 +337,18 @@ def _map_waveform(
     return out
 
 
+def _map_profile(profile: Any, point_factor: float, value_factor: float) -> Any:
+    """Scale a face profile: its points are lengths, its values the face unit."""
+    if not isinstance(profile, dict):
+        return profile
+    out = dict(profile)
+    if "points" in out:
+        out["points"] = _scale_quantity(out["points"], point_factor)
+    if "values" in out:
+        out["values"] = _scale_quantity(out["values"], value_factor)
+    return out
+
+
 def _map_face(face: Any, face_type: str, norm: Normalization, to_si: bool) -> Any:
     """Scale one field face value (bare, value, waveform, func or profile)."""
     unit = _FACE_UNITS[face_type]
@@ -309,6 +359,7 @@ def _map_face(face: Any, face_type: str, norm: Normalization, to_si: bool) -> An
             norm.plasma_period,
             1.0 / norm.plasma_period,
         )
+        point_factor = norm.debye_length
 
         def scalar(value: Any) -> Any:
             return _scale_quantity(value, value_scale)
@@ -319,6 +370,7 @@ def _map_face(face: Any, face_type: str, norm: Normalization, to_si: bool) -> An
             1.0 / norm.plasma_period,
             norm.plasma_period,
         )
+        point_factor = 1.0 / norm.debye_length
 
         def scalar(value: Any) -> Any:
             return _unscale_quantity(value, value_scale, unit)
@@ -332,6 +384,8 @@ def _map_face(face: Any, face_type: str, norm: Normalization, to_si: bool) -> An
         out["waveform"] = _map_waveform(
             out["waveform"], value_factor, time_factor, frequency_factor
         )
+    if "profile" in out and isinstance(out["profile"], dict):
+        out["profile"] = _map_profile(out["profile"], point_factor, value_factor)
     return out
 
 
@@ -453,6 +507,10 @@ def _map_species(
         out["temperature"] = _map_quantity(
             out["temperature"], norm.reference_temperature, "J", to_si
         )
+    if "mass" in out:
+        out["mass"] = _map_quantity(out["mass"], ELECTRON_MASS, "kg", to_si)
+    if "charge" in out:
+        out["charge"] = _map_quantity(out["charge"], ELEMENTARY_CHARGE, "C", to_si)
     if isinstance(out.get("loading"), dict):
         out["loading"] = _map_loading(out["loading"], norm, to_si)
     return out

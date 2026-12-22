@@ -11,6 +11,7 @@ from plasma_params import (
     Case,
     Dirichlet,
     Domain,
+    FaceProfile,
     FieldBCs,
     InitialLoading,
     LossCone,
@@ -34,6 +35,7 @@ from plasma_params.constants import (
 )
 from plasma_params.scales import debye_length, plasma_frequency
 from plasma_params.schema import SchemaError, validation_errors
+from plasma_params.units import to_unit
 
 
 def _cols(values):
@@ -138,6 +140,13 @@ def test_the_reference_pairs_derive_each_other():
         {"number_density": -1e19, "temperature": "1 eV"},
         {"number_density": 1e19, "temperature": 0.0},
         {"number_density": 1e19, "temperature": "-1 eV"},
+        {"number_density": True, "temperature": 1.0},
+        {"number_density": 1.0, "temperature": True},
+        {"length": True, "time": 1.0},
+        {"length": 1.0, "time": False},
+        {"number_density": 1e308, "temperature": 1e-308},
+        {"length": 1.0, "time": 1e200},
+        {"length": 1e200, "time": 1.0},
         {"length": 0.0, "time": 1e-9},
         {"length": -1e-3, "time": 1e-9},
         {"length": 1e-3, "time": 0.0},
@@ -147,6 +156,39 @@ def test_the_reference_pairs_derive_each_other():
 def test_malformed_reference_pairs_raise(kwargs):
     with pytest.raises(ValueError):
         Normalization(**kwargs)
+
+
+def test_booleans_are_refused_by_unit_fields():
+    with pytest.raises(ValueError, match="number or a quantity"):
+        to_unit(True, "m")
+    with pytest.raises(ValueError, match="number or a quantity"):
+        Case.from_dict({"domain": {"ndim": 1, "upper_bound": True}})
+
+
+def test_the_reference_pairs_accept_quantities_and_units():
+    astropy_units = pytest.importorskip("astropy.units")
+    from plasma_params.constants import BOLTZMANN_CONSTANT
+
+    from_quantities = Normalization(
+        length=1.0 * astropy_units.mm, time=2.0 * astropy_units.ns
+    )
+    assert from_quantities.length == pytest.approx(1e-3, rel=1e-12, abs=0.0)
+    assert from_quantities.time == pytest.approx(2e-9, rel=1e-12, abs=0.0)
+    from_strings = Normalization(length="1 mm", time="2 ns")
+    assert from_strings.length == pytest.approx(1e-3, rel=1e-12, abs=0.0)
+    assert from_strings.time == pytest.approx(2e-9, rel=1e-12, abs=0.0)
+    kelvin = Normalization(
+        number_density=1e19 * astropy_units.m**-3, temperature=300 * astropy_units.K
+    )
+    assert kelvin.temperature == pytest.approx(
+        300 * BOLTZMANN_CONSTANT, rel=1e-12, abs=0.0
+    )
+    assert kelvin.length > 0.0 and kelvin.time > 0.0
+    joules = Normalization(number_density="1e19 m^-3", temperature="1 J")
+    assert joules.temperature == 1.0
+    assert joules.length == pytest.approx(
+        debye_length(1e19, 1.0, ELEMENTARY_CHARGE), rel=1e-12, abs=0.0
+    )
 
 
 def test_contradicting_pairs_and_unknown_keys_raise():
@@ -183,7 +225,13 @@ def test_the_schema_accepts_a_valid_normalization_and_rejects_malformed_ones():
     bad = [
         {"number_density": "1e19 m^-3"},
         {"length": "1 mm"},
+        {"number_density": 1, "temperature": 1, "length": 1},
+        {"length": 1, "time": 1, "number_density": 1},
         {"number_density": -1, "temperature": 1},
+        {"number_density": "1e19 m^-3", "temperature": "-1 eV"},
+        {"length": "-1 mm", "time": "1 ns"},
+        {"length": "1 mm", "time": "0 s"},
+        {"number_density": "0 m^-3", "temperature": "1 eV"},
         {"number_density": 1, "temperature": 1, "bogus": 2},
         {"number_density": True, "temperature": 1},
         {"length": [1.0], "time": 1.0},
@@ -208,6 +256,17 @@ def test_the_two_stream_case_in_normalized_units_equals_its_si_form(tmp_path):
         [1.0 / norm.length, 1.0 / norm.length], rel=1e-12, abs=0.0
     )
     assert data["timing"]["dt"] == pytest.approx(0.4e-9 / norm.time, rel=1e-12, abs=0.0)
+    # species density, temperature and drift are written in normalized units
+    beam = data["species"][0]
+    assert beam["number_density"] == pytest.approx(
+        9.85e12 / norm.number_density, rel=1e-12, abs=0.0
+    )
+    assert beam["temperature"] == pytest.approx(
+        1.42 * ELECTRON_VOLT / norm.temperature, rel=1e-12, abs=0.0
+    )
+    assert beam["loading"]["drift"] == pytest.approx(
+        [1e7 / norm.velocity, 0.0], rel=1e-12, abs=0.0
+    )
     # dimensionless fields are unchanged
     assert data["domain"]["num_gridpoints"] == [64, 64]
     assert data["timing"]["num_steps"] == 500
@@ -418,3 +477,159 @@ def test_a_normalized_source_expression_stays_si():
         back.field_bcs.get_bc("x", "min").value
         == case.field_bcs.get_bc("x", "min").value
     )
+
+
+def test_plain_normalized_species_numbers_are_read_in_normalized_units():
+    norm = Normalization(number_density=1e19, temperature="5 eV")
+    data = {
+        "domain": {"ndim": 1, "upper_bound": 2.0},
+        "timing": {"dt": 0.5, "num_steps": 10},
+        "normalization": norm.to_dict(),
+        "nvel": 2,
+        "species": [
+            {
+                "particle": "e-",
+                "number_density": 0.25,
+                "temperature": 2.0,
+                "weight": 1234.0,
+                "loading": {
+                    "drift": [3.0, -1.0],
+                    "temperatures": [1.5, 0.5],
+                },
+            }
+        ],
+        "particle_bcs": {"x": {"min": "kill", "max": "kill"}},
+    }
+    case = Case.from_dict(data)
+    species = case.species[0]
+    assert species.number_density == pytest.approx(
+        0.25 * norm.number_density, rel=1e-12, abs=0.0
+    )
+    assert species.temperature == pytest.approx(
+        2.0 * norm.temperature, rel=1e-12, abs=0.0
+    )
+    assert species.weight == 1234.0
+    assert species.loading.drift == _cols([3.0 * norm.velocity, -norm.velocity])
+    assert species.loading.temperatures == _cols(
+        [1.5 * norm.temperature, 0.5 * norm.temperature]
+    )
+    written = case.to_dict()["species"][0]
+    assert written["number_density"] == pytest.approx(0.25, rel=1e-12, abs=0.0)
+    assert written["temperature"] == pytest.approx(2.0, rel=1e-12, abs=0.0)
+    assert written["weight"] == 1234.0
+    assert written["loading"]["drift"] == pytest.approx([3.0, -1.0], rel=1e-12, abs=0.0)
+    assert written["loading"]["temperatures"] == pytest.approx(
+        [1.5, 0.5], rel=1e-12, abs=0.0
+    )
+
+
+def test_face_profiles_convert_in_normalized_units():
+    norm = Normalization(number_density=1e19, temperature="5 eV")
+    dirichlet = FaceProfile(
+        coordinate="x", points=[0.0, 0.005], values=[0.0, 100.0], unit="V"
+    )
+    neumann = FaceProfile(
+        coordinate="x", points=[0.0, 0.005], values=[0.0, 200.0], unit="V/m"
+    )
+    case = Case(
+        domain=Domain(ndim=1, upper_bound="1 cm"),
+        timing=Timing(dt="1 ns", num_steps=10),
+        field_bcs=FieldBCs(x=(Dirichlet(dirichlet), Neumann(neumann))),
+        particle_bcs=ParticleBCs.absorbing(1),
+    )
+    data = dataclasses.replace(case, normalization=norm).to_dict()
+    assert validation_errors(data, Case) == []
+    dprofile = data["field_bcs"]["x"]["min"]["profile"]
+    assert dprofile["points"] == pytest.approx(
+        [0.0, 0.005 / norm.length], rel=1e-12, abs=0.0
+    )
+    assert dprofile["values"] == pytest.approx(
+        [0.0, 100.0 / norm.potential], rel=1e-12, abs=0.0
+    )
+    nprofile = data["field_bcs"]["x"]["max"]["profile"]
+    assert nprofile["points"] == pytest.approx(
+        [0.0, 0.005 / norm.length], rel=1e-12, abs=0.0
+    )
+    assert nprofile["values"] == pytest.approx(
+        [0.0, 200.0 / norm.electric_field], rel=1e-12, abs=0.0
+    )
+    back = Case.from_dict(data)
+    got_d = back.field_bcs.get_bc("x", "min").value
+    got_n = back.field_bcs.get_bc("x", "max").value
+    assert isinstance(got_d, FaceProfile) and isinstance(got_n, FaceProfile)
+    assert got_d.points == _cols([0.0, 0.005])
+    assert got_d.values == _cols([0.0, 100.0])
+    assert got_n.values == _cols([0.0, 200.0])
+    assert got_d.evaluate(x=0.0025) == pytest.approx(
+        dirichlet.evaluate(x=0.0025), rel=1e-12, abs=0.0
+    )
+    raw = {
+        "domain": {"ndim": 1, "upper_bound": 10.0},
+        "timing": {"dt": 0.1, "num_steps": 10},
+        "normalization": norm.to_dict(),
+        "field_bcs": {
+            "x": {
+                "type": "dirichlet",
+                "min": {
+                    "profile": {
+                        "coordinate": "x",
+                        "points": [0.0, 1.0],
+                        "values": [0.0, 2.0],
+                        "unit": "V",
+                    }
+                },
+                "max": 0.0,
+            }
+        },
+        "particle_bcs": {"x": {"min": "kill", "max": "kill"}},
+    }
+    handwritten = Case.from_dict(raw).field_bcs.get_bc("x", "min").value
+    assert isinstance(handwritten, FaceProfile)
+    assert handwritten.points == _cols([0.0, norm.length])
+    assert handwritten.values == _cols([0.0, 2.0 * norm.potential])
+
+
+def test_species_mass_and_charge_use_electron_units_for_plain_numbers():
+    norm = Normalization(number_density=1e19, temperature="5 eV")
+
+    def raw_species(mass, charge):
+        return {
+            "domain": {"ndim": 1, "upper_bound": 10.0},
+            "timing": {"dt": 0.1, "num_steps": 10},
+            "normalization": norm.to_dict(),
+            "species": [
+                {
+                    "name": "x",
+                    "mass": mass,
+                    "charge": charge,
+                    "number_density": 0.5,
+                    "temperature": 1.0,
+                }
+            ],
+            "particle_bcs": {"x": {"min": "kill", "max": "kill"}},
+        }
+
+    scaled = Case.from_dict(raw_species(2.0, -1.0))
+    species = scaled.species[0]
+    assert species.mass == pytest.approx(2.0 * ELECTRON_MASS, rel=1e-12, abs=0.0)
+    assert species.charge == pytest.approx(-ELEMENTARY_CHARGE, rel=1e-12, abs=0.0)
+    written = scaled.to_dict()["species"][0]
+    assert written["mass"] == pytest.approx(2.0, rel=1e-12, abs=0.0)
+    assert written["charge"] == pytest.approx(-1.0, rel=1e-12, abs=0.0)
+    explicit = Case.from_dict(raw_species("2 kg", "1 C"))
+    assert explicit.species[0].mass == pytest.approx(2.0, rel=1e-12, abs=0.0)
+    assert explicit.species[0].charge == pytest.approx(1.0, rel=1e-12, abs=0.0)
+    back = Case.from_dict(explicit.to_dict())
+    assert back.species[0].mass == pytest.approx(2.0, rel=1e-12, abs=0.0)
+    assert back.species[0].charge == pytest.approx(1.0, rel=1e-12, abs=0.0)
+
+
+def test_a_non_mapping_normalization_is_a_value_error():
+    for value in (5, [1, 2], "x"):
+        data = {
+            "domain": {"ndim": 1, "upper_bound": 1.0},
+            "normalization": value,
+        }
+        assert validation_errors(data, Case), value
+        with pytest.raises(ValueError, match="normalization"):
+            Case.from_dict(data)

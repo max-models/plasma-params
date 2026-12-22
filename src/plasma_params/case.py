@@ -84,6 +84,11 @@ class Case(Params):
         """
         normalization = self.normalization
         if normalization is not None:
+            if not isinstance(normalization, (dict, Normalization)):
+                raise ValueError(
+                    "normalization must be a mapping or Normalization, got "
+                    f"{normalization!r}"
+                )
             normalization = Normalization.from_value(normalization)
             self._set("normalization", normalization)
         for name, cls in self.group_classes.items():
