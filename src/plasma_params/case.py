@@ -28,6 +28,7 @@ from plasma_params.base import Params
 from plasma_params.boundary import Axis, FieldBCs, ParticleBC, ParticleBCs, Periodic
 from plasma_params.boundary.values import AXES, SIDES
 from plasma_params.domain import Domain, UniformGrid
+from plasma_params.normalization import Normalization
 from plasma_params.output import Output
 from plasma_params.rng import RandomParams
 from plasma_params.scales import ResolutionIssue, resolution_issues
@@ -41,6 +42,7 @@ if TYPE_CHECKING:
 #: the groups of a case and their classes, in the order of the file form
 GROUP_CLASSES: dict[str, type[Params]] = {
     "domain": Domain,
+    "normalization": Normalization,
     "timing": Timing,
     "field_bcs": FieldBCs,
     "particle_bcs": ParticleBCs,
@@ -71,20 +73,44 @@ class Case(Params):
     particle_bcs: ParticleBCs | None = None
     random: RandomParams | None = None
     output: Output | None = None
+    normalization: Normalization | None = None
     nvel: int = 3
 
     def normalize(self) -> None:
-        """Read each group from its mapping, and store the species as a tuple."""
+        """Read each group from its mapping, and store the species as a tuple.
+
+        With a `Normalization`, plain numbers in the mappings of the physical groups are in
+        its units and are converted to SI here; groups given as objects are already SI.
+        """
+        normalization = self.normalization
+        if normalization is not None:
+            if not isinstance(normalization, (dict, Normalization)):
+                raise ValueError(
+                    "normalization must be a mapping or Normalization, got "
+                    f"{normalization!r}"
+                )
+            normalization = Normalization.from_value(normalization)
+            self._set("normalization", normalization)
         for name, cls in self.group_classes.items():
+            if name == "normalization":
+                continue
             value = getattr(self, name)
+            if normalization is not None and isinstance(value, dict):
+                value = normalization.to_si_group(name, value)
             if cls is Domain and isinstance(value, dict) and "num_gridpoints" in value:
                 cls = UniformGrid  # a domain with nodes, as a UniformGrid writes it
             self._set(name, cls.from_value(value))
         if self.domain is None:
             raise ValueError("a case needs a domain")
-        if isinstance(self.species, (Species, dict)):
+        species = self.species
+        if normalization is not None and isinstance(species, (list, tuple)):
+            species = [
+                normalization.to_si_species(s) if isinstance(s, dict) else s
+                for s in species
+            ]
+        if isinstance(species, (Species, dict)):
             raise TypeError("species is a list of Species or their mappings")
-        self._set("species", tuple(Species.from_value(s) for s in self.species))
+        self._set("species", tuple(Species.from_value(s) for s in species))
         if isinstance(self.nvel, bool) or int(self.nvel) != self.nvel:
             raise ValueError(f"nvel must be an integer, got {self.nvel!r}")
         self._set("nvel", int(self.nvel))
@@ -321,7 +347,11 @@ class Case(Params):
         }
 
     def to_dict(self) -> ConfigDict:
-        """Return the configuration-file form: each group's, without the absent ones."""
+        """Return the configuration-file form: each group's, without the absent ones.
+
+        With a `Normalization`, the physical groups are written in its units (plain numbers);
+        a case without one is written in SI as before.
+        """
         params: ConfigDict = {}
         for name in self.group_classes:
             group = getattr(self, name)
@@ -330,6 +360,8 @@ class Case(Params):
         if self.species:
             params["species"] = [s.to_dict() for s in self.species]
         params["nvel"] = self.nvel
+        if self.normalization is not None:
+            params = self.normalization.from_si_case(params)
         return params
 
     def to_file(self, path: str | Path) -> Path:

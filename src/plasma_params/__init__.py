@@ -61,6 +61,7 @@ if TYPE_CHECKING:
     )
     from plasma_params.domain import Domain, UniformGrid
     from plasma_params.loading import DensityPerturbation, InitialLoading, LoadingRegion
+    from plasma_params.normalization import Normalization
     from plasma_params.output import Output
     from plasma_params.particles import Particle, particle
     from plasma_params.rng import Generator, RandomParams
@@ -109,6 +110,7 @@ _MODULES = {
     "LoadingRegion": "loading",
     "Particle": "particles",
     "particle": "particles",
+    "Normalization": "normalization",
     "Output": "output",
     "Generator": "rng",
     "RandomParams": "rng",
@@ -141,6 +143,7 @@ __all__ = [
     "Moments",
     "MultiFrequency",
     "Neumann",
+    "Normalization",
     "Output",
     "Particle",
     "ParticleBC",

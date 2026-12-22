@@ -169,8 +169,10 @@ def to_unit(value: Any, unit: str, name: str = "value") -> Any:
     is taken as already in ``unit``. Sequences and arrays become tuples, and
     mappings keep their keys. ``None`` stays ``None``.
     """
-    if type(value) is float or value is None or isinstance(value, bool):
+    if type(value) is float or value is None:
         return value
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a number or a quantity, got {value!r}")
     if isinstance(value, str):
         value = parse_quantity(value)
     value = _unit_as_quantity(value)
