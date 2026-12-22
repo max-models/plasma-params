@@ -15,6 +15,7 @@ package neither opens nor evaluates a map, the code that runs the case does.
 from __future__ import annotations
 
 import math
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -62,7 +63,7 @@ def _component(value: Any, unit: str, name: str) -> float | SpaceFunction:
         value = bool(value)
     try:
         stored = boundary_value(value, unit, name=name)
-    except (TypeError, ValueError) as error:
+    except (OverflowError, TypeError, ValueError) as error:
         text = str(error)
         raise ValueError(
             text if text.startswith(name) else f"{name}: {text}"
@@ -172,12 +173,14 @@ class VectorField(Params):
             mesh = np.meshgrid(*block, indexing="ij", sparse=True)
             points = dict(zip(names, mesh, strict=True))
             try:
-                with np.errstate(all="ignore"):
+                with np.errstate(all="ignore"), warnings.catch_warnings():
+                    # a complex value would lose its imaginary part with only a warning
+                    warnings.simplefilter("error", np.exceptions.ComplexWarning)
                     bx, by, bz = (
                         evaluate_value(value, **points) for value in self.components
                     )
                     magnitude = float(np.max(np.hypot(np.hypot(bx, by), bz)))
-            except (ArithmeticError, ValueError):  # e.g. math.sqrt of a negative number
+            except Exception:  # whatever the user's function raises, |B| is not known
                 return math.nan
             if not math.isfinite(magnitude):
                 return math.nan
@@ -192,7 +195,7 @@ class VectorField(Params):
         A uniform field has one magnitude. A static expression is evaluated on the nodes of a
         `UniformGrid` ``domain``, periodic along the periodic axes of ``field_bcs``. The
         magnitude is nan for a file, a time-dependent expression, an expression without a grid,
-        and one that is not finite on every node.
+        and one that raises or is not a finite real number on a node.
         """
         from plasma_params.domain import UniformGrid
 

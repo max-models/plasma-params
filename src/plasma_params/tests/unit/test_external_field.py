@@ -126,6 +126,7 @@ REFUSED = {
     "nan": ({"y": math.nan}, "magnetic.y"),
     "nan string": ({"y": "nan T"}, "magnetic.y"),
     "inf": ({"z": -math.inf}, "magnetic.z"),
+    "huge integer": ({"z": 10**400}, "magnetic.z"),
     "overflow": ({"z": "1e400 T"}, "magnetic.z"),
     "bool": ({"z": True}, "magnetic.z"),
     "list": ({"z": [0.1, 0.2]}, "magnetic.z"),
@@ -313,7 +314,11 @@ UNKNOWN = {
     "time": ({"z": "0.02 * cos(1e6 * t)"}, None),
     "no grid": ({"z": "0.02 * x"}, Domain(ndim=1, upper_bound="2 cm")),
     "not finite": ({"z": "0.02 / x"}, None),
-    "raises": ({"z": "math.sqrt(-1 - x)"}, None),
+    "raises ValueError": ({"z": "math.sqrt(-1 - x)"}, None),
+    "raises TypeError": ({"z": "math.factorial(x)"}, None),
+    "raises IndexError": ({"z": "[0.1, 0.2][int(x > 0.01) * 2]"}, None),
+    "complex number": ({"z": "(-1) ** 0.5"}, None),
+    "complex array": ({"y": 0.1, "z": "1j * x"}, None),
 }
 
 
@@ -378,6 +383,8 @@ def test_an_expression_of_an_axis_the_domain_lacks_is_a_problem(ndim, name):
         text = rf"external_field\.{field}\.x uses \['{name}'\]"
         with pytest.raises(ValueError, match=text):
             _case(**{field: {"x": f"2 * {name}"}}, domain=domain)
+    with pytest.raises(ValueError, match=r"external_field\.electric\.x uses"):
+        _case({"z": 0.02}, electric={"x": f"2 * {name}"}, domain=domain)
     _case({"x": f"2 * {name}"}, domain=Domain(ndim=3))
 
 
