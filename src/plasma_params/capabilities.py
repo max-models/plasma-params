@@ -111,6 +111,7 @@ class Capabilities:
     profile, waveform), ``waveforms`` (the `Waveform` kinds: dc, rf, dcrf, multi_frequency,
     pulse, ramp) and ``particle_bcs`` (the `ParticleBC` names) the kinds it takes;
     ``external_fields`` the ways an external field may be given (uniform, expression, file);
+    ``backgrounds`` (a background gas), ``background_profiles`` (its density profile),
     ``time_dependent_fields`` (boundary values and external fields), ``quiet_start``, ``perturbations``, ``jitter`` and
     ``custom_species`` (a species without a particle) switch features.
     """
@@ -124,6 +125,8 @@ class Capabilities:
     waveforms: tuple[str, ...] = WAVEFORM_KINDS
     time_dependent_fields: bool = True
     external_fields: tuple[str, ...] = EXTERNAL_FIELD_KINDS
+    backgrounds: bool = True
+    background_profiles: bool = True
     particle_bcs: tuple[str, ...] = field(
         default_factory=lambda: tuple(bc.value for bc in ParticleBC)
     )
@@ -207,6 +210,11 @@ class Capabilities:
                     problems.append(f"external {name} field: given as {external.kind}")
                 if external.is_time_dependent and not self.time_dependent_fields:
                     problems.append(f"external {name} field: a time-dependent value")
+        for gas in case.backgrounds:
+            if not self.backgrounds:
+                problems.append(f"background {gas.name!r}: a background gas")
+            elif gas.profile is not None and not self.background_profiles:
+                problems.append(f"background {gas.name!r}: a density profile")
         for species in case.species:
             who = f"species {species.name!r}"
             problems += self._particle_bc_problems(species.particle_bcs, f"{who}: ")

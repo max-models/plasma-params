@@ -276,6 +276,39 @@ def _external_field_errors(data: Any, cls: type[Any]) -> list[str]:
     return []
 
 
+def _background_errors(data: Any, cls: type[Any]) -> list[str]:
+    """Return what the reader refuses in the background gases, each after its path."""
+    from plasma_params.background import BackgroundGas
+    from plasma_params.normalization import Normalization
+
+    if not isinstance(data, dict):
+        return []
+    if issubclass(cls, BackgroundGas):
+        gases = {"": data}
+    elif hasattr(cls, "group_classes") and isinstance(data.get("backgrounds"), list):
+        gases = {f"backgrounds.{i}: ": gas for i, gas in enumerate(data["backgrounds"])}
+    else:
+        return []
+    normalization = None
+    if isinstance(data.get("normalization"), dict):
+        try:
+            normalization = Normalization.from_dict(data["normalization"])
+        except (TypeError, ValueError):
+            return []  # reported by `_normalization_errors`
+    problems = []
+    for path, gas in gases.items():
+        if not isinstance(gas, dict):
+            continue  # reported by the schema
+        try:
+            # numbers are in the units of the normalization, strings may be in SI
+            BackgroundGas.from_dict(
+                gas if normalization is None else normalization.to_si_background(gas)
+            )
+        except (TypeError, ValueError) as error:
+            problems.append(f"{path}{error}")
+    return problems
+
+
 def validation_errors(data: Any, cls: type[Any] | None = None) -> list[str]:
     """List the ways ``data`` differs from the JSON schema of ``cls`` (default `Case`).
 
@@ -304,7 +337,10 @@ def validation_errors(data: Any, cls: type[Any] | None = None) -> list[str]:
         if problem not in seen:
             seen.add(problem)
             problems.append(problem)
-    for problem in _external_field_errors(data, cls):
+    for problem in [
+        *_external_field_errors(data, cls),
+        *_background_errors(data, cls),
+    ]:
         if problem not in seen:
             seen.add(problem)
             problems.append(problem)

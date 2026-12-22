@@ -14,7 +14,8 @@ A condition stores its value in one of four forms:
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable
+import math
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -625,6 +626,54 @@ def _value_from_dict(params: ConfigDict, unit: str, name: str) -> BoundaryValue:
     if key == "waveform":
         return Waveform.from_dict(item).scaled(_unit_factor(unit))
     return boundary_value(item, unit, name=name)
+
+
+def _is_unit(unit: Any, reference: str) -> bool:
+    """Return whether ``unit`` is a unit of the kind of ``reference``."""
+    try:
+        return u.Unit(unit).is_equivalent(reference)
+    except (TypeError, ValueError):
+        return False
+
+
+def number_or_function(value: Any, unit: str, name: str) -> float | SpaceFunction:
+    """Return ``value`` as a finite number in ``unit`` or as a `SpaceFunction` of that unit.
+
+    It takes what `boundary_value` takes except tables and waveforms, and every refusal is a
+    ``ValueError`` that starts with ``name``. A dimensionless value has ``unit`` ``""``.
+    """
+    if isinstance(value, Mapping) and set(value) != {"func"}:
+        raise ValueError(
+            f"{name}: the value is a number, a quantity or an expression, in a file "
+            f"also {{func: ...}}, got a mapping with {[str(key) for key in value]}"
+        )
+    if isinstance(value, np.bool_):
+        value = bool(value)
+    try:
+        stored = boundary_value(value, unit, name=name)
+    except (OverflowError, TypeError, ValueError) as error:
+        text = str(error)
+        raise ValueError(
+            text if text.startswith(name) else f"{name}: {text}"
+        ) from error
+    if isinstance(stored, SpaceFunction):
+        if stored.unit is not None and not _is_unit(stored.unit, unit):
+            raise ValueError(
+                f"{name}: the expression must be "
+                f"{f'in units of {unit}' if unit else 'dimensionless'}, got {stored.unit!r}"
+            )
+        if not _is_unit(stored.length_unit, "m"):
+            raise ValueError(
+                f"{name}: length_unit must be a length, got {stored.length_unit!r}"
+            )
+        return stored
+    if not isinstance(stored, float):
+        raise ValueError(
+            f"{name}: the value is a number, a quantity or an expression, got {value!r}"
+        )
+    if not math.isfinite(stored):
+        raise ValueError(f"{name}: the value must be finite, got {value!r}")
+    return stored
 
 
 def value_to_dict(value: BoundaryValue, unit: str) -> ConfigValue:

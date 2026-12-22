@@ -16,20 +16,18 @@ from __future__ import annotations
 
 import math
 import warnings
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
-import astropy.units as u
 import numpy as np
 
 from plasma_params.base import Params
 from plasma_params.boundary.values import (
     FUNC_SCHEMA,
     SpaceFunction,
-    boundary_value,
     evaluate_value,
+    number_or_function,
     value_to_dict,
 )
 
@@ -42,49 +40,6 @@ COMPONENTS = ("x", "y", "z")
 EXTERNAL_FIELD_KINDS = ("uniform", "expression", "file")
 #: the nodes on which `VectorField.max_magnitude` evaluates an expression at a time
 _BLOCK_NODES = 2**20
-
-
-def _is_unit(unit: Any, reference: str) -> bool:
-    """Return whether ``unit`` is a unit of the kind of ``reference``."""
-    try:
-        return u.Unit(unit).is_equivalent(reference)
-    except (TypeError, ValueError):
-        return False
-
-
-def _component(value: Any, unit: str, name: str) -> float | SpaceFunction:
-    """Return a component as a finite number in ``unit`` or as a `SpaceFunction`."""
-    if isinstance(value, Mapping) and set(value) != {"func"}:
-        raise ValueError(
-            f"{name}: a component is a number, a quantity or an expression, in a file "
-            f"also {{func: ...}}, got a mapping with {[str(key) for key in value]}"
-        )
-    if isinstance(value, np.bool_):
-        value = bool(value)
-    try:
-        stored = boundary_value(value, unit, name=name)
-    except (OverflowError, TypeError, ValueError) as error:
-        text = str(error)
-        raise ValueError(
-            text if text.startswith(name) else f"{name}: {text}"
-        ) from error
-    if isinstance(stored, SpaceFunction):
-        if stored.unit is not None and not _is_unit(stored.unit, unit):
-            raise ValueError(
-                f"{name}: the expression must be in units of {unit}, got {stored.unit!r}"
-            )
-        if not _is_unit(stored.length_unit, "m"):
-            raise ValueError(
-                f"{name}: length_unit must be a length, got {stored.length_unit!r}"
-            )
-        return stored
-    if not isinstance(stored, float):
-        raise ValueError(
-            f"{name}: a component is a number, a quantity or an expression, got {value!r}"
-        )
-    if not math.isfinite(stored):
-        raise ValueError(f"{name}: a component must be finite, got {value!r}")
-    return stored
 
 
 @dataclass(frozen=True)
@@ -124,7 +79,9 @@ class VectorField(Params):
             value = getattr(self, name)
             self._set(
                 name,
-                0.0 if value is None else _component(value, self.unit, f"{who}.{name}"),
+                0.0
+                if value is None
+                else number_or_function(value, self.unit, f"{who}.{name}"),
             )
 
     @property

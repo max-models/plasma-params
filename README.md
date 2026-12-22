@@ -26,6 +26,9 @@ module of its own:
 - **External fields** (`plasma_params.external_field`): `ExternalField`,
   a magnetic and an electric field given by numbers, expressions or the
   file of a field map.
+- **Background gases** (`plasma_params.background`): `BackgroundGas`, a
+  neutral gas the species collide with, given by its temperature and its
+  pressure or density.
 - **Domain** (`plasma_params.domain`): the box, `Domain`, which a code
   extends with its resolution.
 - **Time** (`plasma_params.timing`): `Timing`, from any two of `dt`,

@@ -5,6 +5,7 @@ Each group of parameters is in a module of its own:
 * `plasma_params.units`: quantities with units (``"0.1 ns"``, ``5 * u.kV``) to numbers,
 * `plasma_params.boundary`: the conditions on the faces of the box (`FieldBCs`, `ParticleBCs`),
 * `plasma_params.external_field`: magnetic and electric fields from outside (`ExternalField`),
+* `plasma_params.background`: a neutral gas the species collide with (`BackgroundGas`),
 * `plasma_params.domain`: the box (`Domain`) and a uniform grid on it (`UniformGrid`),
 * `plasma_params.timing`: the time axis (`Timing`),
 * `plasma_params.particles`: particles by name (`particle`: mass, charge, element),
@@ -33,6 +34,7 @@ from typing import TYPE_CHECKING, Any
 from plasma_params.base import Params
 
 if TYPE_CHECKING:
+    from plasma_params.background import BackgroundGas
     from plasma_params.boundary import (
         DC,
         DCRF,
@@ -87,6 +89,7 @@ except PackageNotFoundError:  # not installed, e.g. run from a source tree
 
 #: the module of each class
 _MODULES = {
+    "BackgroundGas": "background",
     "Axis": "boundary",
     "DCRF": "boundary",
     "DC": "boundary",
@@ -137,6 +140,7 @@ _MODULES = {
 }
 
 __all__ = [
+    "BackgroundGas",
     "Params",
     "Beam",
     "Axis",
