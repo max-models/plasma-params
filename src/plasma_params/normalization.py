@@ -194,6 +194,16 @@ class Normalization(Params):
         return self.reference_density * self.reference_temperature
 
     @property
+    def rate_density(self) -> float:
+        """Return the reference rate density ``number_density / time`` [m^-3 s^-1]."""
+        return self.reference_density / self.plasma_period
+
+    @property
+    def flux(self) -> float:
+        """Return the reference flux ``number_density * velocity`` [m^-2 s^-1]."""
+        return self.reference_density * self.velocity
+
+    @property
     def potential(self) -> float:
         """Return the reference potential ``temperature / e`` [V]."""
         assert self.temperature is not None
@@ -270,6 +280,10 @@ class Normalization(Params):
         """Return a normalized mapping of one background gas in SI units."""
         return _map_background(data, self, True)
 
+    def to_si_source(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Return a normalized mapping of one particle source in SI units."""
+        return _map_source(data, self, True)
+
     def from_si_case(self, params: dict[str, Any]) -> dict[str, Any]:
         """Return the SI file form ``params`` written in normalized units."""
         out = dict(params)
@@ -279,6 +293,7 @@ class Normalization(Params):
         for name, mapper in (
             ("species", _map_species),
             ("backgrounds", _map_background),
+            ("sources", _map_source),
         ):
             if isinstance(out.get(name), Sequence):
                 out[name] = [
@@ -295,7 +310,10 @@ def _scale_quantity(value: Any, factor: float) -> Any:
     if is_quantity(value):
         return value
     if isinstance(value, numbers.Real):
-        return float(value) * factor
+        try:
+            return float(value) * factor
+        except OverflowError as error:  # an integer beyond the floats
+            raise ValueError(f"a normalized number is out of range: {error}") from error
     if isinstance(value, str):
         try:
             quantity = parse_quantity(value)
@@ -549,6 +567,25 @@ def _map_background(
     ):
         if key in out:
             out[key] = _map_quantity(out[key], factor, unit, to_si)
+    return out
+
+
+def _map_source(
+    data: dict[str, Any], norm: Normalization, to_si: bool
+) -> dict[str, Any]:
+    """Scale a particle source, with its region and its loading."""
+    out = dict(data)
+    for key, factor, unit in (
+        ("rate_density", norm.rate_density, "m^-3 s^-1"),
+        ("flux", norm.flux, "m^-2 s^-1"),
+        ("temperature", norm.reference_temperature, "J"),
+    ):
+        if key in out:
+            out[key] = _map_quantity(out[key], factor, unit, to_si)
+    if isinstance(out.get("region"), dict):
+        out["region"] = _map_domain(out["region"], norm, to_si)
+    if isinstance(out.get("loading"), dict):
+        out["loading"] = _map_loading(out["loading"], norm, to_si)
     return out
 
 

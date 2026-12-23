@@ -276,17 +276,23 @@ def _external_field_errors(data: Any, cls: type[Any]) -> list[str]:
     return []
 
 
-def _background_errors(data: Any, cls: type[Any]) -> list[str]:
-    """Return what the reader refuses in the background gases, each after its path."""
+def _item_errors(data: Any, cls: type[Any]) -> list[str]:
+    """Return what the readers of the background gases and the sources refuse, by path."""
     from plasma_params.background import BackgroundGas
     from plasma_params.normalization import Normalization
+    from plasma_params.sources import Source
 
     if not isinstance(data, dict):
         return []
-    if issubclass(cls, BackgroundGas):
-        gases = {"": data}
-    elif hasattr(cls, "group_classes") and isinstance(data.get("backgrounds"), list):
-        gases = {f"backgrounds.{i}: ": gas for i, gas in enumerate(data["backgrounds"])}
+    if issubclass(cls, (BackgroundGas, Source)):
+        items: list[tuple[str, Any, str, type[Any]]] = [("", data, "", cls)]
+    elif hasattr(cls, "group_classes"):
+        items = [
+            (f"{key}.{i}: ", item, key, reader)
+            for key, reader in (("backgrounds", BackgroundGas), ("sources", Source))
+            if isinstance(data.get(key), list)
+            for i, item in enumerate(data[key])
+        ]
     else:
         return []
     normalization = None
@@ -296,14 +302,18 @@ def _background_errors(data: Any, cls: type[Any]) -> list[str]:
         except (TypeError, ValueError):
             return []  # reported by `_normalization_errors`
     problems = []
-    for path, gas in gases.items():
-        if not isinstance(gas, dict):
+    for path, item, key, reader in items:
+        if not isinstance(item, dict):
             continue  # reported by the schema
         try:
-            # numbers are in the units of the normalization, strings may be in SI
-            BackgroundGas.from_dict(
-                gas if normalization is None else normalization.to_si_background(gas)
-            )
+            if normalization is not None:
+                # numbers are in the units of the normalization, strings may be in SI
+                item = (
+                    normalization.to_si_background(item)
+                    if key == "backgrounds"
+                    else normalization.to_si_source(item)
+                )
+            reader.from_dict(item)
         except (TypeError, ValueError) as error:
             problems.append(f"{path}{error}")
     return problems
@@ -339,7 +349,7 @@ def validation_errors(data: Any, cls: type[Any] | None = None) -> list[str]:
             problems.append(problem)
     for problem in [
         *_external_field_errors(data, cls),
-        *_background_errors(data, cls),
+        *_item_errors(data, cls),
     ]:
         if problem not in seen:
             seen.add(problem)

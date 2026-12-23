@@ -426,15 +426,25 @@ def test_a_species_axis_face_sets_the_radial_axis():
 def test_a_cylindrical_resolution_check_validates_the_dx_length():
     case = _case(
         domain=Domain(
-            ndim=3,
-            upper_bound=["1 cm", "1 cm", "1 cm"],
+            ndim=2,
+            upper_bound=["1 cm", "1 cm"],
             coordinates="cylindrical",
         ),
-        field_bcs=FieldBCs.grounded(3),
-        particle_bcs=ParticleBCs.absorbing(3),
+        field_bcs=FieldBCs.grounded(2),
+        particle_bcs=ParticleBCs.absorbing(2),
     )
-    with pytest.raises(ValueError, match="dx needs 1 or 3 values"):
-        case.check_resolution(dx=[1e-3, 1e-3], dt=1e-12, radial_axis=2)
+    with pytest.raises(ValueError, match="dx needs 1 or 2 values"):
+        case.check_resolution(dx=[1e-3] * 3, dt=1e-12, radial_axis=1)
+
+
+def test_a_resolution_check_of_a_cylinder_with_an_angle_is_refused():
+    domain = Domain(ndim=3, upper_bound="1 cm", coordinates="cylindrical")
+    with pytest.raises(ValueError, match="full turn.*got 3 axes"):
+        _case(
+            domain=domain,
+            field_bcs=FieldBCs.grounded(3),
+            particle_bcs=ParticleBCs.absorbing(3),
+        ).check_resolution(dx=1e-3, dt=1e-12, radial_axis=1)
 
 
 def test_a_case_file_needs_a_known_schema_version(tmp_path):
