@@ -106,7 +106,11 @@ def test_a_path_is_kept_as_written_and_not_opened():
             {"shape": "s", "field_bc": {"type": "neumann", "value": 1.0}},
             "'a': field_bc.*'neumann'",
         ),
-        ({"shape": "s", "field_bc": {"type": "dirichlet"}}, "'a': field_bc.*one of"),
+        (
+            {"shape": "s", "field_bc": {"type": "dirichlet"}},
+            "'a': field_bc: give the potential",
+        ),
+        ({"shape": "s", "field_bc": Dirichlet()}, "'a': field_bc: give the potential"),
         ({"shape": "s", "field_bc": "3 m"}, "'a': field_bc"),
         ({"shape": "s", "field_bc": True}, "'a': field_bc"),
         ({"shape": "s", "field_bc": float("nan")}, "'a': field_bc.*finite"),

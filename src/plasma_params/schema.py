@@ -277,15 +277,16 @@ def _external_field_errors(data: Any, cls: type[Any]) -> list[str]:
 
 
 def _item_errors(data: Any, cls: type[Any]) -> list[str]:
-    """Return what the readers of the background gases, sources and objects refuse, by path."""
+    """Return what the readers of the parts of a case refuse, by path."""
     from plasma_params.background import BackgroundGas
+    from plasma_params.electrodes import Circuit, Electrode
     from plasma_params.normalization import Normalization
     from plasma_params.objects import CaseObject
     from plasma_params.sources import Source
 
     if not isinstance(data, dict):
         return []
-    if issubclass(cls, (BackgroundGas, Source, CaseObject)):
+    if issubclass(cls, (BackgroundGas, Source, CaseObject, Electrode, Circuit)):
         items: list[tuple[str, Any, str, type[Any]]] = [("", data, "", cls)]
     elif hasattr(cls, "group_classes"):
         items = [
@@ -294,6 +295,7 @@ def _item_errors(data: Any, cls: type[Any]) -> list[str]:
                 ("backgrounds", BackgroundGas),
                 ("sources", Source),
                 ("objects", CaseObject),
+                ("electrodes", Electrode),
             )
             if isinstance(data.get(key), list)
             for i, item in enumerate(data[key])
@@ -317,6 +319,7 @@ def _item_errors(data: Any, cls: type[Any]) -> list[str]:
                     "backgrounds": normalization.to_si_background,
                     "sources": normalization.to_si_source,
                     "objects": normalization.to_si_object,
+                    "electrodes": normalization.to_si_electrode,
                 }[key]
                 item = to_si(item)
             reader.from_dict(item)

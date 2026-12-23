@@ -701,3 +701,12 @@ def test_a_uniform_grid_takes_sources_too():
     grid = UniformGrid(ndim=1, upper_bound=2.0, num_gridpoints=5)
     assert VolumeSource("e", 3.0).rate(grid) == 6.0
     assert _case(VOLUME, domain=grid).sources[0].rate(grid) == 2e22
+
+
+def test_a_source_on_the_axis_of_a_cylinder_in_one_dimension_is_refused():
+    disc = Domain(ndim=1, upper_bound=2.0, coordinates="cylindrical")
+    electrons = Species("e", mass=1.0, charge=-1.0)
+    with pytest.raises(ValueError, match="x/min is the axis r = 0"):
+        Case(
+            domain=disc, species=[electrons], sources=[SurfaceSource("e", "x/min", 1.0)]
+        )
