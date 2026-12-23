@@ -326,12 +326,14 @@ def test_the_area_of_an_object_is_optional():
     make_case(electrode, objects=[TIP])
 
 
+@pytest.mark.parametrize("circuit", [CIRCUIT, Circuit()])
 @pytest.mark.parametrize("as_mapping", [False, True])
-def test_a_circuit_has_no_normalized_units(as_mapping):
-    given = POWERED.to_dict() if as_mapping else POWERED
+def test_a_circuit_has_no_normalized_units(as_mapping, circuit):
+    electrode = Electrode("rf", face="x/min", voltage=WAVE, circuit=circuit)
+    given = electrode.to_dict() if as_mapping else electrode
     with pytest.raises(ValueError, match=r"'rf': a circuit has no normalized units"):
         make_case(given, normalization=NORMALIZATION)
-    data = {**make_case(POWERED).to_dict(), "normalization": NORMALIZATION.to_dict()}
+    data = {**make_case(electrode).to_dict(), "normalization": NORMALIZATION.to_dict()}
     with pytest.raises(ValueError, match=r"'rf': a circuit has no normalized units"):
         Case.from_dict(data)
 
@@ -437,3 +439,58 @@ def test_the_area_of_the_side_of_a_cylinder():
         make_case(
             on("x/max", resistance=50.0, area=0.02), domain=cylinder(), field_bcs=faces
         )
+
+
+def test_the_axis_of_a_cylinder_in_one_dimension_needs_no_axis_face():
+    for faces in (None, FieldBCs(x=(Dirichlet(), Dirichlet(0.0)))):
+        with pytest.raises(ValueError, match=r"'a': face x/min is the axis r = 0"):
+            make_case(
+                on("x/min", capacitance=1e-9, area=1.0),
+                domain=cylinder(1),
+                field_bcs=faces,
+            )
+    make_case(on("x/max", capacitance=1e-9, area=1.0), domain=cylinder(1))
+    make_case(on("x/min", capacitance=1e-9, area=1.0), domain=cylinder(1, inner=0.05))
+
+
+@pytest.mark.parametrize(
+    ("domain", "face", "faces"),
+    [
+        (cylinder(1), "x/max", None),  # its area is per metre of length
+        (cylinder(1), "x/max", FieldBCs(x=(Axis(), Dirichlet()))),
+        (cylinder(2, inner=0.05), "x/max", None),  # no axis face: r may be x or y
+        (cylinder(2, inner=0.05), "y/min", None),
+    ],
+)
+def test_a_circuit_needs_the_area_of_a_cylinder_that_does_not_give_it(
+    domain, face, faces
+):
+    with pytest.raises(ValueError, match="'a': the circuit needs the area"):
+        make_case(on(face, capacitance=1e-9), domain=domain, field_bcs=faces)
+    make_case(on(face, capacitance=1e-9, area=1.0), domain=domain, field_bcs=faces)
+
+
+def test_the_area_of_a_cylinder_with_the_radius_on_y():
+    domain = Domain(ndim=2, upper_bound=(0.2, 0.1), coordinates="cylindrical")
+    faces = FieldBCs(x=(Dirichlet(), Dirichlet(0.0)), y=(Axis(), Neumann()))
+    for area in (None, math.pi * 0.1**2):
+        make_case(
+            on("x/min", capacitance=1e-9, area=area), domain=domain, field_bcs=faces
+        )
+    with pytest.raises(ValueError, match="face x/min has 0.0314"):
+        make_case(
+            on("x/min", capacitance=1e-9, area=math.pi * 0.2**2),
+            domain=domain,
+            field_bcs=faces,
+        )
+
+
+def test_the_schema_check_scales_a_normalized_electrode():
+    case = make_case(
+        Electrode("a", face="x/min", voltage=5.0), normalization=NORMALIZATION
+    )
+    data = case.to_dict()
+    assert validation_errors(data) == []
+    data["electrodes"][0]["voltage"] = 1e308  # finite here, not in volts
+    problems = validation_errors(data)
+    assert any(p.startswith("electrodes.0: ") and "finite" in p for p in problems)

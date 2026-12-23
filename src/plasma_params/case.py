@@ -460,7 +460,10 @@ class Case(Params):
         return False
 
     def _is_axis_face(self, face: str) -> bool:
-        """Return whether ``face`` is the axis r = 0 of a cylindrical domain."""
+        """Return whether ``face`` is the axis r = 0 of a cylindrical domain.
+
+        The radius is the axis with an axis face, and in one dimension the only axis.
+        """
         axis, side = face.split("/")
         if self.domain.coordinates != "cylindrical" or side != "min":
             return False
@@ -468,6 +471,8 @@ class Case(Params):
             radial_axis = self.radial_axis
         except ValueError:  # more than one, reported by `_axis_problems`
             return False
+        if radial_axis is None and self.domain.ndim == 1:
+            radial_axis = 0
         return (
             radial_axis is not None
             and radial_axis == AXES.index(axis)

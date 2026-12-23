@@ -69,6 +69,8 @@ class CaseObject(Params):
         elif isinstance(given, dict) and "type" in given:
             value = dict(given)
             kind = value.pop("type")
+            if kind == "dirichlet" and not value:
+                value = None  # no value of its own, refused below
         if kind not in (None, "dirichlet"):
             raise ValueError(
                 f"{who}: an object holds a potential (dirichlet), got {kind!r}"
