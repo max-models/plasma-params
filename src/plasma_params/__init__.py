@@ -7,6 +7,7 @@ Each group of parameters is in a module of its own:
 * `plasma_params.external_field`: magnetic and electric fields from outside (`ExternalField`),
 * `plasma_params.background`: a neutral gas the species collide with (`BackgroundGas`),
 * `plasma_params.domain`: the box (`Domain`) and a uniform grid on it (`UniformGrid`),
+* `plasma_params.electrodes`: electrodes and the circuit to their generator (`Electrode`, `Circuit`),
 * `plasma_params.timing`: the time axis (`Timing`),
 * `plasma_params.particles`: particles by name (`particle`: mass, charge, element),
 * `plasma_params.objects`: electrodes, walls and probes inside the domain (`CaseObject`),
@@ -68,6 +69,7 @@ if TYPE_CHECKING:
         Tabulated,
     )
     from plasma_params.domain import Domain, UniformGrid
+    from plasma_params.electrodes import Circuit, Electrode
     from plasma_params.external_field import (
         ElectricField,
         ExternalField,
@@ -116,6 +118,8 @@ _MODULES = {
     "Case": "case",
     "CaseObject": "objects",
     "CaseSummary": "summary",
+    "Circuit": "electrodes",
+    "Electrode": "electrodes",
     "UnsupportedError": "capabilities",
     "Distribution": "distributions",
     "Domain": "domain",
@@ -156,6 +160,7 @@ __all__ = [
     "Case",
     "CaseObject",
     "CaseSummary",
+    "Circuit",
     "DCRF",
     "DC",
     "DensityPerturbation",
@@ -163,6 +168,7 @@ __all__ = [
     "Distribution",
     "Domain",
     "ElectricField",
+    "Electrode",
     "ExternalField",
     "FaceProfile",
     "Generator",

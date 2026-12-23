@@ -41,7 +41,7 @@ class CaseObject(Params):
     exactly one. Neither is looked up here, and a path is kept as written. ``material`` is free
     text. ``field_bc`` is the potential the object holds, a `Dirichlet` or its value [V] (a
     number, a quantity, an expression of x, y, z and t, or a `Waveform`); without it the object
-    does not fix the potential. ``particle_bc`` is what happens to a marker that reaches the
+    does not fix the potential, unless it is an `Electrode` of the case. ``particle_bc`` is what happens to a marker that reaches the
     object: ``kill`` (absorbed, the default), ``reflect`` or ``reinject``.
     """
 
@@ -77,6 +77,11 @@ class CaseObject(Params):
             condition = given if isinstance(given, Dirichlet) else Dirichlet(value)
         except (OverflowError, TypeError, ValueError) as error:
             raise ValueError(f"{who}: {error}") from error
+        if condition.value is None:
+            raise ValueError(
+                f"{who}: give the potential, or leave field_bc out for an object that is an "
+                "electrode or does not fix the potential"
+            )
         if isinstance(condition.value, FaceProfile):
             raise ValueError(
                 f"{who}: a profile is along a face of the domain; give an object a number, an "

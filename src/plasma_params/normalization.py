@@ -288,6 +288,10 @@ class Normalization(Params):
         """Return a normalized mapping of one object in the domain in SI units."""
         return _map_object(data, self, True)
 
+    def to_si_electrode(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Return a normalized mapping of one electrode in SI units."""
+        return _map_electrode(data, self, True)
+
     def from_si_case(self, params: dict[str, Any]) -> dict[str, Any]:
         """Return the SI file form ``params`` written in normalized units."""
         out = dict(params)
@@ -299,6 +303,7 @@ class Normalization(Params):
             ("backgrounds", _map_background),
             ("sources", _map_source),
             ("objects", _map_object),
+            ("electrodes", _map_electrode),
         ):
             if isinstance(out.get(name), Sequence):
                 out[name] = [
@@ -601,6 +606,16 @@ def _map_object(
     out = dict(data)
     if out.get("field_bc") is not None:
         out["field_bc"] = _map_face(out["field_bc"], "dirichlet", norm, to_si)
+    return out
+
+
+def _map_electrode(
+    data: dict[str, Any], norm: Normalization, to_si: bool
+) -> dict[str, Any]:
+    """Scale the voltage of an electrode as that of a face; `Case` refuses a circuit."""
+    out = dict(data)
+    if out.get("voltage") is not None:
+        out["voltage"] = _map_face(out["voltage"], "dirichlet", norm, to_si)
     return out
 
 

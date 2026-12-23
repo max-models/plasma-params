@@ -23,6 +23,14 @@ from plasma_params.boundary.values import (
 
 BCTypeField = Literal["dirichlet", "neumann", "periodic", "axis"]
 
+#: the schema of a Dirichlet face that takes its voltage from an electrode
+_NO_VALUE_SCHEMA: ConfigDict = {
+    "type": "object",
+    "properties": {"type": {"const": "dirichlet"}},
+    "required": ["type"],
+    "additionalProperties": False,
+}
+
 
 @dataclass(frozen=True)
 class FieldBoundaryCondition(Params):
@@ -39,23 +47,24 @@ class FieldBoundaryCondition(Params):
     #: the unit of the value
     default_unit: ClassVar[str] = ""
 
-    value: BoundaryValue = 0.0
+    value: BoundaryValue | None = 0.0
     unit: InitVar[str | None] = None
     length_unit: InitVar[str] = "m"
+
+    def _read_value(self, value: Any, unit: str | None, length_unit: str) -> Any:
+        """Return ``value`` in its stored form."""
+        return boundary_value(
+            value,
+            unit or self.default_unit,
+            length_unit=length_unit,
+            name=f"{self.bc_type} value",
+        )
 
     def __post_init__(  # type: ignore[override]
         self, unit: str | None = None, length_unit: str = "m"
     ) -> None:
         """Convert the value, then normalize and validate."""
-        self._set(
-            "value",
-            boundary_value(
-                self.value,
-                unit or self.default_unit,
-                length_unit=length_unit,
-                name=f"{self.bc_type} value",
-            ),
-        )
+        self._set("value", self._read_value(self.value, unit, length_unit))
         super().__post_init__()
 
     def evaluate(
@@ -66,6 +75,10 @@ class FieldBoundaryCondition(Params):
         t: Array | float | None = None,
     ) -> Any:
         """Return the value [SI] at the points and the time ``t`` [s]."""
+        if self.value is None:
+            raise ValueError(
+                "this face has no value of its own, its voltage is that of the electrode on it"
+            )
         return evaluate_value(self.value, x=x, y=y, z=z, t=t)
 
     @property
@@ -79,12 +92,16 @@ class FieldBoundaryCondition(Params):
 
     def to_dict(self) -> ConfigDict:
         """Return a face value: ``{"value": ...}`` or a func, profile or waveform mapping."""
+        if self.value is None:
+            return {"type": self.bc_type}
         side = value_to_dict(self.value, self.default_unit)
         return side if isinstance(side, dict) else {"value": side}
 
     @classmethod
     def from_dict(cls, params: ConfigDict) -> Any:
         """Read the form of :meth:`to_dict`."""
+        if params == {"type": cls.bc_type}:
+            return cls(None)
         return cls(params)  # type: ignore[arg-type]
 
     @classmethod
@@ -103,10 +120,27 @@ class FieldBoundaryCondition(Params):
 
 @dataclass(frozen=True, repr=False)
 class Dirichlet(FieldBoundaryCondition):
-    """A fixed potential [V]."""
+    """A fixed potential [V].
+
+    Without a value the face is an electrode of the case (`Electrode`), which gives its voltage.
+    """
 
     bc_type = "dirichlet"
     default_unit = "V"
+
+    value: BoundaryValue | None = None
+
+    def _read_value(self, value: Any, unit: str | None, length_unit: str) -> Any:
+        """Return ``value`` in its stored form, ``None`` for the voltage of an electrode."""
+        if value is None:
+            return None
+        return super()._read_value(value, unit, length_unit)
+
+    @classmethod
+    def json_schema(cls) -> ConfigDict:
+        """Return the schema of a face value, or of a face without one."""
+        schema = super().json_schema()
+        return {**schema, "oneOf": [*schema["oneOf"], _NO_VALUE_SCHEMA]}
 
 
 @dataclass(frozen=True, repr=False)
@@ -161,6 +195,8 @@ def _side_from_dict(axis: str, side: str, axis_type: str, item: ConfigValue) -> 
     if not isinstance(item, dict):
         item = {"value": item}  # a bare value, e.g. ``min: 5 kV``
     item = dict(item)
+    if item == {"type": "dirichlet"}:
+        return Dirichlet()  # the voltage of an electrode
     side_type = item.pop("type", axis_type)
     if side_type == "axis":
         if side != "min":
@@ -295,6 +331,7 @@ class FieldBCs(AxisConditions):
             options = [
                 value_schema("V", side_types=("dirichlet", "neumann")),
                 value_schema("V/m", side_types=("dirichlet", "neumann")),
+                _NO_VALUE_SCHEMA,
             ]
             if allow_axis:
                 options.append(axis_face)
@@ -308,6 +345,7 @@ class FieldBCs(AxisConditions):
                 value_schema(
                     "V/m", side_types=("dirichlet", "neumann"), require_type=True
                 ),
+                _NO_VALUE_SCHEMA,
             ]
         }
         axis = {
@@ -354,6 +392,7 @@ class FieldBCs(AxisConditions):
 
         Per axis a ``type`` and the ``min`` and ``max`` faces, each a value (``5 kV``, or a number
         in V, V/m for Neumann), ``{value: ..., type: ...}`` for a face of another type,
+        ``{type: dirichlet}`` for the voltage of an electrode of the case,
         ``{func: {source, unit, length_unit}}`` for a typed function of x, y, z and t, or
         ``{profile: {coordinate, points, values, unit}}`` for a tabulated value::
 

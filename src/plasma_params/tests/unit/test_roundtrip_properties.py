@@ -13,10 +13,12 @@ from plasma_params import (
     BackgroundGas,
     Case,
     CaseObject,
+    Circuit,
     DensityPerturbation,
     Dirichlet,
     Domain,
     ElectricField,
+    Electrode,
     ExternalField,
     FieldBCs,
     Generator,
@@ -312,6 +314,36 @@ def case_objects(draw, name="object"):
 
 
 @st.composite
+def circuits(draw):
+    """Return a circuit with an area, with or without a capacitor and its bias."""
+    capacitance = draw(st.one_of(st.none(), POSITIVE))
+    bias = st.none() if capacitance is None else st.floats(-1e6, 1e6)
+    return Circuit(
+        capacitance=capacitance,
+        resistance=draw(st.one_of(st.just(0.0), POSITIVE)),
+        area=draw(POSITIVE),
+        initial_bias=draw(st.one_of(st.none(), bias)),
+    )
+
+
+@st.composite
+def electrodes(draw, name="electrode", **place):
+    """Return an electrode on ``place``, with or without a circuit."""
+    volts = st.floats(-1e6, 1e6)
+    return Electrode(
+        name,
+        **(place or {"face": "x/min"}),
+        voltage=draw(
+            st.one_of(
+                volts,
+                st.builds(RF, amplitude=volts, frequency=st.floats(1.0, 1e10)),
+            )
+        ),
+        circuit=draw(st.one_of(st.none(), circuits())),
+    )
+
+
+@st.composite
 def cases(draw):
     domain = draw(domains())
     if draw(st.booleans()):  # a domain with nodes reads back as a UniformGrid
@@ -326,8 +358,14 @@ def cases(draw):
     periodic = [
         axis for axis in domain.axes if isinstance(field_bcs.pair(axis)[0], Periodic)
     ]
+    objects = [draw(case_objects(name)) for name in names[:2]]
+    powered = []
+    if objects and draw(st.booleans()):  # the first object is an electrode
+        objects[0] = dataclasses.replace(objects[0], field_bc=None)
+        powered = [draw(electrodes(object=objects[0].name))]
     return Case(
         domain=domain,
+        electrodes=powered,
         sources=[draw(sources(domain, name, periodic)) for name in names[:2]],
         timing=draw(st.one_of(st.none(), timings())),
         species=[draw(species(domain.ndim, name, own_bcs=False)) for name in names],
@@ -335,7 +373,7 @@ def cases(draw):
         particle_bcs=draw(st.one_of(st.none(), st.just(particle_bcs))),
         external_field=draw(st.one_of(st.none(), external_fields)),
         backgrounds=[draw(background_gases(name)) for name in names[:2]],
-        objects=[draw(case_objects(name)) for name in names[:2]],
+        objects=objects,
         random=draw(
             st.one_of(
                 st.none(),
@@ -366,6 +404,12 @@ def test_source(source, temperature):
 @SETTINGS
 @given(case_objects())
 def test_case_object(item):
+    assert_file_roundtrip(item)
+
+
+@SETTINGS
+@given(electrodes())
+def test_electrode(item):
     assert_file_roundtrip(item)
 
 

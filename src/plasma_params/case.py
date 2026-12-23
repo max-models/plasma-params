@@ -27,9 +27,17 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from plasma_params._types import ConfigDict
 from plasma_params.background import BackgroundGas
 from plasma_params.base import Params
-from plasma_params.boundary import Axis, FieldBCs, ParticleBC, ParticleBCs, Periodic
+from plasma_params.boundary import (
+    Axis,
+    Dirichlet,
+    FieldBCs,
+    ParticleBC,
+    ParticleBCs,
+    Periodic,
+)
 from plasma_params.boundary.values import AXES, SIDES
 from plasma_params.domain import Domain, UniformGrid
+from plasma_params.electrodes import AREA_TOLERANCE, Electrode, same_voltage
 from plasma_params.external_field import ExternalField
 from plasma_params.normalization import Normalization
 from plasma_params.objects import CaseObject
@@ -220,7 +228,10 @@ class Case(Params):
     `SurfaceSource`: their species is one of the case, their region or face lies in the domain,
     and no face is periodic or the axis r = 0. Sources of the same species add. ``objects`` is a
     list of `CaseObject` with distinct names; the expression of a potential uses only axes of
-    the domain.
+    the domain. ``electrodes`` is a list of `Electrode` with distinct names, each on a face or an
+    object of its own: the face is not periodic or the axis r = 0, and what the face or the
+    object says of its potential is nothing or the voltage of the electrode. A Dirichlet face
+    without a value needs an electrode.
     """
 
     #: the class of each group; a code with its own groups overrides entries
@@ -235,6 +246,7 @@ class Case(Params):
     backgrounds: Sequence[BackgroundGas] = field(default_factory=tuple)
     sources: Sequence[Source] = field(default_factory=tuple)
     objects: Sequence[CaseObject] = field(default_factory=tuple)
+    electrodes: Sequence[Electrode] = field(default_factory=tuple)
     random: RandomParams | None = None
     output: Output | None = None
     normalization: Normalization | None = None
@@ -315,6 +327,19 @@ class Case(Params):
                 item = normalization.to_si_object(item)
             objects.append(CaseObject.from_value(item))
         self._set("objects", tuple(objects))
+        if not isinstance(self.electrodes, (list, tuple)):
+            raise TypeError(
+                "electrodes is a list of Electrode or their mappings, got "
+                f"{self.electrodes!r}"
+            )
+        electrodes = []
+        for item in self.electrodes:
+            if item is None:
+                raise TypeError("electrodes: an entry is an Electrode, got None")
+            if normalization is not None and isinstance(item, dict):
+                item = normalization.to_si_electrode(item)
+            electrodes.append(Electrode.from_value(item))
+        self._set("electrodes", tuple(electrodes))
         if isinstance(self.nvel, bool) or int(self.nvel) != self.nvel:
             raise ValueError(f"nvel must be an integer, got {self.nvel!r}")
         self._set("nvel", int(self.nvel))
@@ -418,9 +443,10 @@ class Case(Params):
             )
         return next(iter(found), None)
 
-    def _is_periodic(self, source: SurfaceSource, species: Species | None) -> bool:
-        """Return whether the field or the particles are periodic at the face of ``source``."""
-        axis, side = source.axis, SIDES.index(source.side)
+    def _is_periodic(self, face: str, species: Species | None = None) -> bool:
+        """Return whether the field or the particles are periodic at ``face`` (``"x/min"``)."""
+        axis, name = face.split("/")
+        side = SIDES.index(name)
         if self.field_bcs is not None and axis in self.field_bcs.axes:
             if isinstance(self.field_bcs.pair(axis)[side], Periodic):
                 return True
@@ -432,6 +458,21 @@ class Case(Params):
                 if condition is not None:
                     return condition is ParticleBC.PERIODIC
         return False
+
+    def _is_axis_face(self, face: str) -> bool:
+        """Return whether ``face`` is the axis r = 0 of a cylindrical domain."""
+        axis, side = face.split("/")
+        if self.domain.coordinates != "cylindrical" or side != "min":
+            return False
+        try:
+            radial_axis = self.radial_axis
+        except ValueError:  # more than one, reported by `_axis_problems`
+            return False
+        return (
+            radial_axis is not None
+            and radial_axis == AXES.index(axis)
+            and self.domain.lower_bound[radial_axis] == 0.0
+        )
 
     def _source_problems(self, source: Source) -> list[str]:
         """Return why ``source`` does not fit the species, the domain and its faces."""
@@ -453,16 +494,123 @@ class Case(Params):
         if not isinstance(source, SurfaceSource) or source.axis not in self.domain.axes:
             return problems
         face = f"{source.kind} source of {source.species!r}: face {source.face}"
-        if self._is_periodic(source, species):
+        if self._is_periodic(source.face, species):
             problems.append(f"{face} is periodic, no particles enter there")
-        if self.domain.coordinates == "cylindrical":
-            try:
-                radial_axis = self.radial_axis
-            except ValueError:  # more than one, reported by `_axis_problems`
-                radial_axis = None
-            if radial_axis is not None and radial_axis == AXES.index(source.axis):
-                if source.side == "min" and self.domain.lower_bound[radial_axis] == 0.0:
-                    problems.append(f"{face} is the axis r = 0, without an area")
+        if self._is_axis_face(source.face):
+            problems.append(f"{face} is the axis r = 0, without an area")
+        return problems
+
+    def _area_of_face(self, face: str) -> float | None:
+        """Return the area [m^2] of ``face``, or ``None`` where the domain does not give it.
+
+        A Cartesian domain gives it in 3D, a cylindrical one with a known radius in r and z.
+        """
+        cylindrical = self.domain.coordinates == "cylindrical"
+        if self.domain.ndim != (2 if cylindrical else 3):
+            return None
+        axis, side = face.split("/")
+        try:
+            radial_axis = self.radial_axis if cylindrical else None
+            if cylindrical and radial_axis is None:
+                return None
+            return self.domain.face_area(axis, side, radial_axis=radial_axis)
+        except ValueError:  # reported by `_axis_problems`
+            return None
+
+    def _area_problems(self, electrode: Electrode) -> list[str]:
+        """Return why the area of a circuit on a face is missing or not that of the face."""
+        circuit = electrode.circuit
+        assert circuit is not None and electrode.face is not None
+        given, area = circuit.area, self._area_of_face(electrode.face)
+        who = f"electrode {electrode.name!r}: the circuit"
+        if given is None:
+            if area is None and circuit.needs_area:
+                return [
+                    f"{who} needs the area of the electrode, the domain does not give that of "
+                    f"face {electrode.face}"
+                ]
+        elif area is not None and not math.isclose(given, area, rel_tol=AREA_TOLERANCE):
+            return [
+                f"{who} has an area of {given} m^2, face {electrode.face} has {area} m^2"
+            ]
+        return []
+
+    def _electrode_problems(self, electrode: Electrode) -> list[str]:
+        """Return why ``electrode`` does not fit the faces, the objects and the units."""
+        who = f"electrode {electrode.name!r}"
+        circuit = electrode.circuit
+        problems = []
+        if circuit is not None and self.normalization is not None:
+            problems.append(
+                f"{who}: a circuit has no normalized units (no reference for F and ohm); "
+                "write the case in SI units"
+            )
+        if electrode.object is not None:
+            known = {item.name: item for item in self.objects}
+            if electrode.object not in known:
+                return [
+                    *problems,
+                    f"{who}: no object {electrode.object!r}; the case has {list(known)}",
+                ]
+            condition = known[electrode.object].field_bc
+        else:
+            assert electrode.face is not None
+            face, axis = electrode.face, electrode.face[0]
+            if axis not in self.domain.axes:
+                return [
+                    *problems,
+                    f"{who}: face {face} is on axis {axis}, the domain has "
+                    f"{list(self.domain.axes)}",
+                ]
+            if any(self._is_periodic(face, s) for s in (None, *self.species)):
+                return [*problems, f"{who}: face {face} is periodic"]
+            condition = None
+            if self.field_bcs is not None and axis in self.field_bcs.axes:
+                condition = self.field_bcs.get_bc(*face.split("/"))
+            if self._is_axis_face(face) or isinstance(condition, Axis):
+                return [*problems, f"{who}: face {face} is the axis r = 0"]
+            if circuit is not None:
+                problems += self._area_problems(electrode)
+        if condition is None:
+            return problems
+        if not isinstance(condition, Dirichlet):
+            problems.append(
+                f"{who}: {electrode.place} has a {condition.bc_type} condition, an electrode "
+                "fixes the potential (dirichlet)"
+            )
+        elif condition.value is not None and not same_voltage(
+            condition.value, electrode.voltage
+        ):
+            problems.append(
+                f"{who}: {electrode.place} has the potential {condition.value!r}, the "
+                f"electrode {electrode.voltage!r}; give it to the electrode only"
+            )
+        return problems
+
+    def _electrodes_problems(self) -> list[str]:
+        """Return the problems of the electrodes, and the Dirichlet faces that lack one."""
+        problems = []
+        names = [electrode.name for electrode in self.electrodes]
+        repeated = sorted({n for n in names if names.count(n) > 1})
+        if repeated:
+            problems.append(f"electrode names must differ, repeated: {repeated}")
+        places = [electrode.place for electrode in self.electrodes]
+        for place in sorted({p for p in places if places.count(p) > 1}):
+            on = [e.name for e in self.electrodes if e.place == place]
+            problems.append(f"more than one electrode on {place}: {on}")
+        for electrode in self.electrodes:
+            problems += self._electrode_problems(electrode)
+        if self.field_bcs is None:
+            return problems
+        for axis in self.field_bcs.axes:
+            for side, bc in zip(SIDES, self.field_bcs.pair(axis), strict=True):
+                if not isinstance(bc, Dirichlet) or bc.value is not None:
+                    continue
+                if f"face {axis}/{side}" not in places:
+                    problems.append(
+                        f"field boundary {axis}/{side}: a dirichlet face needs a value, or "
+                        "an electrode on it"
+                    )
         return problems
 
     def problems(self) -> list[str]:
@@ -522,6 +670,7 @@ class Case(Params):
             problems.append(f"object names must differ, repeated: {repeated}")
         for item in self.objects:
             problems += item.problems(axes)
+        problems += self._electrodes_problems()
         problems += self._axis_problems()
         return problems
 
@@ -694,6 +843,7 @@ class Case(Params):
         }
         properties["sources"] = {"type": "array", "items": Source.json_schema()}
         properties["objects"] = {"type": "array", "items": CaseObject.json_schema()}
+        properties["electrodes"] = {"type": "array", "items": Electrode.json_schema()}
         properties["nvel"] = {"enum": [1, 2, 3], "default": 3}
         return {
             "type": "object",
@@ -724,6 +874,8 @@ class Case(Params):
             params["sources"] = [source.to_dict() for source in self.sources]
         if self.objects:
             params["objects"] = [item.to_dict() for item in self.objects]
+        if self.electrodes:
+            params["electrodes"] = [item.to_dict() for item in self.electrodes]
         params["nvel"] = self.nvel
         if self.normalization is not None:
             params = self.normalization.from_si_case(params)
@@ -756,7 +908,7 @@ class Case(Params):
 
         ``path`` names an entry of the case's configuration-file form: keys of mappings,
         non-negative indices of sequences, or the name of a species, a background gas,
-        an object or the only source of a species in a sequence, e.g. ``"species.e.temperature"``, ``"species.0.temperature"`` or
+        an object, an electrode or the only source of a species in a sequence, e.g. ``"species.e.temperature"``, ``"species.0.temperature"`` or
         ``"timing.dt"``. The new case is validated like one read from a file; the original
         case is not changed.
         """

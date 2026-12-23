@@ -114,6 +114,8 @@ class Capabilities:
     ``external_fields`` the ways an external field may be given (uniform, expression, file);
     ``sources`` the kinds of particle source (volume, surface); ``objects`` (solids inside the
     domain, whose potential and particle condition are checked like those of a face),
+    ``electrodes`` (whose voltage is checked like the value of a face) and ``circuits`` (between the
+    generator and an electrode),
     ``backgrounds`` (a background gas), ``background_profiles`` (its density profile),
     ``time_dependent_fields`` (boundary values and external fields), ``quiet_start``, ``perturbations``, ``jitter`` and
     ``custom_species`` (a species without a particle) switch features.
@@ -132,6 +134,8 @@ class Capabilities:
     background_profiles: bool = True
     sources: tuple[str, ...] = SOURCE_KINDS
     objects: bool = True
+    electrodes: bool = True
+    circuits: bool = True
     particle_bcs: tuple[str, ...] = field(
         default_factory=lambda: tuple(bc.value for bc in ParticleBC)
     )
@@ -181,7 +185,9 @@ class Capabilities:
 
     def _field_value_problems(self, bc: Any, who: str) -> list[str]:
         """Return what is unsupported of the value of ``bc`` (a `Dirichlet` or `Neumann`)."""
-        problems = []
+        problems: list[str] = []
+        if bc.value is None:  # the voltage of an electrode, which is checked there
+            return problems
         kind = value_kind(bc.value)
         if kind not in self.field_values:
             problems.append(f"{who}: a value given as {kind}")
@@ -237,6 +243,14 @@ class Capabilities:
                 problems += self._field_value_problems(item.field_bc, who)
             if item.particle_bc.value not in self.particle_bcs:
                 problems.append(f"{who}: particle boundary {item.particle_bc.value}")
+        for electrode in case.electrodes:
+            who = f"electrode {electrode.name!r}"
+            if not self.electrodes:
+                problems.append(f"{who}: an electrode")
+                continue
+            problems += self._field_value_problems(electrode.generator, who)
+            if electrode.circuit is not None and not self.circuits:
+                problems.append(f"{who}: a circuit")
         for species in case.species:
             who = f"species {species.name!r}"
             problems += self._particle_bc_problems(species.particle_bcs, f"{who}: ")

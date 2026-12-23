@@ -35,6 +35,9 @@ module of its own:
 - **Objects** (`plasma_params.objects`): `CaseObject`, an electrode, a
   wall or a probe inside the domain, with its potential and what happens
   to the markers that reach it.
+- **Electrodes** (`plasma_params.electrodes`): `Electrode`, a face or an
+  object at the voltage of a generator, and the `Circuit` between them,
+  with a blocking capacitor and a resistance.
 - **Domain** (`plasma_params.domain`): the box, `Domain`, which a code
   extends with its resolution.
 - **Time** (`plasma_params.timing`): `Timing`, from any two of `dt`,
