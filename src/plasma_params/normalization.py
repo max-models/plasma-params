@@ -189,6 +189,11 @@ class Normalization(Params):
         return ELECTRON_MASS / (ELEMENTARY_CHARGE * self.time)
 
     @property
+    def pressure(self) -> float:
+        """Return the reference pressure ``number_density * temperature`` [Pa]."""
+        return self.reference_density * self.reference_temperature
+
+    @property
     def potential(self) -> float:
         """Return the reference potential ``temperature / e`` [V]."""
         assert self.temperature is not None
@@ -261,17 +266,25 @@ class Normalization(Params):
         """Return a normalized mapping of one species in SI units."""
         return _map_species(data, self, True)
 
+    def to_si_background(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Return a normalized mapping of one background gas in SI units."""
+        return _map_background(data, self, True)
+
     def from_si_case(self, params: dict[str, Any]) -> dict[str, Any]:
         """Return the SI file form ``params`` written in normalized units."""
         out = dict(params)
         for name, mapper in _GROUP_MAPPERS.items():
             if isinstance(out.get(name), dict):
                 out[name] = mapper(out[name], self, False)
-        if isinstance(out.get("species"), Sequence):
-            out["species"] = [
-                _map_species(s, self, False) if isinstance(s, dict) else s
-                for s in out["species"]
-            ]
+        for name, mapper in (
+            ("species", _map_species),
+            ("backgrounds", _map_background),
+        ):
+            if isinstance(out.get(name), Sequence):
+                out[name] = [
+                    mapper(item, self, False) if isinstance(item, dict) else item
+                    for item in out[name]
+                ]
         return out
 
 
@@ -519,6 +532,23 @@ def _map_species(
         out["charge"] = _map_quantity(out["charge"], ELEMENTARY_CHARGE, "C", to_si)
     if isinstance(out.get("loading"), dict):
         out["loading"] = _map_loading(out["loading"], norm, to_si)
+    return out
+
+
+def _map_background(
+    data: dict[str, Any], norm: Normalization, to_si: bool
+) -> dict[str, Any]:
+    """Scale a background gas; its dimensionless profile (an expression in m) stays."""
+    out = dict(data)
+    for key, factor, unit in (
+        ("mass", ELECTRON_MASS, "kg"),
+        ("temperature", norm.reference_temperature, "J"),
+        ("pressure", norm.pressure, "Pa"),
+        ("number_density", norm.reference_density, "m^-3"),
+        ("drift", norm.velocity, "m/s"),
+    ):
+        if key in out:
+            out[key] = _map_quantity(out[key], factor, unit, to_si)
     return out
 
 

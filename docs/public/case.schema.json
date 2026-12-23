@@ -7027,6 +7027,166 @@
         "description": "A species of markers."
       }
     },
+    "backgrounds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "title": "BackgroundGas",
+        "properties": {
+          "particle": {
+            "type": "string",
+            "default": ""
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "x-unit": "J"
+          },
+          "pressure": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "x-unit": "Pa"
+          },
+          "number_density": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "x-unit": "m^-3"
+          },
+          "name": {
+            "type": "string",
+            "default": ""
+          },
+          "mass": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "x-unit": "kg"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "func": {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string"
+                      },
+                      "unit": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "length_unit": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "source"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "func"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "drift": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "x-unit": "m/s"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A neutral gas the species collide with, a Maxwellian at one ``temperature``.",
+        "required": [
+          "temperature"
+        ],
+        "allOf": [
+          {
+            "anyOf": [
+              {
+                "required": [
+                  "particle"
+                ]
+              },
+              {
+                "required": [
+                  "name",
+                  "mass"
+                ]
+              }
+            ]
+          },
+          {
+            "anyOf": [
+              {
+                "required": [
+                  "pressure"
+                ]
+              },
+              {
+                "required": [
+                  "number_density"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
     "nvel": {
       "enum": [
         1,

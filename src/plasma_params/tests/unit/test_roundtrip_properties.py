@@ -8,6 +8,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from plasma_params import (
+    BackgroundGas,
     Case,
     DensityPerturbation,
     Dirichlet,
@@ -228,6 +229,41 @@ external_fields = st.one_of(
 
 
 @st.composite
+def background_gases(draw, name=None):
+    """Return a gas given by its pressure, its density or both."""
+    temperature = draw(st.floats(1e-25, 1e-15))
+    amount = draw(st.one_of(st.just(0.0), st.floats(1e-10, 1e30)))
+    given_ = draw(
+        st.sampled_from(
+            [
+                {"pressure": amount},
+                {"number_density": amount},
+                {"pressure": amount * temperature, "number_density": amount},
+            ]
+        )
+    )
+    kind = draw(
+        st.sampled_from(
+            [{"particle": "Ar"}, {"particle": "He", "mass": 1e-26}, {"mass": 1e-26}]
+        )
+    )
+    return BackgroundGas(
+        name=name or draw(st.text("abcdefgh", min_size=1, max_size=8)),
+        temperature=temperature,
+        profile=draw(
+            st.one_of(
+                st.none(),
+                NONNEGATIVE,
+                POSITIVE.map(lambda v: SpaceFunction(f"{v!r} * x**2", unit="")),
+            )
+        ),
+        drift=draw(st.lists(st.floats(-1e6, 1e6), min_size=3, max_size=3)),
+        **given_,
+        **kind,
+    )
+
+
+@st.composite
 def cases(draw):
     domain = draw(domains())
     if draw(st.booleans()):  # a domain with nodes reads back as a UniformGrid
@@ -246,6 +282,7 @@ def cases(draw):
         field_bcs=draw(st.one_of(st.none(), st.just(field_bcs))),
         particle_bcs=draw(st.one_of(st.none(), st.just(particle_bcs))),
         external_field=draw(st.one_of(st.none(), external_fields)),
+        backgrounds=[draw(background_gases(name)) for name in names[:2]],
         random=draw(
             st.one_of(
                 st.none(),
@@ -258,6 +295,12 @@ def cases(draw):
         ),
         output=draw(st.one_of(st.none(), outputs())),
     )
+
+
+@SETTINGS
+@given(background_gases())
+def test_background_gas(gas):
+    assert_file_roundtrip(gas)
 
 
 @SETTINGS

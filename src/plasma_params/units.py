@@ -194,7 +194,10 @@ def to_unit(value: Any, unit: str, name: str = "value") -> Any:
     if isinstance(value, (complex, np.complexfloating)):
         return complex(value)
     if isinstance(value, (int, float, np.number)):
-        return float(value)
+        try:
+            return float(value)
+        except OverflowError as error:  # an integer beyond the floats
+            raise ValueError(f"{name} is out of range: {error}") from error
     raise TypeError(f"{name} must be a number or a quantity, got {value!r}")
 
 

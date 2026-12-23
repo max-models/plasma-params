@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from plasma_params._types import ConfigDict
+from plasma_params.background import BackgroundGas
 from plasma_params.base import Params
 from plasma_params.boundary import Axis, FieldBCs, ParticleBC, ParticleBCs, Periodic
 from plasma_params.boundary.values import AXES, SIDES
@@ -55,6 +56,19 @@ GROUP_CLASSES: dict[str, type[Params]] = {
 }
 
 
+def _check_gas_pair(path: str, tokens: list[str], gas: dict[str, Any]) -> None:
+    """Raise if ``path`` sets the one of a gas's pressure and density that follows."""
+    pair = {"pressure": "number_density", "number_density": "pressure"}
+    if len(tokens) == 3 and tokens[0] == "backgrounds" and tokens[2] in pair:
+        given = pair[tokens[2]]
+        if given in gas:
+            raise ValueError(
+                f"path {path!r}: the background is given by its {given}, and "
+                f"{tokens[2]} follows from pressure = number_density * k_B * temperature; "
+                f"replace {given}"
+            )
+
+
 def _assign_path(data: Any, path: str, value: Any) -> None:
     """Replace the value at the dotted ``path`` of the file form ``data`` in place.
 
@@ -71,6 +85,7 @@ def _assign_path(data: Any, path: str, value: Any) -> None:
         last = position == len(tokens) - 1
         if isinstance(current, dict):
             if token not in current:
+                _check_gas_pair(path, tokens, current)
                 known = sorted(str(key) for key in current)
                 raise KeyError(
                     f"unknown path {path!r}: no key {token!r}; known: {known}"
@@ -197,7 +212,9 @@ class Case(Params):
     exactly the axes of the domain; a periodic field axis has periodic particle faces on both
     sides, and two periodic particle faces a periodic field axis (one periodic particle face
     opposite another kind stays allowed); each loading fits ``ndim`` and ``nvel``; the
-    expressions of ``external_field`` use only axes of the domain.
+    expressions of ``external_field`` and the profiles of ``backgrounds`` use only axes of the
+    domain. ``backgrounds`` is a list of `BackgroundGas` with distinct names; a gas may have the
+    name of a species (its tracked atoms).
     """
 
     #: the class of each group; a code with its own groups overrides entries
@@ -209,6 +226,7 @@ class Case(Params):
     field_bcs: FieldBCs | None = None
     particle_bcs: ParticleBCs | None = None
     external_field: ExternalField | None = None
+    backgrounds: Sequence[BackgroundGas] = field(default_factory=tuple)
     random: RandomParams | None = None
     output: Output | None = None
     normalization: Normalization | None = None
@@ -249,6 +267,20 @@ class Case(Params):
         if isinstance(species, (Species, dict)):
             raise TypeError("species is a list of Species or their mappings")
         self._set("species", tuple(Species.from_value(s) for s in species))
+        backgrounds = self.backgrounds
+        if not isinstance(backgrounds, (list, tuple)):
+            raise TypeError(
+                "backgrounds is a list of BackgroundGas or their mappings, got "
+                f"{backgrounds!r}"
+            )
+        gases = []
+        for gas in backgrounds:
+            if gas is None:
+                raise TypeError("backgrounds: an entry is a BackgroundGas, got None")
+            if normalization is not None and isinstance(gas, dict):
+                gas = normalization.to_si_background(gas)
+            gases.append(BackgroundGas.from_value(gas))
+        self._set("backgrounds", tuple(gases))
         if isinstance(self.nvel, bool) or int(self.nvel) != self.nvel:
             raise ValueError(f"nvel must be an integer, got {self.nvel!r}")
         self._set("nvel", int(self.nvel))
@@ -395,6 +427,12 @@ class Case(Params):
                     problems.append(str(error))
         if self.external_field is not None:
             problems += self.external_field.problems(axes)
+        names = [gas.name for gas in self.backgrounds]
+        repeated = sorted({n for n in names if names.count(n) > 1})
+        if repeated:
+            problems.append(f"background names must differ, repeated: {repeated}")
+        for gas in self.backgrounds:
+            problems += gas.problems(axes)
         problems += self._axis_problems()
         return problems
 
@@ -552,6 +590,10 @@ class Case(Params):
                 "anyOf": [Domain.json_schema(), UniformGrid.json_schema()]
             }
         properties["species"] = {"type": "array", "items": Species.json_schema()}
+        properties["backgrounds"] = {
+            "type": "array",
+            "items": BackgroundGas.json_schema(),
+        }
         properties["nvel"] = {"enum": [1, 2, 3], "default": 3}
         return {
             "type": "object",
@@ -576,6 +618,8 @@ class Case(Params):
                 params[name] = group.to_dict()
         if self.species:
             params["species"] = [s.to_dict() for s in self.species]
+        if self.backgrounds:
+            params["backgrounds"] = [gas.to_dict() for gas in self.backgrounds]
         params["nvel"] = self.nvel
         if self.normalization is not None:
             params = self.normalization.from_si_case(params)
@@ -607,7 +651,7 @@ class Case(Params):
         """Return a new case with the parameter at the dotted ``path`` set to ``value``.
 
         ``path`` names an entry of the case's configuration-file form: keys of mappings,
-        non-negative indices of sequences, or the name of a species (or other named item)
+        non-negative indices of sequences, or the name of a species or a background gas
         in a sequence, e.g. ``"species.e.temperature"``, ``"species.0.temperature"`` or
         ``"timing.dt"``. The new case is validated like one read from a file; the original
         case is not changed.
