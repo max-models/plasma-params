@@ -415,3 +415,25 @@ def test_the_schema_check_names_a_wrong_entry(change, found):
     data = make_case(POWERED).to_dict()
     data["electrodes"][0].update(change)
     assert any(found in problem for problem in validation_errors(data))
+
+
+def test_the_tolerances():
+    assert same_voltage(300.0, 300.0 * (1 + 1e-10))
+    assert not same_voltage(300.0, 300.0 * (1 + 1e-8))
+    assert not same_voltage(WAVE, RF(450.0, 13.56e6 * (1 + 1e-8)))
+    domain = Domain(ndim=3, upper_bound=(0.1, 0.2, 0.3))
+    make_case(on("x/min", capacitance=1e-9, area=0.06 * (1 + 1e-7)), domain=domain)
+    with pytest.raises(ValueError, match="'a': the circuit has an area"):
+        make_case(on("x/min", capacitance=1e-9, area=0.06 * (1 + 1e-5)), domain=domain)
+
+
+def test_the_area_of_the_side_of_a_cylinder():
+    faces = FieldBCs(x=(Axis(), Dirichlet()), y=(Neumann(), Neumann()))
+    side = 2.0 * math.pi * 0.1 * 0.2
+    make_case(
+        on("x/max", resistance=50.0, area=side), domain=cylinder(), field_bcs=faces
+    )
+    with pytest.raises(ValueError, match="face x/max has 0.1256"):
+        make_case(
+            on("x/max", resistance=50.0, area=0.02), domain=cylinder(), field_bcs=faces
+        )
