@@ -9,8 +9,10 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from plasma_params import (
+    RF,
     BackgroundGas,
     Case,
+    CaseObject,
     DensityPerturbation,
     Dirichlet,
     Domain,
@@ -290,6 +292,26 @@ def sources(draw, domain, name, periodic=()):
 
 
 @st.composite
+def case_objects(draw, name="object"):
+    """Return an object given by a shape or a file, with or without a potential."""
+    volts = st.floats(-1e6, 1e6)
+    return CaseObject(
+        name,
+        **draw(st.sampled_from([{"shape": "disk"}, {"file": "../a b/grid.stl"}])),
+        material=draw(st.sampled_from([None, "Mo", "stainless steel"])),
+        field_bc=draw(
+            st.one_of(
+                st.none(),
+                volts,
+                volts.map(lambda v: f"{v!r} * x"),
+                st.builds(RF, amplitude=volts, frequency=st.floats(1.0, 1e10)),
+            )
+        ),
+        particle_bc=draw(st.sampled_from(["kill", "reflect", "reinject"])),
+    )
+
+
+@st.composite
 def cases(draw):
     domain = draw(domains())
     if draw(st.booleans()):  # a domain with nodes reads back as a UniformGrid
@@ -313,6 +335,7 @@ def cases(draw):
         particle_bcs=draw(st.one_of(st.none(), st.just(particle_bcs))),
         external_field=draw(st.one_of(st.none(), external_fields)),
         backgrounds=[draw(background_gases(name)) for name in names[:2]],
+        objects=[draw(case_objects(name)) for name in names[:2]],
         random=draw(
             st.one_of(
                 st.none(),
@@ -338,6 +361,12 @@ def test_background_gas(gas):
 def test_source(source, temperature):
     assert_file_roundtrip(source)
     assert_file_roundtrip(dataclasses.replace(source, temperature=temperature))
+
+
+@SETTINGS
+@given(case_objects())
+def test_case_object(item):
+    assert_file_roundtrip(item)
 
 
 @SETTINGS

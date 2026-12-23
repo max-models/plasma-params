@@ -277,19 +277,24 @@ def _external_field_errors(data: Any, cls: type[Any]) -> list[str]:
 
 
 def _item_errors(data: Any, cls: type[Any]) -> list[str]:
-    """Return what the readers of the background gases and the sources refuse, by path."""
+    """Return what the readers of the background gases, sources and objects refuse, by path."""
     from plasma_params.background import BackgroundGas
     from plasma_params.normalization import Normalization
+    from plasma_params.objects import CaseObject
     from plasma_params.sources import Source
 
     if not isinstance(data, dict):
         return []
-    if issubclass(cls, (BackgroundGas, Source)):
+    if issubclass(cls, (BackgroundGas, Source, CaseObject)):
         items: list[tuple[str, Any, str, type[Any]]] = [("", data, "", cls)]
     elif hasattr(cls, "group_classes"):
         items = [
             (f"{key}.{i}: ", item, key, reader)
-            for key, reader in (("backgrounds", BackgroundGas), ("sources", Source))
+            for key, reader in (
+                ("backgrounds", BackgroundGas),
+                ("sources", Source),
+                ("objects", CaseObject),
+            )
             if isinstance(data.get(key), list)
             for i, item in enumerate(data[key])
         ]
@@ -308,11 +313,12 @@ def _item_errors(data: Any, cls: type[Any]) -> list[str]:
         try:
             if normalization is not None:
                 # numbers are in the units of the normalization, strings may be in SI
-                item = (
-                    normalization.to_si_background(item)
-                    if key == "backgrounds"
-                    else normalization.to_si_source(item)
-                )
+                to_si = {
+                    "backgrounds": normalization.to_si_background,
+                    "sources": normalization.to_si_source,
+                    "objects": normalization.to_si_object,
+                }[key]
+                item = to_si(item)
             reader.from_dict(item)
         except (TypeError, ValueError) as error:
             problems.append(f"{path}{error}")

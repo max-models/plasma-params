@@ -9,6 +9,7 @@ Each group of parameters is in a module of its own:
 * `plasma_params.domain`: the box (`Domain`) and a uniform grid on it (`UniformGrid`),
 * `plasma_params.timing`: the time axis (`Timing`),
 * `plasma_params.particles`: particles by name (`particle`: mass, charge, element),
+* `plasma_params.objects`: electrodes, walls and probes inside the domain (`CaseObject`),
 * `plasma_params.sources`: particles added in a volume or through a face (`VolumeSource`, `SurfaceSource`),
 * `plasma_params.species`: the particle species (`Species`), also custom ones,
 * `plasma_params.loading`: how markers are placed at the start (`InitialLoading`),
@@ -74,6 +75,7 @@ if TYPE_CHECKING:
     )
     from plasma_params.loading import DensityPerturbation, InitialLoading, LoadingRegion
     from plasma_params.normalization import Normalization
+    from plasma_params.objects import CaseObject
     from plasma_params.output import Output
     from plasma_params.particles import Particle, particle
     from plasma_params.rng import Generator, RandomParams
@@ -112,6 +114,7 @@ _MODULES = {
     "Beam": "distributions",
     "Capabilities": "capabilities",
     "Case": "case",
+    "CaseObject": "objects",
     "CaseSummary": "summary",
     "UnsupportedError": "capabilities",
     "Distribution": "distributions",
@@ -151,6 +154,7 @@ __all__ = [
     "Axis",
     "Capabilities",
     "Case",
+    "CaseObject",
     "CaseSummary",
     "DCRF",
     "DC",

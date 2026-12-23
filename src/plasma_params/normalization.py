@@ -284,6 +284,10 @@ class Normalization(Params):
         """Return a normalized mapping of one particle source in SI units."""
         return _map_source(data, self, True)
 
+    def to_si_object(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Return a normalized mapping of one object in the domain in SI units."""
+        return _map_object(data, self, True)
+
     def from_si_case(self, params: dict[str, Any]) -> dict[str, Any]:
         """Return the SI file form ``params`` written in normalized units."""
         out = dict(params)
@@ -294,6 +298,7 @@ class Normalization(Params):
             ("species", _map_species),
             ("backgrounds", _map_background),
             ("sources", _map_source),
+            ("objects", _map_object),
         ):
             if isinstance(out.get(name), Sequence):
                 out[name] = [
@@ -586,6 +591,16 @@ def _map_source(
         out["region"] = _map_domain(out["region"], norm, to_si)
     if isinstance(out.get("loading"), dict):
         out["loading"] = _map_loading(out["loading"], norm, to_si)
+    return out
+
+
+def _map_object(
+    data: dict[str, Any], norm: Normalization, to_si: bool
+) -> dict[str, Any]:
+    """Scale the potential of an object as that of a face."""
+    out = dict(data)
+    if out.get("field_bc") is not None:
+        out["field_bc"] = _map_face(out["field_bc"], "dirichlet", norm, to_si)
     return out
 
 

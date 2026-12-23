@@ -32,6 +32,7 @@ from plasma_params.boundary.values import AXES, SIDES
 from plasma_params.domain import Domain, UniformGrid
 from plasma_params.external_field import ExternalField
 from plasma_params.normalization import Normalization
+from plasma_params.objects import CaseObject
 from plasma_params.output import Output
 from plasma_params.rng import RandomParams
 from plasma_params.scales import ResolutionIssue, ResolutionResult
@@ -217,7 +218,9 @@ class Case(Params):
     domain. ``backgrounds`` is a list of `BackgroundGas` with distinct names; a gas may have the
     name of a species (its tracked atoms). ``sources`` is a list of `VolumeSource` and
     `SurfaceSource`: their species is one of the case, their region or face lies in the domain,
-    and no face is periodic or the axis r = 0. Sources of the same species add.
+    and no face is periodic or the axis r = 0. Sources of the same species add. ``objects`` is a
+    list of `CaseObject` with distinct names; the expression of a potential uses only axes of
+    the domain.
     """
 
     #: the class of each group; a code with its own groups overrides entries
@@ -231,6 +234,7 @@ class Case(Params):
     external_field: ExternalField | None = None
     backgrounds: Sequence[BackgroundGas] = field(default_factory=tuple)
     sources: Sequence[Source] = field(default_factory=tuple)
+    objects: Sequence[CaseObject] = field(default_factory=tuple)
     random: RandomParams | None = None
     output: Output | None = None
     normalization: Normalization | None = None
@@ -299,6 +303,18 @@ class Case(Params):
                 source = normalization.to_si_source(source)
             sources.append(Source.from_value(source))
         self._set("sources", tuple(sources))
+        if not isinstance(self.objects, (list, tuple)):
+            raise TypeError(
+                f"objects is a list of CaseObject or their mappings, got {self.objects!r}"
+            )
+        objects = []
+        for item in self.objects:
+            if item is None:
+                raise TypeError("objects: an entry is a CaseObject, got None")
+            if normalization is not None and isinstance(item, dict):
+                item = normalization.to_si_object(item)
+            objects.append(CaseObject.from_value(item))
+        self._set("objects", tuple(objects))
         if isinstance(self.nvel, bool) or int(self.nvel) != self.nvel:
             raise ValueError(f"nvel must be an integer, got {self.nvel!r}")
         self._set("nvel", int(self.nvel))
@@ -500,6 +516,12 @@ class Case(Params):
             problems += gas.problems(axes)
         for index, source in enumerate(self.sources):
             problems += [f"sources.{index}: {p}" for p in self._source_problems(source)]
+        names = [item.name for item in self.objects]
+        repeated = sorted({n for n in names if names.count(n) > 1})
+        if repeated:
+            problems.append(f"object names must differ, repeated: {repeated}")
+        for item in self.objects:
+            problems += item.problems(axes)
         problems += self._axis_problems()
         return problems
 
@@ -510,6 +532,15 @@ class Case(Params):
                 return s
         raise KeyError(
             f"no species {name!r}; the case has {[s.name for s in self.species]}"
+        )
+
+    def object_named(self, name: str) -> CaseObject:
+        """Return the object called ``name``."""
+        for item in self.objects:
+            if item.name == name:
+                return item
+        raise KeyError(
+            f"no object {name!r}; the case has {[item.name for item in self.objects]}"
         )
 
     def check(self, capabilities: Capabilities) -> None:
@@ -662,6 +693,7 @@ class Case(Params):
             "items": BackgroundGas.json_schema(),
         }
         properties["sources"] = {"type": "array", "items": Source.json_schema()}
+        properties["objects"] = {"type": "array", "items": CaseObject.json_schema()}
         properties["nvel"] = {"enum": [1, 2, 3], "default": 3}
         return {
             "type": "object",
@@ -690,6 +722,8 @@ class Case(Params):
             params["backgrounds"] = [gas.to_dict() for gas in self.backgrounds]
         if self.sources:
             params["sources"] = [source.to_dict() for source in self.sources]
+        if self.objects:
+            params["objects"] = [item.to_dict() for item in self.objects]
         params["nvel"] = self.nvel
         if self.normalization is not None:
             params = self.normalization.from_si_case(params)
@@ -721,8 +755,8 @@ class Case(Params):
         """Return a new case with the parameter at the dotted ``path`` set to ``value``.
 
         ``path`` names an entry of the case's configuration-file form: keys of mappings,
-        non-negative indices of sequences, or the name of a species, a background gas
-        or the only source of a species in a sequence, e.g. ``"species.e.temperature"``, ``"species.0.temperature"`` or
+        non-negative indices of sequences, or the name of a species, a background gas,
+        an object or the only source of a species in a sequence, e.g. ``"species.e.temperature"``, ``"species.0.temperature"`` or
         ``"timing.dt"``. The new case is validated like one read from a file; the original
         case is not changed.
         """

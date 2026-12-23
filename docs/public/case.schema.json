@@ -8138,6 +8138,303 @@
         ]
       }
     },
+    "objects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "title": "CaseObject",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "shape": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "file": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "material": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "field_bc": {
+            "oneOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "x-unit": "V"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "dirichlet"
+                    ]
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ],
+                    "x-unit": "V"
+                  }
+                },
+                "required": [
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "dirichlet"
+                    ]
+                  },
+                  "func": {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string"
+                      },
+                      "unit": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "length_unit": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "source"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "func"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "dirichlet"
+                    ]
+                  },
+                  "waveform": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "dc"
+                          },
+                          "level": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "level"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "rf"
+                          },
+                          "amplitude": {
+                            "type": "number"
+                          },
+                          "frequency": {
+                            "type": "number"
+                          },
+                          "phase": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "amplitude",
+                          "frequency"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "dcrf"
+                          },
+                          "level": {
+                            "type": "number"
+                          },
+                          "amplitude": {
+                            "type": "number"
+                          },
+                          "frequency": {
+                            "type": "number"
+                          },
+                          "phase": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "level",
+                          "amplitude",
+                          "frequency"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "multi_frequency"
+                          },
+                          "components": {
+                            "type": "array",
+                            "minItems": 1,
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "amplitude": {
+                                  "type": "number"
+                                },
+                                "frequency": {
+                                  "type": "number"
+                                },
+                                "phase": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "amplitude",
+                                "frequency"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "components"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "pulse"
+                          },
+                          "amplitude": {
+                            "type": "number"
+                          },
+                          "t_start": {
+                            "type": "number"
+                          },
+                          "t_end": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "amplitude",
+                          "t_start",
+                          "t_end"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "ramp"
+                          },
+                          "start": {
+                            "type": "number"
+                          },
+                          "end": {
+                            "type": "number"
+                          },
+                          "t_start": {
+                            "type": "number"
+                          },
+                          "t_end": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "start",
+                          "end",
+                          "t_start",
+                          "t_end"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "waveform"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "particle_bc": {
+            "enum": [
+              "kill",
+              "reflect",
+              "reinject"
+            ],
+            "default": "kill"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A solid inside the domain, named by ``name`` and given by a ``shape`` or a ``file``.",
+        "required": [
+          "name"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "shape"
+            ]
+          },
+          {
+            "required": [
+              "file"
+            ]
+          }
+        ]
+      }
+    },
     "nvel": {
       "enum": [
         1,
