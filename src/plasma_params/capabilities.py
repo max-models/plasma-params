@@ -29,6 +29,7 @@ from plasma_params.boundary import (
     Waveform,
 )
 from plasma_params.boundary.values import SIDES
+from plasma_params.external_field import EXTERNAL_FIELD_KINDS
 
 if TYPE_CHECKING:
     from plasma_params.case import Case
@@ -109,7 +110,8 @@ class Capabilities:
     ``field_bcs`` (dirichlet, neumann, periodic), ``field_values`` (constant, expression,
     profile, waveform), ``waveforms`` (the `Waveform` kinds: dc, rf, dcrf, multi_frequency,
     pulse, ramp) and ``particle_bcs`` (the `ParticleBC` names) the kinds it takes;
-    ``time_dependent_fields``, ``quiet_start``, ``perturbations``, ``jitter`` and
+    ``external_fields`` the ways an external field may be given (uniform, expression, file);
+    ``time_dependent_fields`` (boundary values and external fields), ``quiet_start``, ``perturbations``, ``jitter`` and
     ``custom_species`` (a species without a particle) switch features.
     """
 
@@ -121,6 +123,7 @@ class Capabilities:
     field_values: tuple[str, ...] = FIELD_VALUE_KINDS
     waveforms: tuple[str, ...] = WAVEFORM_KINDS
     time_dependent_fields: bool = True
+    external_fields: tuple[str, ...] = EXTERNAL_FIELD_KINDS
     particle_bcs: tuple[str, ...] = field(
         default_factory=lambda: tuple(bc.value for bc in ParticleBC)
     )
@@ -133,7 +136,13 @@ class Capabilities:
         """Store the lists as tuples and check the names."""
         for name in ("ndim", "nvel"):
             object.__setattr__(self, name, _integers(getattr(self, name), name))
-        for name in ("coordinates", "field_bcs", "field_values", "waveforms"):
+        for name in (
+            "coordinates",
+            "field_bcs",
+            "field_values",
+            "waveforms",
+            "external_fields",
+        ):
             object.__setattr__(self, name, _names(getattr(self, name), name))
         particle_bcs = tuple(
             ParticleBC(bc).value for bc in _names(self.particle_bcs, "particle_bcs")
@@ -143,6 +152,7 @@ class Capabilities:
             ("field_bcs", FIELD_BC_TYPES),
             ("field_values", FIELD_VALUE_KINDS),
             ("waveforms", WAVEFORM_KINDS),
+            ("external_fields", EXTERNAL_FIELD_KINDS),
         ):
             unknown = sorted(set(getattr(self, name)) - set(known))
             if unknown:
@@ -191,6 +201,12 @@ class Capabilities:
                     if bc.is_time_dependent and not self.time_dependent_fields:
                         problems.append(f"{face}: a time-dependent value")
         problems += self._particle_bc_problems(case.particle_bcs, "")
+        if case.external_field is not None:
+            for name, external in case.external_field.fields.items():
+                if external.kind not in self.external_fields:
+                    problems.append(f"external {name} field: given as {external.kind}")
+                if external.is_time_dependent and not self.time_dependent_fields:
+                    problems.append(f"external {name} field: a time-dependent value")
         for species in case.species:
             who = f"species {species.name!r}"
             problems += self._particle_bc_problems(species.particle_bcs, f"{who}: ")

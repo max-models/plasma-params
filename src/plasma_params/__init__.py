@@ -4,6 +4,7 @@ Each group of parameters is in a module of its own:
 
 * `plasma_params.units`: quantities with units (``"0.1 ns"``, ``5 * u.kV``) to numbers,
 * `plasma_params.boundary`: the conditions on the faces of the box (`FieldBCs`, `ParticleBCs`),
+* `plasma_params.external_field`: magnetic and electric fields from outside (`ExternalField`),
 * `plasma_params.domain`: the box (`Domain`) and a uniform grid on it (`UniformGrid`),
 * `plasma_params.timing`: the time axis (`Timing`),
 * `plasma_params.particles`: particles by name (`particle`: mass, charge, element),
@@ -63,6 +64,11 @@ if TYPE_CHECKING:
         Tabulated,
     )
     from plasma_params.domain import Domain, UniformGrid
+    from plasma_params.external_field import (
+        ElectricField,
+        ExternalField,
+        MagneticField,
+    )
     from plasma_params.loading import DensityPerturbation, InitialLoading, LoadingRegion
     from plasma_params.normalization import Normalization
     from plasma_params.output import Output
@@ -111,6 +117,9 @@ _MODULES = {
     "Moments": "distributions",
     "Tabulated": "distributions",
     "UniformGrid": "domain",
+    "ElectricField": "external_field",
+    "ExternalField": "external_field",
+    "MagneticField": "external_field",
     "DensityPerturbation": "loading",
     "InitialLoading": "loading",
     "LoadingRegion": "loading",
@@ -140,6 +149,8 @@ __all__ = [
     "Dirichlet",
     "Distribution",
     "Domain",
+    "ElectricField",
+    "ExternalField",
     "FaceProfile",
     "Generator",
     "FieldBCs",
@@ -148,6 +159,7 @@ __all__ = [
     "Kappa",
     "LoadingRegion",
     "LossCone",
+    "MagneticField",
     "Maxwellian",
     "Moments",
     "MultiFrequency",

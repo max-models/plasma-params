@@ -12,16 +12,20 @@ from plasma_params import (
     DensityPerturbation,
     Dirichlet,
     Domain,
+    ElectricField,
+    ExternalField,
     FieldBCs,
     Generator,
     InitialLoading,
     LoadingRegion,
+    MagneticField,
     Neumann,
     Output,
     ParticleBC,
     ParticleBCs,
     Periodic,
     RandomParams,
+    SpaceFunction,
     Species,
     Timing,
     UniformGrid,
@@ -202,6 +206,27 @@ def outputs(draw):
     )
 
 
+def vector_fields(cls):
+    """Return fields of ``cls``: of numbers and expressions of x, or the file of a map."""
+    expressions = SIGNED.map(lambda v: SpaceFunction(f"{v!r} * x + t", unit=cls.unit))
+    component = st.one_of(SIGNED, expressions)
+    return st.one_of(
+        st.builds(cls, x=component, y=component, z=component),
+        st.builds(cls, file=st.text("abc./", min_size=1, max_size=9)),
+    )
+
+
+external_fields = st.one_of(
+    st.builds(ExternalField, magnetic=vector_fields(MagneticField)),
+    st.builds(ExternalField, electric=vector_fields(ElectricField)),
+    st.builds(
+        ExternalField,
+        magnetic=vector_fields(MagneticField),
+        electric=vector_fields(ElectricField),
+    ),
+)
+
+
 @st.composite
 def cases(draw):
     domain = draw(domains())
@@ -220,6 +245,7 @@ def cases(draw):
         species=[draw(species(domain.ndim, name, own_bcs=False)) for name in names],
         field_bcs=draw(st.one_of(st.none(), st.just(field_bcs))),
         particle_bcs=draw(st.one_of(st.none(), st.just(particle_bcs))),
+        external_field=draw(st.one_of(st.none(), external_fields)),
         random=draw(
             st.one_of(
                 st.none(),

@@ -23,6 +23,8 @@ run with the same classes. Each group is a module of its own:
 - **Boundary conditions** (`plasma_params.boundary`): `FieldBCs` and `ParticleBCs` (with `Dirichlet`,
   `Neumann`, `Periodic`, `ParticleBC`) for each face of a box, with values that are numbers,
   typed Python functions of x, y, z and t (`SpaceFunction`), one-line expressions, or tabulated profiles (`FaceProfile`).
+- **External fields** (`plasma_params.external_field`): `ExternalField`, a magnetic and an electric field
+  given by numbers, expressions or the file of a field map.
 - **Domain** (`plasma_params.domain`): the box, `Domain`, which a code extends with its resolution.
 - **Time** (`plasma_params.timing`): `Timing`, from any two of `dt`, `t_end` and `num_steps`.
 - **Species** (`plasma_params.species`, `plasma_params.particles`): `Species`, with mass and charge from the particle name (`particle("Ar+")`), or a custom species with its own mass and charge.

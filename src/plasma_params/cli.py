@@ -79,7 +79,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     check.add_argument(
         "--magnetic-field",
         metavar="B",
-        help="magnetic field in tesla or with a unit",
+        help="magnetic field in tesla or with a unit (default: the external field's)",
     )
     check.add_argument(
         "--electromagnetic",

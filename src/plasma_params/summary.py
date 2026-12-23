@@ -46,7 +46,7 @@ MARGIN_COLUMNS = (
 
 @dataclass(frozen=True)
 class ScaleRow:
-    """The derived scales of one species, in SI units; absent values are ``None``."""
+    """The derived scales of one species, in SI units; absent values are ``None``, unknown nan."""
 
     species: str
     thermal_speed: float
@@ -289,8 +289,9 @@ def summarize(
     the summary leaves capability problems out. ``dx`` [m] and ``dt`` [s] are numbers,
     unit strings or a sequence of numbers; ``dx`` defaults to the node spacing of a
     `UniformGrid` domain and ``dt`` to the timing's. When either is unavailable, the
-    margins are empty. ``magnetic_field`` [T] adds the cyclotron frequency and gyroradius
-    scales and those resolution criteria; ``options`` go to
+    margins are empty. ``magnetic_field`` [T], by default the largest ``|B|`` of the case's
+    ``external_field``, adds the cyclotron frequency and gyroradius scales and those
+    resolution criteria (nan for a field that is not known here); ``options`` go to
     `plasma_params.scales.resolution_report` (limits, ``warning_fraction``).
     """
     profile: Capabilities | None
@@ -320,25 +321,26 @@ def summarize(
                 **options,
             )
         )
+    field = parsed_field if parsed_field is not None else case.max_magnetic_field()
     rows: list[ScaleRow] = []
     for species in case.species:
         assert species.charge is not None and species.mass is not None
         omega_c = None
         rho = None
-        if parsed_field is not None:
-            omega_c = scales.cyclotron_frequency(
-                species.charge, species.mass, parsed_field
-            )
-            if (
-                parsed_field != 0.0
-                and species.charge != 0.0
-                and species.thermal_speed > 0.0
-            ):
+        if field is not None and math.isnan(field):
+            if species.charge != 0.0:
+                omega_c = math.nan
+                rho = math.nan if species.thermal_speed > 0.0 else None
+            else:
+                omega_c = 0.0
+        elif field is not None:
+            omega_c = scales.cyclotron_frequency(species.charge, species.mass, field)
+            if field != 0.0 and species.charge != 0.0 and species.thermal_speed > 0.0:
                 rho = scales.gyroradius(
                     species.thermal_speed,
                     species.charge,
                     species.mass,
-                    parsed_field,
+                    field,
                 )
         rows.append(
             ScaleRow(
