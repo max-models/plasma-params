@@ -87,6 +87,7 @@ ini_options.addopts = "-ra"
 [tool.coverage]
 run.omit = [ "*/tests/*" ]
 run.source = [ "plasma_params" ]
+report.fail_under = 95
 report.show_missing = true
 
 # PRs to devel test against the devel branches of the max-models packages (pinned in
