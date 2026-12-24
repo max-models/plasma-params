@@ -36,7 +36,12 @@ if TYPE_CHECKING:
 SOURCE_KINDS = ("volume", "surface")
 
 #: the settings of an `InitialLoading` that describe an initial state, not a source
-_INITIAL_ONLY = ("quiet", "perturbations", "jitter")
+_INITIAL_ONLY = (
+    "quiet",
+    "perturbations",
+    "temperature_perturbations",
+    "jitter",
+)
 
 
 def _sets_temperature(loading: InitialLoading) -> bool:
@@ -230,6 +235,7 @@ class Source(Params):
             quiet={"const": False},
             velocity_bases={"type": "null"},
             perturbations={"type": "array", "maxItems": 0},
+            temperature_perturbations={"type": "array", "maxItems": 0},
             jitter={"const": 0},
         )
 

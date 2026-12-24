@@ -34,6 +34,7 @@ from plasma_params import (
     SpaceFunction,
     Species,
     SurfaceSource,
+    TemperaturePerturbation,
     Timing,
     UniformGrid,
     VolumeSource,
@@ -94,6 +95,14 @@ perturbations = st.builds(
     phase=st.floats(-10.0, 10.0),
 )
 
+temperature_perturbations = st.builds(
+    TemperaturePerturbation,
+    amplitude=st.floats(-0.3, 0.3),
+    mode=st.integers(1, 10),
+    axis=st.integers(0, 2),
+    phase=st.floats(-10.0, 10.0),
+)
+
 
 @st.composite
 def loadings(draw, ndim=3):
@@ -111,6 +120,11 @@ def loadings(draw, ndim=3):
         else None,
         perturbations=draw(
             st.lists(perturbations.filter(lambda p: p.axis < ndim), max_size=3)
+        ),
+        temperature_perturbations=draw(
+            st.lists(
+                temperature_perturbations.filter(lambda p: p.axis < ndim), max_size=3
+            )
         ),
         jitter=draw(st.one_of(st.just(0.0), st.floats(0.0, 0.5))),
     )
@@ -446,8 +460,8 @@ def test_timing(timing):
 
 
 @SETTINGS
-@given(perturbations)
-def test_density_perturbation(perturbation):
+@given(st.one_of(perturbations, temperature_perturbations))
+def test_cosine_perturbation(perturbation):
     assert_file_roundtrip(perturbation)
 
 

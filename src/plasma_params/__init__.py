@@ -75,7 +75,12 @@ if TYPE_CHECKING:
         ExternalField,
         MagneticField,
     )
-    from plasma_params.loading import DensityPerturbation, InitialLoading, LoadingRegion
+    from plasma_params.loading import (
+        DensityPerturbation,
+        InitialLoading,
+        LoadingRegion,
+        TemperaturePerturbation,
+    )
     from plasma_params.normalization import Normalization
     from plasma_params.objects import CaseObject
     from plasma_params.output import Output
@@ -128,6 +133,7 @@ _MODULES = {
     "Maxwellian": "distributions",
     "Moments": "distributions",
     "Tabulated": "distributions",
+    "TemperaturePerturbation": "loading",
     "UniformGrid": "domain",
     "ElectricField": "external_field",
     "ExternalField": "external_field",
@@ -201,6 +207,7 @@ __all__ = [
     "Species",
     "SpaceFunction",
     "Tabulated",
+    "TemperaturePerturbation",
     "Timing",
     "UniformGrid",
     "UnsupportedError",

@@ -1,9 +1,15 @@
-"""How markers are placed at the start: `InitialLoading`, `DensityPerturbation`, `LoadingRegion`."""
+"""How markers are placed at the start: `InitialLoading`, its perturbations, `LoadingRegion`."""
 
 import astropy.units as u
 import pytest
 
-from plasma_params import DensityPerturbation, InitialLoading, LoadingRegion
+from plasma_params import (
+    DensityPerturbation,
+    InitialLoading,
+    Kappa,
+    LoadingRegion,
+    TemperaturePerturbation,
+)
 from plasma_params.constants import ELECTRON_VOLT
 from plasma_params.testing import assert_roundtrip
 
@@ -78,9 +84,71 @@ def test_the_loading_must_fit_the_model():
         ({"amplitude": 0.1, "mode": 1.5}, "integer"),
     ],
 )
-def test_invalid_perturbations(kwargs, match):
-    with pytest.raises(ValueError, match=match):
-        DensityPerturbation(**kwargs)
+@pytest.mark.parametrize("kind", [DensityPerturbation, TemperaturePerturbation])
+def test_invalid_perturbations(kind, kwargs, match):
+    with pytest.raises(ValueError, match=match) as error:
+        kind(**kwargs)
+    if "mode" not in kwargs and "axis" not in kwargs:
+        assert f"a {kind.quantity} perturbation" in str(error.value)
+
+
+def test_temperature_perturbations():
+    loading = InitialLoading(
+        temperatures=["1 eV", "2 eV"],
+        perturbations=[{"amplitude": 0.1}],
+        temperature_perturbations=[
+            {"amplitude": -0.7, "mode": 2, "axis": 1, "phase": 0.5},
+            TemperaturePerturbation(0.2),
+        ],
+    )
+    first, second = loading.temperature_perturbations
+    assert first == TemperaturePerturbation(-0.7, mode=2, axis=1, phase=0.5)
+    assert first.wavenumber_factor == pytest.approx(4 * 3.141592653589793)
+    assert loading.perturbations == (DensityPerturbation(0.1),)
+    # the two kinds differ, also with the same numbers
+    assert second != DensityPerturbation(0.2)
+    assert loading.to_dict()["temperature_perturbations"] == [
+        {"amplitude": -0.7, "mode": 2, "axis": 1, "phase": 0.5},
+        {"amplitude": 0.2, "mode": 1},
+    ]
+    assert_roundtrip(loading)
+    assert "temperature_perturbations" not in InitialLoading().to_dict()
+    loading.check("e", ndim=2, nvel=2)
+
+
+def test_temperature_perturbations_must_fit_the_model():
+    with pytest.raises(ValueError, match="temperature perturbation along axis 1, the"):
+        InitialLoading(temperature_perturbations=[{"amplitude": 0.1, "axis": 1}]).check(
+            "e", 1, 1
+        )
+    loading = InitialLoading(
+        temperature_perturbations=[{"amplitude": 0.6}, {"amplitude": -0.4, "mode": 2}]
+    )
+    with pytest.raises(ValueError, match=r"add up to .* 1.0 >= 1 \(negative temp"):
+        loading.check("e", 1, 1)
+    # each axis, and the density, counts on its own
+    InitialLoading(
+        perturbations=[{"amplitude": 0.6}],
+        temperature_perturbations=[
+            {"amplitude": 0.6},
+            {"amplitude": 0.6, "axis": 1},
+        ],
+    ).check("e", 2, 1)
+
+
+def test_a_temperature_profile_needs_a_maxwellian():
+    with pytest.raises(ValueError, match="Maxwellian distribution, got Kappa"):
+        InitialLoading(
+            distribution=Kappa(kappa=4.0, temperatures=["1 eV"]),
+            temperature_perturbations=[{"amplitude": 0.1}],
+        )
+
+
+def test_the_perturbations_are_not_mixed_up():
+    with pytest.raises(TypeError, match="takes TemperaturePerturbation, got Density"):
+        InitialLoading(temperature_perturbations=[DensityPerturbation(0.1)])
+    with pytest.raises(TypeError, match="takes DensityPerturbation, got Temperature"):
+        InitialLoading(perturbations=[TemperaturePerturbation(0.1)])
 
 
 def test_loading_region():

@@ -117,8 +117,8 @@ class Capabilities:
     ``electrodes`` (whose voltage is checked like the value of a face) and ``circuits`` (between the
     generator and an electrode),
     ``backgrounds`` (a background gas), ``background_profiles`` (its density profile),
-    ``time_dependent_fields`` (boundary values and external fields), ``quiet_start``, ``perturbations``, ``jitter`` and
-    ``custom_species`` (a species without a particle) switch features.
+    ``time_dependent_fields`` (boundary values and external fields), ``quiet_start``, ``perturbations``,
+    ``temperature_perturbations``, ``jitter`` and ``custom_species`` (a species without a particle) switch features.
     """
 
     code: str
@@ -141,6 +141,7 @@ class Capabilities:
     )
     quiet_start: bool = True
     perturbations: bool = True
+    temperature_perturbations: bool = True
     jitter: bool = True
     custom_species: bool = True
 
@@ -263,6 +264,8 @@ class Capabilities:
                 problems.append(f"{who}: a quiet start")
             if loading.perturbations and not self.perturbations:
                 problems.append(f"{who}: density perturbations")
+            if loading.temperature_perturbations and not self.temperature_perturbations:
+                problems.append(f"{who}: temperature perturbations")
             if loading.jitter and not self.jitter:
                 problems.append(f"{who}: jitter")
         return problems

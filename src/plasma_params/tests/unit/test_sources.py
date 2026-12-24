@@ -181,6 +181,10 @@ REFUSED = {
         {**VOLUME, "loading": {"perturbations": [{"amplitude": 0.1}]}},
         r"\['perturbations'\].*initial state",
     ),
+    "temperature_perturbations": (
+        {**VOLUME, "loading": {"temperature_perturbations": [{"amplitude": 0.1}]}},
+        r"\['temperature_perturbations'\].*initial state",
+    ),
     "jitter": (
         {**SURFACE, "loading": {"jitter": 0.01}},
         r"\['jitter'\].*initial state",
