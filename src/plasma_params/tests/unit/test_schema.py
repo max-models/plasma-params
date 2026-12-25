@@ -36,6 +36,7 @@ from plasma_params import (  # noqa: E402
     RandomParams,
     Species,
     Tabulated,
+    TemperaturePerturbation,
     Timing,
     UniformGrid,
 )
@@ -54,6 +55,7 @@ LOADING = InitialLoading(
     quiet=True,
     velocity_bases=[2, 3, 5],
     perturbations=[DensityPerturbation(amplitude=0.01, mode=2, axis=1, phase=0.5)],
+    temperature_perturbations=[TemperaturePerturbation(amplitude=0.7)],
     jitter=0.01,
 )
 OBJECTS = [
@@ -68,6 +70,7 @@ OBJECTS = [
         path="run", every=10, products=["phi", "density"], product_every={"density": 50}
     ),
     DensityPerturbation(amplitude=-0.1),
+    TemperaturePerturbation(amplitude=0.5, mode=3, axis=1, phase=0.2),
     LOADING,
     InitialLoading(),
     InitialLoading(distribution=Maxwellian(drift=["1 km/s"], temperatures=["2 eV"])),

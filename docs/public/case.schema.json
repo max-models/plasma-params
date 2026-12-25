@@ -6953,6 +6953,36 @@
                         "additionalProperties": false
                       }
                     ]
+                  },
+                  "temperature_perturbations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "title": "TemperaturePerturbation",
+                      "properties": {
+                        "amplitude": {
+                          "type": "number"
+                        },
+                        "mode": {
+                          "type": "integer",
+                          "default": 1
+                        },
+                        "axis": {
+                          "type": "integer",
+                          "default": 0
+                        },
+                        "phase": {
+                          "type": "number",
+                          "default": 0.0
+                        }
+                      },
+                      "additionalProperties": false,
+                      "description": "A cosine profile of the temperature along one axis of the loading box.",
+                      "required": [
+                        "amplitude"
+                      ]
+                    },
+                    "default": []
                   }
                 },
                 "additionalProperties": false,
@@ -7767,6 +7797,10 @@
                             "additionalProperties": false
                           }
                         ]
+                      },
+                      "temperature_perturbations": {
+                        "type": "array",
+                        "maxItems": 0
                       }
                     },
                     "additionalProperties": false,
@@ -8208,6 +8242,10 @@
                             "additionalProperties": false
                           }
                         ]
+                      },
+                      "temperature_perturbations": {
+                        "type": "array",
+                        "maxItems": 0
                       }
                     },
                     "additionalProperties": false,

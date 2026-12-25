@@ -15,6 +15,7 @@ from plasma_params import (
     ParticleBCs,
     Periodic,
     Species,
+    TemperaturePerturbation,
     UnsupportedError,
 )
 
@@ -91,7 +92,10 @@ def test_kinds_of_field_values():
 
 def test_species_features():
     loading = InitialLoading(
-        quiet=True, perturbations=[DensityPerturbation(amplitude=0.1)], jitter=0.01
+        quiet=True,
+        perturbations=[DensityPerturbation(amplitude=0.1)],
+        temperature_perturbations=[TemperaturePerturbation(amplitude=0.1)],
+        jitter=0.01,
     )
     species = [
         Species("e-", loading=loading),
@@ -101,12 +105,14 @@ def test_species_features():
         code="plain",
         quiet_start=False,
         perturbations=False,
+        temperature_perturbations=False,
         jitter=False,
         custom_species=False,
     )
     assert code.problems(_case(species=species)) == [
         "species 'e-': a quiet start",
         "species 'e-': density perturbations",
+        "species 'e-': temperature perturbations",
         "species 'e-': jitter",
         "species 'dust': a custom species (no particle)",
     ]

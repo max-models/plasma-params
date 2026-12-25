@@ -46,7 +46,7 @@ module of its own:
   `Species`, with mass and charge from the particle name
   (`particle("Ar+")`), or a custom species with its own mass and charge.
 - **Loading** (`plasma_params.loading`): `InitialLoading`,
-  `DensityPerturbation`, `LoadingRegion`.
+  `DensityPerturbation`, `TemperaturePerturbation`, `LoadingRegion`.
 - **Random numbers** (`plasma_params.rng`): `RandomParams` and
   `Generator`, the seed and the bit generator.
 - **A whole run** (`plasma_params.case`): `Case`, the groups together,

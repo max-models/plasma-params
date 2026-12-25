@@ -7,6 +7,7 @@
         temperatures=["1 eV", "2 eV", "2 eV"],
         quiet=True,
         perturbations=[DensityPerturbation(amplitude=0.01, mode=1)],
+        temperature_perturbations=[TemperaturePerturbation(amplitude=0.5)],
     )
     InitialLoading(distribution=Kappa(kappa=5.0, temperatures=["2 eV"]))
 
@@ -42,12 +43,16 @@ def temperatures_to_eV(temperatures: tuple[float, ...]) -> list[str]:
 
 
 @dataclass(frozen=True)
-class DensityPerturbation(Params):
-    """A cosine perturbation of the density along one axis of the loading box.
+class CosinePerturbation(Params):
+    """A cosine along one axis of the loading box, relative to a mean value.
 
-    The density is ``n0 (1 + amplitude cos(2 pi mode (x - lo) / L + phase))``, with ``lo`` and
-    ``L`` the lower corner and the length of the loading box along ``axis`` (0 is x).
+    The factor on the mean is ``1 + amplitude cos(2 pi mode (x - lo) / L + phase)``, with
+    ``lo`` and ``L`` the lower corner and the length of the loading box along ``axis`` (0 is
+    x). `DensityPerturbation` and `TemperaturePerturbation` are such cosines.
     """
+
+    #: what the cosine modulates, for the messages
+    quantity = "cosine"
 
     amplitude: float
     mode: int = 1
@@ -70,12 +75,13 @@ class DensityPerturbation(Params):
         """Check the amplitude, mode and axis."""
         if not (math.isfinite(self.amplitude) and math.isfinite(self.phase)):
             raise ValueError(
-                "a density perturbation needs a finite amplitude and phase, got "
+                f"a {self.quantity} perturbation needs a finite amplitude and phase, got "
                 f"{self.amplitude} and {self.phase}"
             )
         if not abs(self.amplitude) < 1.0:
             raise ValueError(
-                f"a density perturbation needs |amplitude| < 1, got {self.amplitude}"
+                f"a {self.quantity} perturbation needs |amplitude| < 1, got "
+                f"{self.amplitude}"
             )
         if self.mode < 1:
             raise ValueError(f"the mode of a perturbation is >= 1, got {self.mode}")
@@ -98,6 +104,36 @@ class DensityPerturbation(Params):
 
 
 @dataclass(frozen=True)
+class DensityPerturbation(CosinePerturbation):
+    """A cosine perturbation of the density along one axis of the loading box.
+
+    The density is ``n0 (1 + amplitude cos(2 pi mode (x - lo) / L + phase))``, with ``lo`` and
+    ``L`` the lower corner and the length of the loading box along ``axis`` (0 is x).
+    """
+
+    quantity = "density"
+
+
+@dataclass(frozen=True)
+class TemperaturePerturbation(CosinePerturbation):
+    """A cosine profile of the temperature along one axis of the loading box.
+
+    The temperature of every velocity component is ``T (1 + amplitude cos(2 pi mode (x - lo) /
+    L + phase))``, with ``lo`` and ``L`` the lower corner and the length of the loading box
+    along ``axis`` (0 is x): the cosine of `DensityPerturbation`, for the temperature.
+    """
+
+    quantity = "temperature"
+
+
+#: the profiles of an `InitialLoading`, and the class of their cosines
+_PERTURBATIONS: dict[str, type[CosinePerturbation]] = {
+    "perturbations": DensityPerturbation,
+    "temperature_perturbations": TemperaturePerturbation,
+}
+
+
+@dataclass(frozen=True)
 class InitialLoading(Params):
     """How the markers of a species are placed at the start.
 
@@ -108,9 +144,11 @@ class InitialLoading(Params):
     or `Tabulated` carry their own drift and shape). ``quiet`` asks for a quiet start
     (low-discrepancy positions, velocities by the inverse normal CDF), whose ``velocity_bases``
     decorrelate species loaded on the same positions. ``perturbations`` modulate the density
-    (`DensityPerturbation`). ``jitter`` displaces each position at random by that fraction of
+    (`DensityPerturbation`) and ``temperature_perturbations`` the temperature of a Maxwellian
+    (`TemperaturePerturbation`): the cosines along one axis add up, the factors of several axes
+    multiply. ``jitter`` displaces each position at random by that fraction of
     the box length (standard deviation), wrapped into the box, to seed an instability from a
-    quiet start.
+    quiet start; the temperature is the one at the displaced position.
     """
 
     drift: tuple[float, ...] = ()
@@ -120,6 +158,7 @@ class InitialLoading(Params):
     perturbations: tuple[DensityPerturbation, ...] = ()
     jitter: float = 0.0
     distribution: Distribution = field(default_factory=Maxwellian)
+    temperature_perturbations: tuple[TemperaturePerturbation, ...] = ()
 
     def normalize(self) -> None:
         """Convert the units, read the distribution and convert the perturbations."""
@@ -173,13 +212,16 @@ class InitialLoading(Params):
         self._set("quiet", bool(self.quiet))
         if self.velocity_bases is not None:
             self._set("velocity_bases", tuple(int(b) for b in self.velocity_bases))
-        self._set(
-            "perturbations",
-            tuple(
-                p if isinstance(p, DensityPerturbation) else DensityPerturbation(**p)
-                for p in self.perturbations
-            ),
-        )
+        for name, kind in _PERTURBATIONS.items():
+            given = getattr(self, name)
+            for p in given:
+                if isinstance(p, CosinePerturbation) and not isinstance(p, kind):
+                    raise TypeError(
+                        f"{name} takes {kind.__name__}, got {type(p).__name__}"
+                    )
+            self._set(
+                name, tuple(p if isinstance(p, kind) else kind(**p) for p in given)
+            )
         self._set("jitter", float(self.jitter))
 
     def validate(self) -> None:
@@ -196,6 +238,13 @@ class InitialLoading(Params):
             raise ValueError("velocity_bases need a quiet start (quiet: true)")
         if not (math.isfinite(self.jitter) and self.jitter >= 0.0):
             raise ValueError(f"jitter must be finite and >= 0, got {self.jitter}")
+        if self.temperature_perturbations and not isinstance(
+            self.distribution, Maxwellian
+        ):
+            raise ValueError(
+                "temperature_perturbations need a Maxwellian distribution, got "
+                f"{type(self.distribution).__name__}"
+            )
 
     @classmethod
     def json_schema(cls) -> ConfigDict:
@@ -228,19 +277,22 @@ class InitialLoading(Params):
                 f"species {species!r}: temperatures has {len(temperatures)} "
                 f"components, the model nvel = {nvel}"
             )
-        for perturbation in self.perturbations:
-            if perturbation.axis >= ndim:
-                raise ValueError(
-                    f"species {species!r}: perturbation along axis "
-                    f"{perturbation.axis}, the grid has {ndim}"
-                )
-        for axis in range(ndim):
-            total = sum(abs(p.amplitude) for p in self.perturbations if p.axis == axis)
-            if total >= 1.0:
-                raise ValueError(
-                    f"species {species!r}: the perturbations along axis {axis} "
-                    f"add up to |amplitude| {total} >= 1 (negative density)"
-                )
+        for name, kind in _PERTURBATIONS.items():
+            perturbations = getattr(self, name)
+            for perturbation in perturbations:
+                if perturbation.axis >= ndim:
+                    raise ValueError(
+                        f"species {species!r}: {kind.quantity} perturbation along axis "
+                        f"{perturbation.axis}, the grid has {ndim}"
+                    )
+            for axis in range(ndim):
+                total = sum(abs(p.amplitude) for p in perturbations if p.axis == axis)
+                if total >= 1.0:
+                    raise ValueError(
+                        f"species {species!r}: the {kind.quantity} perturbations along "
+                        f"axis {axis} add up to |amplitude| {total} >= 1 (negative "
+                        f"{kind.quantity})"
+                    )
 
     def drift_of(self, nvel: int) -> tuple[float, ...]:
         """Return the drift with one value per velocity component."""
@@ -282,6 +334,10 @@ class InitialLoading(Params):
             params["velocity_bases"] = list(self.velocity_bases)
         if self.perturbations:
             params["perturbations"] = [p.to_dict() for p in self.perturbations]
+        if self.temperature_perturbations:
+            params["temperature_perturbations"] = [
+                p.to_dict() for p in self.temperature_perturbations
+            ]
         if self.jitter:
             params["jitter"] = self.jitter
         return params
