@@ -54,6 +54,7 @@ optional-dependencies.test = [
   "plasmapy",
   "pytest",
   "pytest-cov",
+  "pytest-xdist",
 ]
 urls.Source = "https://github.com/max-models/plasma-params"
 
@@ -83,6 +84,7 @@ typeCheckingMode = "standard"
 ini_options.pythonpath = [ "src" ]
 ini_options.testpaths = [ "src" ]
 ini_options.addopts = "-ra"
+ini_options.markers = [ "slow: takes more than about two seconds; not run on pull requests into devel" ]
 
 [tool.coverage]
 run.omit = [ "*/tests/*" ]
