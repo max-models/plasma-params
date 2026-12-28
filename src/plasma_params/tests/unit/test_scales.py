@@ -40,6 +40,7 @@ ELECTRONS = Species("e-", number_density="1e16 m^-3", temperature="2 eV")
 CODATA_REL = 1e-8
 
 
+@pytest.mark.slow
 def test_the_scales_agree_with_plasmapy():
     plasmapy = pytest.importorskip("plasmapy")
     import astropy.units as u

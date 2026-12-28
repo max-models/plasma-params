@@ -123,6 +123,7 @@ def _validator(cls):
     return jsonschema.Draft202012Validator(schema)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("obj", OBJECTS, ids=lambda obj: type(obj).__name__)
 def test_the_schema_takes_the_file_form(obj):
     data = json.loads(json.dumps(obj.to_dict()))  # as a YAML or JSON file holds it
@@ -130,6 +131,7 @@ def test_the_schema_takes_the_file_form(obj):
     assert errors == [], [error.message for error in errors]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     ("cls", "data"),
     [
