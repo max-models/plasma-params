@@ -25,10 +25,18 @@ from plasma_params.base import Params
 class Output(Params):
     """Record the ``products`` every ``every`` steps, at the start and at the end of a run.
 
-    ``products`` of ``None`` records everything the code offers; a list records only those
-    names. ``product_every`` gives a product its own interval in steps (``{"potential": 50}``);
-    a product not named there uses ``every``. ``path`` is the run directory: ``None`` keeps
-    the records in memory (if the code can), a path writes them to files in that directory.
+    Parameters
+    ----------
+    path : str or Path, optional
+        The run directory the records are written to; ``None`` keeps them in memory (if
+        the code can).
+    every : int, optional
+        The interval in steps, >= 1; default 1.
+    products : sequence of str, optional
+        The names to record; ``None`` records everything the code offers.
+    product_every : dict of str to int, optional
+        The interval in steps of single products (``{"potential": 50}``); a product not
+        named there uses `every`.
     """
 
     path: str | None = None
@@ -120,7 +128,18 @@ class Output(Params):
         return params
 
     def interval(self, product: str | None = None) -> int:
-        """Return the interval in steps of ``product`` (``None``: the global one)."""
+        """Return the interval in steps of ``product`` (``None``: the global one).
+
+        Parameters
+        ----------
+        product : str, optional
+            The name of a product.
+
+        Returns
+        -------
+        int
+            The interval in steps.
+        """
         if product is None:
             return self.every
         return self.product_every.get(product, self.every)
@@ -128,8 +147,20 @@ class Output(Params):
     def records(self, step: int, num_steps: int, product: str | None = None) -> bool:
         """Return whether a run of ``num_steps`` steps records ``product`` at ``step``.
 
-        ``step`` 0 is the start and ``num_steps`` the end; a product not named in
-        ``product_every`` or ``product=None`` uses the global ``every``.
+        Parameters
+        ----------
+        step : int
+            The step; 0 is the start.
+        num_steps : int
+            The number of steps of the run, which is also the last step.
+        product : str, optional
+            The name of a product; without one, or for a product not in `product_every`,
+            the interval is `every`.
+
+        Returns
+        -------
+        bool
+            Whether the step is recorded; the start and the end always are.
         """
         interval = self.interval(product)
         return step == 0 or step == num_steps or step % interval == 0

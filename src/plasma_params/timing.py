@@ -24,7 +24,26 @@ STEP_TOLERANCE = 1e-9
 
 
 def steps_to_reach(t_end: float, dt: float) -> int:
-    """Return the number of steps of ``dt`` that reach ``t_end``, allowing for rounding."""
+    """Return the number of steps of ``dt`` that reach ``t_end``, allowing for rounding.
+
+    Parameters
+    ----------
+    t_end : float
+        The time to reach [s].
+    dt : float
+        The time step [s].
+
+    Returns
+    -------
+    int
+        ``t_end / dt`` rounded up, or to the nearest integer when it is within
+        `STEP_TOLERANCE` of it.
+
+    Examples
+    --------
+    >>> steps_to_reach(1.0, 0.1), steps_to_reach(1.0, 0.3)
+    (10, 4)
+    """
     ratio = t_end / dt
     nearest = round(ratio)
     if abs(ratio - nearest) <= STEP_TOLERANCE * max(1.0, ratio):
@@ -34,13 +53,27 @@ def steps_to_reach(t_end: float, dt: float) -> int:
 
 @dataclass
 class Timing(Params):
-    """The time step ``dt`` [s], the end time ``t_end`` [s] and the number of steps.
+    """The time step, the end time and the number of steps of a run.
 
-    The run starts at ``t_start`` [s] (default 0; later for a restart). Give any two of the
-    other three, and the third is computed over the duration ``t_end - t_start``:
-    ``num_steps = ceil(duration / dt)`` (the last step reaches or passes ``t_end``),
-    ``dt = duration / num_steps`` or ``t_end = t_start + num_steps * dt``. All three are
-    accepted when they agree.
+    Give any two of ``dt``, ``t_end`` and ``num_steps``; the third is computed over the
+    duration ``t_end - t_start``. All three are accepted when they agree.
+
+    Parameters
+    ----------
+    dt : float or quantity, optional
+        The time step [s]; computed as ``duration / num_steps``.
+    t_end : float or quantity, optional
+        The end time [s]; computed as ``t_start + num_steps * dt``.
+    num_steps : int, optional
+        The number of steps; computed as ``ceil(duration / dt)``, so the last step
+        reaches or passes `t_end`.
+    t_start : float or quantity, optional
+        The start time [s]; default 0, later for a restart.
+
+    Examples
+    --------
+    >>> Timing(dt="1 ps", t_end="10 ns").num_steps
+    10000
     """
 
     dt: float | None = unit_field("s", None)

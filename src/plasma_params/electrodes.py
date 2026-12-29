@@ -66,6 +66,18 @@ def same_voltage(first: Any, second: Any) -> bool:
 
     A `DC` waveform is the same as its level. Two waveforms are the same if they are of one kind
     with the same parameters.
+
+    Parameters
+    ----------
+    first : float or Waveform
+        A boundary value.
+    second : float or Waveform
+        The value to compare it with.
+
+    Returns
+    -------
+    bool
+        Whether the numbers agree to `VOLTAGE_TOLERANCE`.
     """
     first, second = (v.level if isinstance(v, DC) else v for v in (first, second))
     if isinstance(first, Waveform) and isinstance(second, Waveform):
@@ -77,11 +89,19 @@ def same_voltage(first: Any, second: Any) -> bool:
 class Circuit(Params):
     """The elements in series between the generator and an electrode.
 
-    ``capacitance`` [F] is the blocking capacitor (``None``: no capacitor) and ``resistance``
-    [ohm] the series resistance. ``area`` [m^2] is the area of the electrode, which turns the
-    current density of a run in one or two dimensions into the current of the circuit; it is not
-    needed where the domain gives it. ``initial_bias`` [V] is the start value of the bias, which
-    is added to the voltage of the generator (0 if not given); it needs a capacitor.
+    Parameters
+    ----------
+    capacitance : float or quantity, optional
+        The blocking capacitor [F]; ``None`` for no capacitor.
+    resistance : float or quantity, optional
+        The series resistance [ohm]; default 0.
+    area : float or quantity, optional
+        The area of the electrode [m^2], which turns the current density of a run in one
+        or two dimensions into the current of the circuit; not needed where the domain
+        gives it.
+    initial_bias : float or quantity, optional
+        The start value of the bias [V], which is added to the voltage of the generator
+        (0 if not given); it needs a capacitor.
     """
 
     group: ClassVar[str | None] = "circuit"
@@ -174,11 +194,23 @@ class Circuit(Params):
 class Electrode(Params):
     """An electrode: a face of the domain or an object in it, at the voltage of a generator.
 
-    Give ``face`` (axis and side, such as ``"x/min"``) or ``object``, the name of a `CaseObject`
-    of the case. ``voltage`` [V] is that of the generator, a number, a quantity or a `Waveform`;
-    it is the same everywhere on the electrode. ``circuit`` is the `Circuit` between them; without
-    one the electrode is at the voltage of the generator. The face, or the object, leaves its own
+    Give either ``face`` or ``object``. The face, or the object, leaves its own
     potential out (``Dirichlet()``, no ``field_bc``) or repeats the voltage.
+
+    Parameters
+    ----------
+    name : str
+        The name of the electrode, not empty.
+    face : str, optional
+        The face of the domain, axis and side, such as ``"x/min"``.
+    object : str, optional
+        The name of a `CaseObject` of the case.
+    voltage : float, quantity or Waveform
+        The voltage of the generator [V], the same everywhere on the electrode;
+        required.
+    circuit : Circuit or dict, optional
+        The circuit between the generator and the electrode; without one the electrode
+        is at the voltage of the generator.
     """
 
     group: ClassVar[str | None] = "electrode"

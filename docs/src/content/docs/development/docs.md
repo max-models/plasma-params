@@ -65,3 +65,15 @@ Math in `$...$` and `$$...$$` is rendered with KaTeX.
 Put a Python script in `examples/` with a module docstring. Its first line becomes the page
 title and the rest becomes the description. Leave Matplotlib figures open at the end of the
 script so the docs builder can save them as plots. The complete script is shown on the page.
+
+## Writing docstrings
+
+Docstrings use the [NumPy format](https://numpydoc.readthedocs.io/en/latest/format.html).
+
+- Public functions, methods with arguments and classes have the sections they need, in this
+  order: Parameters, Attributes, Returns, Raises, Notes, Examples. The parameters of a class,
+  also the fields of a dataclass, are in the docstring of the class.
+- Properties, methods without arguments and private helpers have one line.
+- Give the unit of a physical value in brackets, `[m^-3]`, and its default.
+- The first paragraph of the docstring of a parameter group is also its description in the JSON
+  Schema.

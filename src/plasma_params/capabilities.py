@@ -43,7 +43,15 @@ FIELD_VALUE_KINDS = ("constant", "expression", "profile", "waveform")
 
 
 class UnsupportedError(ValueError):
-    """A case uses features its code does not support; ``problems`` lists them."""
+    """A case uses features its code does not support; ``problems`` lists them.
+
+    Parameters
+    ----------
+    code : str
+        The name of the code.
+    problems : list of str
+        The unsupported features, one sentence each.
+    """
 
     def __init__(self, code: str, problems: list[str]) -> None:
         """Keep the code and its problems, and say them in the message."""
@@ -54,7 +62,18 @@ class UnsupportedError(ValueError):
 
 
 def value_kind(value: Any) -> str:
-    """Return the kind of a boundary value: constant, expression, profile or waveform."""
+    """Return the kind of a boundary value: constant, expression, profile or waveform.
+
+    Parameters
+    ----------
+    value : float, SpaceFunction, FaceProfile or Waveform
+        A stored boundary value.
+
+    Returns
+    -------
+    str
+        One of `FIELD_VALUE_KINDS`.
+    """
     if isinstance(value, Waveform):
         return "waveform"
     if isinstance(value, SpaceFunction):
@@ -107,18 +126,53 @@ def _integers(value: Any, name: str) -> tuple[int, ...]:
 class Capabilities:
     """The parameters a code supports; by default everything plasma-params describes.
 
-    ``ndim`` and ``nvel`` are the numbers of axes and velocity components, ``coordinates``,
-    ``field_bcs`` (dirichlet, neumann, periodic), ``field_values`` (constant, expression,
-    profile, waveform), ``waveforms`` (the `Waveform` kinds: dc, rf, dcrf, multi_frequency,
-    pulse, ramp) and ``particle_bcs`` (the `ParticleBC` names) the kinds it takes;
-    ``external_fields`` the ways an external field may be given (uniform, expression, file);
-    ``sources`` the kinds of particle source (volume, surface); ``objects`` (solids inside the
-    domain, whose potential and particle condition are checked like those of a face),
-    ``electrodes`` (whose voltage is checked like the value of a face) and ``circuits`` (between the
-    generator and an electrode),
-    ``backgrounds`` (a background gas), ``background_profiles`` (its density profile),
-    ``time_dependent_fields`` (boundary values and external fields), ``quiet_start``, ``perturbations``,
-    ``temperature_perturbations``, ``jitter`` and ``custom_species`` (a species without a particle) switch features.
+    Parameters
+    ----------
+    code : str
+        The name of the code.
+    ndim : tuple of int, optional
+        The numbers of axes.
+    nvel : tuple of int, optional
+        The numbers of velocity components.
+    coordinates : tuple of str, optional
+        The coordinates: ``cartesian``, ``cylindrical``.
+    field_bcs : tuple of str, optional
+        The field conditions: ``dirichlet``, ``neumann``, ``periodic``, ``axis``.
+    field_values : tuple of str, optional
+        How a boundary value may be given: ``constant``, ``expression``, ``profile``,
+        ``waveform``.
+    waveforms : tuple of str, optional
+        The kinds of `Waveform`: ``dc``, ``rf``, ``dcrf``, ``multi_frequency``,
+        ``pulse``, ``ramp``.
+    time_dependent_fields : bool, optional
+        Boundary values and external fields that change in time.
+    external_fields : tuple of str, optional
+        How an external field may be given: ``uniform``, ``expression``, ``file``.
+    backgrounds : bool, optional
+        A background gas.
+    background_profiles : bool, optional
+        A density profile of a background gas.
+    sources : tuple of str, optional
+        The kinds of particle source: ``volume``, ``surface``.
+    objects : bool, optional
+        Solids inside the domain, whose potential and particle condition are checked
+        like those of a face.
+    electrodes : bool, optional
+        Electrodes, whose voltage is checked like the value of a face.
+    circuits : bool, optional
+        A circuit between the generator and an electrode.
+    particle_bcs : tuple of str, optional
+        The particle conditions, names of `ParticleBC`.
+    quiet_start : bool, optional
+        A quiet start.
+    perturbations : bool, optional
+        Density perturbations of the loading.
+    temperature_perturbations : bool, optional
+        Temperature perturbations of the loading.
+    jitter : bool, optional
+        Random displacements of the loaded positions.
+    custom_species : bool, optional
+        A species without a particle.
     """
 
     code: str
@@ -199,7 +253,18 @@ class Capabilities:
         return problems
 
     def problems(self, case: Case) -> list[str]:
-        """Return each feature of ``case`` the code does not support, as a sentence."""
+        """Return each feature of ``case`` the code does not support, as a sentence.
+
+        Parameters
+        ----------
+        case : Case
+            The case to check.
+
+        Returns
+        -------
+        list of str
+            One sentence per unsupported feature.
+        """
         problems: list[str] = []
         domain = case.domain
         if domain.ndim not in self.ndim:
@@ -271,7 +336,18 @@ class Capabilities:
         return problems
 
     def check(self, case: Case) -> None:
-        """Raise `UnsupportedError` listing every unsupported feature of ``case``."""
+        """Raise `UnsupportedError` listing every unsupported feature of ``case``.
+
+        Parameters
+        ----------
+        case : Case
+            The case to check.
+
+        Raises
+        ------
+        UnsupportedError
+            If the code lacks a feature of the case.
+        """
         problems = self.problems(case)
         if problems:
             raise UnsupportedError(self.code, problems)
@@ -285,7 +361,15 @@ def named_capabilities() -> dict[str, Capabilities]:
         [project.entry-points."plasma_params.capabilities"]
         sapic = "sapic:CAPABILITIES"
 
-    An entry point that loads anything other than a `Capabilities` raises `TypeError`.
+    Returns
+    -------
+    dict of str to Capabilities
+        The profiles by the name of their entry point.
+
+    Raises
+    ------
+    TypeError
+        If an entry point loads anything other than a `Capabilities`.
     """
     from importlib.metadata import entry_points
 
@@ -304,9 +388,23 @@ def named_capabilities() -> dict[str, Capabilities]:
 def capabilities_for(name: str) -> Capabilities:
     """Return the `Capabilities` profile called ``name``.
 
-    ``name`` is a registered `CODES_GROUP` entry point or a ``module:attribute`` path to
-    a `Capabilities` object (for a profile in an importable local module). A name that
-    matches neither or does not load a `Capabilities` raises `ValueError`.
+    Parameters
+    ----------
+    name : str
+        A registered `CODES_GROUP` entry point, or a ``module:attribute`` path to a
+        `Capabilities` object (for a profile in an importable local module).
+
+    Returns
+    -------
+    Capabilities
+        The profile.
+
+    Raises
+    ------
+    ValueError
+        If `name` matches neither or does not load a `Capabilities`.
+    TypeError
+        If a registered entry point does not load a `Capabilities`.
     """
     if ":" in name:
         module_name, _, attribute = name.partition(":")

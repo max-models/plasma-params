@@ -43,7 +43,20 @@ QUANTITY: dict[str, Any] = {"anyOf": [{"type": "number"}, {"type": "string"}]}
 
 
 def quantity(unit: str, *, per_axis: bool = False) -> dict[str, Any]:
-    """Return the schema of a value in ``unit``; ``per_axis`` also takes a list of them."""
+    """Return the schema of a value in ``unit``.
+
+    Parameters
+    ----------
+    unit : str
+        The unit of a plain number, written as ``x-unit``.
+    per_axis : bool, optional
+        Also take a list of values.
+
+    Returns
+    -------
+    dict
+        The JSON Schema.
+    """
     if per_axis:
         return {
             "anyOf": [*QUANTITY["anyOf"], {"type": "array", "items": QUANTITY}],
@@ -76,7 +89,18 @@ def _is_null(hint: Any) -> bool:
 
 
 def type_schema(hint: Any) -> dict[str, Any]:
-    """Return the schema of a Python type annotation (``{}`` for one it does not know)."""
+    """Return the schema of a Python type annotation (``{}`` for one it does not know).
+
+    Parameters
+    ----------
+    hint : type or annotation
+        The evaluated annotation.
+
+    Returns
+    -------
+    dict
+        The JSON Schema.
+    """
     from plasma_params.base import Params
 
     origin = typing.get_origin(hint)
@@ -128,7 +152,18 @@ def dataclass_schema(
 ) -> dict[str, Any]:
     """Return the object schema of a flat dataclass group from its init fields.
 
-    ``overrides`` replaces the schema of the fields it names.
+    Parameters
+    ----------
+    cls : type
+        The dataclass.
+    overrides : dict of str to dict, optional
+        The schemas of the fields it names, in place of those from the annotations.
+
+    Returns
+    -------
+    dict
+        The JSON Schema, with the first paragraph of the docstring of `cls` as its
+        description.
     """
     overrides = overrides or {}
     properties: dict[str, Any] = {}
@@ -176,12 +211,31 @@ def dataclass_schema(
 
 
 def document(cls: Any) -> dict[str, Any]:
-    """Return the schema of ``cls`` as a standalone document, with its ``$schema``."""
+    """Return the schema of ``cls`` as a standalone document, with its ``$schema``.
+
+    Parameters
+    ----------
+    cls : type
+        A parameter group.
+
+    Returns
+    -------
+    dict
+        The JSON Schema.
+    """
     return {"$schema": DIALECT, **cls.json_schema()}
 
 
 class SchemaError(ValueError):
-    """A configuration mapping does not match the JSON schema of its group."""
+    """A configuration mapping does not match the JSON schema of its group.
+
+    Parameters
+    ----------
+    group : str
+        The name of the group.
+    problems : list of str
+        The differences from the schema, one message each.
+    """
 
     def __init__(self, group: str, problems: list[str]) -> None:
         """Store the group's name and the schema problems."""
@@ -331,9 +385,18 @@ def _item_errors(data: Any, cls: type[Any]) -> list[str]:
 def validation_errors(data: Any, cls: type[Any] | None = None) -> list[str]:
     """List the ways ``data`` differs from the JSON schema of ``cls`` (default `Case`).
 
-    ``data`` is a configuration mapping as read from YAML or JSON. Each message starts
-    with the path of the offending entry, e.g. ``domain.uper_bound: ...``, so an
-    unknown or missing key is named.
+    Parameters
+    ----------
+    data : object
+        A configuration mapping as read from YAML or JSON.
+    cls : type, optional
+        The parameter group; by default `Case`.
+
+    Returns
+    -------
+    list of str
+        One message per difference, starting with the path of the offending entry, e.g.
+        ``domain.uper_bound: ...``, so an unknown or missing key is named.
     """
     if cls is None:
         from plasma_params.case import Case
@@ -371,7 +434,20 @@ def validation_errors(data: Any, cls: type[Any] | None = None) -> list[str]:
 
 
 def validate(data: Any, cls: type[Any] | None = None) -> None:
-    """Raise `SchemaError` unless ``data`` matches the JSON schema of ``cls`` (default `Case`)."""
+    """Raise `SchemaError` unless ``data`` matches the JSON schema of ``cls``.
+
+    Parameters
+    ----------
+    data : object
+        A configuration mapping as read from YAML or JSON.
+    cls : type, optional
+        The parameter group; by default `Case`.
+
+    Raises
+    ------
+    SchemaError
+        If `data` does not match; it lists every problem.
+    """
     if cls is None:
         from plasma_params.case import Case
 
@@ -382,7 +458,19 @@ def validate(data: Any, cls: type[Any] | None = None) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Print the schema of the group named on the command line (default: ``Case``)."""
+    """Print the schema of the group named on the command line.
+
+    Parameters
+    ----------
+    argv : list of str, optional
+        The arguments, the name of a group (default ``Case``); by default
+        ``sys.argv[1:]``.
+
+    Raises
+    ------
+    SystemExit
+        If the group is unknown.
+    """
     import plasma_params
 
     args = sys.argv[1:] if argv is None else argv

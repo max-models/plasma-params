@@ -29,21 +29,41 @@ from plasma_params.units import unit_field, with_unit, with_unit_exact
 class Species(Params):
     """A species of markers.
 
-    ``particle`` names it (``"e-"``, ``"Ar+"``, ``"He-4 2+"``, read by
-    `plasma_params.particle`), which gives the mass [kg] and the charge; ``mass``,
-    ``charge`` [C] or ``charge_number`` (in elementary charges, any real number) override
-    them (an effective mass, a benchmark's constants). A *custom* species has no
-    ``particle``: it needs a ``name``, a ``mass`` and a charge (``charge`` or
-    ``charge_number``), and a code refuses it where it needs atomic data (collisions,
-    cross sections). ``name`` defaults to ``particle``.
+    A species is named by its ``particle``, which gives the mass and the charge;
+    ``mass``, ``charge`` or ``charge_number`` override them (an effective mass, a
+    benchmark's constants). A *custom* species has no ``particle``: it needs a ``name``,
+    a ``mass`` and a charge, and a code refuses it where it needs atomic data
+    (collisions, cross sections).
 
-    ``number_density`` [m^-3] and ``temperature`` [J, or eV and K] describe the plasma at the
-    start; ``weight`` is the number of physical particles per marker and ``particles_per_cell``
-    the markers per cell, either or both (a code derives the missing one from its grid).
-    ``loading`` places the markers (`InitialLoading`); its per-component ``temperatures``,
-    if given, replace ``temperature`` for the velocity distribution (`temperatures`).
-    ``particle_bcs`` are the species' own conditions at the faces: the faces it names
-    override the run's, the others keep them (`ParticleBCs.over`).
+    Parameters
+    ----------
+    particle : str, optional
+        The particle (``"e-"``, ``"Ar+"``, ``"He-4 2+"``), read by
+        `plasma_params.particle`.
+    name : str, optional
+        The name of the species; by default `particle`.
+    mass : float or quantity, optional
+        The mass [kg].
+    charge : float or quantity, optional
+        The charge [C].
+    charge_number : float, optional
+        The charge in elementary charges, any real number. Given together with `charge`,
+        the two must agree.
+    number_density : float or quantity, optional
+        The number density at the start [m^-3]; default 0.
+    temperature : float or quantity, optional
+        The temperature at the start [J, or eV and K]; default 0.
+    weight : float, optional
+        The number of physical particles per marker.
+    particles_per_cell : int, optional
+        The number of markers per cell. A code derives a missing `weight` or
+        `particles_per_cell` from its grid.
+    loading : InitialLoading or dict, optional
+        How the markers are placed; its per-component ``temperatures``, if given,
+        replace `temperature` for the velocity distribution (`temperatures`).
+    particle_bcs : ParticleBCs or dict, optional
+        The species' own conditions at the faces: the faces it names override the run's,
+        the others keep them (`ParticleBCs.over`).
     """
 
     particle: str = ""
@@ -184,7 +204,18 @@ class Species(Params):
         return scales.plasma_frequency(self.number_density, self.charge, self.mass)
 
     def cyclotron_frequency(self, magnetic_field: float) -> float:
-        """Return ``|q| B / m`` [rad/s] in a field of ``magnetic_field`` [T]."""
+        """Return ``|q| B / m`` [rad/s] in a field of ``magnetic_field`` [T].
+
+        Parameters
+        ----------
+        magnetic_field : float
+            The magnitude of the magnetic field [T].
+
+        Returns
+        -------
+        float
+            The cyclotron frequency.
+        """
         assert self.charge is not None and self.mass is not None
         return scales.cyclotron_frequency(self.charge, self.mass, magnetic_field)
 
@@ -193,6 +224,21 @@ class Species(Params):
 
         The loading distribution's temperatures (the loading's ``temperatures`` for a
         Maxwellian, checked against ``nvel``) or ``temperature`` for every component.
+
+        Parameters
+        ----------
+        nvel : int
+            The number of velocity components.
+
+        Returns
+        -------
+        tuple of float
+            The temperatures, one per component.
+
+        Raises
+        ------
+        ValueError
+            If the loading has another number of temperatures than `nvel`.
         """
         if self.loading is not None:
             assert self.mass is not None
@@ -210,7 +256,23 @@ class Species(Params):
         return (self.temperature,) * nvel
 
     def thermal_speeds(self, nvel: int) -> tuple[float, ...]:
-        """Return ``sqrt(T / m)`` [m/s] of each of ``nvel`` velocity components."""
+        """Return ``sqrt(T / m)`` [m/s] of each of ``nvel`` velocity components.
+
+        Parameters
+        ----------
+        nvel : int
+            The number of velocity components.
+
+        Returns
+        -------
+        tuple of float
+            The thermal speeds, one per component.
+
+        Raises
+        ------
+        ValueError
+            If the loading has another number of temperatures than `nvel`.
+        """
         assert self.mass is not None
         return tuple((t / self.mass) ** 0.5 for t in self.temperatures(nvel))
 
@@ -244,7 +306,23 @@ class Species(Params):
 
     @classmethod
     def from_dict(cls, params: ConfigDict) -> Species:
-        """Read the form of :meth:`to_dict`."""
+        """Read the form of :meth:`to_dict`.
+
+        Parameters
+        ----------
+        params : dict
+            The configuration-file form.
+
+        Returns
+        -------
+        Species
+            The species.
+
+        Raises
+        ------
+        ValueError
+            If a key is unknown or a value is refused.
+        """
         params = dict(params)
         if "_derived" in params:
             raise ValueError("unknown parameter(s) ['_derived']")

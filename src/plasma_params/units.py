@@ -77,7 +77,18 @@ def __getattr__(name: str) -> Any:
 
 
 def is_quantity(value: Any) -> bool:
-    """Return whether ``value`` is an astropy Quantity (without importing astropy)."""
+    """Return whether ``value`` is an astropy Quantity (without importing astropy).
+
+    Parameters
+    ----------
+    value : object
+        Any value.
+
+    Returns
+    -------
+    bool
+        ``True`` for an astropy Quantity.
+    """
     units = sys.modules.get("astropy.units")
     return units is not None and isinstance(value, units.Quantity)
 
@@ -88,10 +99,21 @@ def unit_metadata(unit: str, *, array: bool = False) -> dict[str, Any]:
     The form for a field without a default, which type checkers read as a
     required field (they read any other call as a default)::
 
-        density: float = dataclasses.field(metadata=unit_metadata("m^-3"))
-
     ``array=True`` keeps arrays as arrays (:func:`to_array`) instead of
     turning them into tuples (:func:`to_unit`).
+
+    Parameters
+    ----------
+    unit : str
+        The unit the field is kept in.
+    array : bool, optional
+        Keep arrays as arrays (:func:`to_array`) instead of turning them into tuples
+        (:func:`to_unit`).
+
+    Returns
+    -------
+    dict
+        The metadata, read by :func:`convert_units`.
     """
     return {"unit": unit, "array": array}
 
@@ -101,11 +123,26 @@ def unit_field(
 ) -> Any:
     """Return a dataclass field kept in ``unit``, with a default.
 
-    :func:`convert_units` turns a Quantity or a string given for it into
-    numbers in ``unit``; ``array=True`` keeps arrays as arrays. A field without
-    a default is better declared with
-    ``dataclasses.field(metadata=unit_metadata(unit))``, which type checkers
-    read as required.
+    :func:`convert_units` turns a Quantity or a string given for it into numbers in
+    ``unit``. A field without a default is better declared with
+    ``dataclasses.field(metadata=unit_metadata(unit))``, which type checkers read as
+    required.
+
+    Parameters
+    ----------
+    unit : str
+        The unit the field is kept in.
+    default : object, optional
+        The default value, in `unit`.
+    array : bool, optional
+        Keep arrays as arrays.
+    **kwargs : object
+        Further arguments of ``dataclasses.field``.
+
+    Returns
+    -------
+    dataclasses.Field
+        The field.
     """
     return dataclasses.field(
         default=default, metadata=unit_metadata(unit, array=array), **kwargs
@@ -116,6 +153,21 @@ def parse_quantity(value: str) -> Any:
     """Return the Quantity of a string such as ``"0.1 ns"`` or ``"[[0, 1], [2, 3]] mm"``.
 
     ``Td`` is the Townsend (in astropy it would be a tera-day).
+
+    Parameters
+    ----------
+    value : str
+        A number or a (nested) list of numbers, with a unit.
+
+    Returns
+    -------
+    astropy.units.Quantity
+        The quantity.
+
+    Raises
+    ------
+    ValueError
+        If `value` cannot be read as a quantity.
     """
     u = _astropy_units()
     value = re.sub(r"\bTd\b", "townsend", value)
@@ -168,6 +220,32 @@ def to_unit(value: Any, unit: str, name: str = "value") -> Any:
     one is a number in ``unit``, as YAML reads ``1e-10`` as a string); a number
     is taken as already in ``unit``. Sequences and arrays become tuples, and
     mappings keep their keys. ``None`` stays ``None``.
+
+    Parameters
+    ----------
+    value : float, Quantity, str, sequence, mapping or None
+        The value to convert.
+    unit : str
+        The unit of the result.
+    name : str, optional
+        What the errors call the value.
+
+    Returns
+    -------
+    float, complex, tuple, dict or None
+        The numbers in `unit`.
+
+    Raises
+    ------
+    ValueError
+        If the value has another dimension, cannot be read or is a bool.
+    TypeError
+        If the value is not a number or a quantity.
+
+    Examples
+    --------
+    >>> to_unit("2.5 km", "m"), to_unit([1, 2], "m")
+    (2500.0, (1.0, 2.0))
     """
     if type(value) is float or value is None:
         return value
@@ -216,6 +294,25 @@ def to_array(value: Any, unit: str, name: str = "value") -> Any:
     quantities or strings in it to a NumPy array, a mapping value by value,
     and anything else, a number or an array of any backend (NumPy, CuPy), is
     returned unchanged.
+
+    Parameters
+    ----------
+    value : float, array, Quantity, str, sequence or mapping
+        The value to convert.
+    unit : str
+        The unit of the result.
+    name : str, optional
+        What the errors call the value.
+
+    Returns
+    -------
+    float, array or dict
+        The value in `unit`.
+
+    Raises
+    ------
+    ValueError
+        If a quantity has another dimension or cannot be read.
     """
     if isinstance(value, str):
         value = parse_quantity(value)
@@ -243,6 +340,23 @@ def rate_to_si(value: Any, name: str = "rate") -> float | None:
     A rate of particles per second per metre of every axis a source does not
     span has the unit ``1/s``, ``1/(m s)`` or ``1/(m2 s)``, depending on the
     grid; a Quantity or a string of any of them is converted to SI.
+
+    Parameters
+    ----------
+    value : float, Quantity, str or None
+        The rate; a number is already in SI units.
+    name : str, optional
+        What the errors call the value.
+
+    Returns
+    -------
+    float or None
+        The rate in SI units, ``None`` for ``None``.
+
+    Raises
+    ------
+    ValueError
+        If `value` is not a rate of particles.
     """
     if value is None:
         return None
@@ -279,6 +393,18 @@ def convert_units(obj: Any) -> None:
     The fields declared with :func:`unit_field` or :func:`unit_metadata`; an
     array field (``array=True``) goes through :func:`to_array`, the others
     through :func:`to_unit`. Works on frozen dataclasses too.
+
+    Parameters
+    ----------
+    obj : dataclass instance
+        The object, changed in place.
+
+    Raises
+    ------
+    ValueError
+        If a value has another dimension than its field.
+    TypeError
+        If a value is not a number or a quantity.
     """
     for name, unit, convert in _unit_fields(type(obj)):
         value = getattr(obj, name)
@@ -301,6 +427,23 @@ def with_unit(value: Any, unit: str) -> Any:
 
     A number becomes a string such as ``"1e-10 s"``; a sequence a list of them
     (YAML reads ``[5 mm, 3 mm]``, not ``[5, 3] mm``). ``None`` stays ``None``.
+
+    Parameters
+    ----------
+    value : float, sequence, mapping or None
+        The numbers, already in `unit`.
+    unit : str
+        The unit to write.
+
+    Returns
+    -------
+    str, list, dict or None
+        The text of each number with its unit.
+
+    Examples
+    --------
+    >>> with_unit(1e-10, "s"), with_unit((0.5, 1.0), "m")
+    ('1e-10 s', ['0.5 m', '1 m'])
     """
     if value is None:
         return None
@@ -319,6 +462,20 @@ def with_unit_exact(value: Any, unit: str, stored_unit: str) -> Any:
     that reads back as ``value`` (the shortest of those near it), or ``value`` in
     ``stored_unit`` when there is none. A
     sequence gives a list, ``None`` stays ``None``.
+
+    Parameters
+    ----------
+    value : float, sequence or None
+        The numbers, in `stored_unit`.
+    unit : str
+        The unit to write.
+    stored_unit : str
+        The unit the value is kept in.
+
+    Returns
+    -------
+    str, list or None
+        The text of each number with its unit.
     """
     if value is None:
         return None
@@ -345,7 +502,20 @@ def with_unit_exact(value: Any, unit: str, stored_unit: str) -> Any:
 
 
 def describe(value: Any, unit: str) -> str:
-    """Return ``value`` in ``unit`` for printing, e.g. ``1e-10 s``."""
+    """Return ``value`` in ``unit`` for printing, e.g. ``1e-10 s``.
+
+    Parameters
+    ----------
+    value : float, sequence or None
+        The numbers, already in `unit`.
+    unit : str
+        The unit to print.
+
+    Returns
+    -------
+    str
+        The text, ``"None"`` for ``None``.
+    """
     if value is None:
         return "None"
     if isinstance(value, (list, tuple, np.ndarray)):
@@ -368,6 +538,16 @@ def dataclass_to_dict(obj: Any) -> dict[str, Any]:
 
     Fields with a unit are written with :func:`with_unit`, tuples as lists;
     the class reads it back with ``cls(**params)``.
+
+    Parameters
+    ----------
+    obj : dataclass instance
+        The object to write.
+
+    Returns
+    -------
+    dict
+        One entry per field.
     """
     params = {}
     for entry in dataclasses.fields(obj):

@@ -44,6 +44,15 @@ class ParticleBCs(AxisConditions):
     where it differs from the run's, and `over` fills in the rest::
 
         ParticleBCs(x=(None, "reflect")).over(ParticleBCs.absorbing(1))  # x = (kill, reflect)
+
+    Parameters
+    ----------
+    x : ParticleBC, str, None or pair
+        The condition along x, for both faces or a ``(lower, upper)`` pair.
+    y : ParticleBC, str, None or pair, optional
+        The condition along y.
+    z : ParticleBC, str, None or pair, optional
+        The condition along z, which needs one along y.
     """
 
     def _condition(self, axis: str, condition: Any) -> ParticleBC | None:
@@ -84,7 +93,25 @@ class ParticleBCs(AxisConditions):
         return None
 
     def get_bc(self, dir: str, side: str) -> ParticleBC | None:
-        """Return the condition at the ``side`` (``"min"`` or ``"max"``) of ``dir``, None if unset."""
+        """Return the condition at the ``side`` of ``dir``, None if unset.
+
+        Parameters
+        ----------
+        dir : str
+            The axis: ``"x"``, ``"y"`` or ``"z"``.
+        side : str
+            ``"min"`` or ``"max"``.
+
+        Returns
+        -------
+        ParticleBC or None
+            The condition.
+
+        Raises
+        ------
+        ValueError
+            If there is no such face or it has no axis conditions.
+        """
         return super().get_bc(dir, side)
 
     @property
@@ -110,7 +137,23 @@ class ParticleBCs(AxisConditions):
             )
 
     def over(self, default: ParticleBCs) -> ParticleBCs:
-        """Return these conditions with every unset face (or axis) taken from ``default``."""
+        """Return these conditions with every unset face (or axis) taken from ``default``.
+
+        Parameters
+        ----------
+        default : ParticleBCs
+            The conditions of the run.
+
+        Returns
+        -------
+        ParticleBCs
+            The combined conditions, along the axes of `default`.
+
+        Raises
+        ------
+        ValueError
+            If these conditions name an axis that `default` does not have.
+        """
         extra = set(self.axes) - set(default.axes)
         if extra:
             raise ValueError(
@@ -130,17 +173,54 @@ class ParticleBCs(AxisConditions):
     def uniform(
         cls, ndim: int, lower: Any = ParticleBC.KILL, upper: Any = None
     ) -> ParticleBCs:
-        """Return ``lower`` on every lower face and ``upper`` (default: ``lower``)."""
+        """Return ``lower`` on every lower face and ``upper`` (default: ``lower``).
+
+        Parameters
+        ----------
+        ndim : int
+            The number of axes.
+        lower : ParticleBC or str, optional
+            The condition of every lower face; default ``kill``.
+        upper : ParticleBC or str, optional
+            The condition of every upper face; by default `lower`.
+
+        Returns
+        -------
+        ParticleBCs
+            The conditions.
+        """
         return super().uniform(ndim, lower, upper)
 
     @classmethod
     def absorbing(cls, ndim: int) -> ParticleBCs:
-        """Return walls that remove the markers reaching them, on every face."""
+        """Return walls that remove the markers reaching them, on every face.
+
+        Parameters
+        ----------
+        ndim : int
+            The number of axes.
+
+        Returns
+        -------
+        ParticleBCs
+            The conditions.
+        """
         return cls.uniform(ndim, ParticleBC.KILL)
 
     @classmethod
     def periodic(cls, ndim: int) -> ParticleBCs:
-        """Return periodic conditions on every axis."""
+        """Return periodic conditions on every axis.
+
+        Parameters
+        ----------
+        ndim : int
+            The number of axes.
+
+        Returns
+        -------
+        ParticleBCs
+            The conditions.
+        """
         return cls.uniform(ndim, ParticleBC.PERIODIC)
 
     def to_dict(self) -> ConfigDict:
@@ -199,6 +279,21 @@ class ParticleBCs(AxisConditions):
         """Read ``{x: {min: kill, max: reflect}, ...}``; ``x: kill`` sets both faces.
 
         A face left out (``x: {max: reflect}``) is unset.
+
+        Parameters
+        ----------
+        params : dict
+            The configuration-file form, one entry per axis.
+
+        Returns
+        -------
+        ParticleBCs
+            The conditions.
+
+        Raises
+        ------
+        ValueError
+            If an axis, a side or a condition is unknown.
         """
         unknown = set(params) - {"x", "y", "z"}
         if unknown:

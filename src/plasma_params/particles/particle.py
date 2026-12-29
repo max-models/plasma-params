@@ -18,13 +18,14 @@ the neutral atom's less its charge number times the electron mass; the bare
 nuclei above have their measured masses (`plasma_params.particles.data`). An atom given
 without a charge (``"Ar"``) has ``charge_number`` None and charge 0.
 
-Example:
-    >>> from plasma_params import particle
-    >>> hm = particle("H-")
-    >>> hm.symbol, hm.charge_number
-    ('H 1-', -1)
-    >>> particle("D", charge_number=1) == particle("D+")
-    True
+Examples
+--------
+>>> from plasma_params import particle
+>>> hm = particle("H-")
+>>> hm.symbol, hm.charge_number
+('H 1-', -1)
+>>> particle("D", charge_number=1) == particle("D+")
+True
 """
 
 from __future__ import annotations
@@ -75,7 +76,7 @@ _NAME = re.compile(
 class Particle:
     """A particle: its symbol, mass and charge.
 
-    Attributes:
+    Parameters
     ----------
     symbol : str
         The canonical name, PlasmaPy's: ``"e-"``, ``"p+"``, ``"H 1-"``,
@@ -85,10 +86,10 @@ class Particle:
     charge_number : int or None
         The charge in elementary charges; None for an atom or isotope given
         without a charge.
-    element : str or None
+    element : str or None, optional
         The element's symbol (``"H"`` for ``"D"``), None for an elementary
         particle.
-    mass_number : int or None
+    mass_number : int or None, optional
         The mass number of an isotope or nucleus, None for an element of
         natural composition and the elementary particles.
     """
@@ -175,12 +176,12 @@ def particle(
     charge_number : int, optional
         The charge number, for an atom or isotope given without one.
 
-    Returns:
+    Returns
     -------
     Particle
         The particle.
 
-    Raises:
+    Raises
     ------
     ValueError
         If the name is not a known particle, element or stable isotope (or

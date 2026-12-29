@@ -28,10 +28,22 @@ CASE_SUFFIXES = (".yaml", ".yml")
 
 
 def case_files(directory: str | Path | None = None) -> tuple[Path, ...]:
-    """Return the case files in ``directory`` (default: the shipped package), sorted by name.
+    """Return the case files in ``directory``, sorted by name.
 
-    Two files with the same case name (one ``.yaml`` and one ``.yml``) raise ``ValueError``
-    naming both files.
+    Parameters
+    ----------
+    directory : str or Path, optional
+        The directory; by default the cases shipped with the package.
+
+    Returns
+    -------
+    tuple of Path
+        The files.
+
+    Raises
+    ------
+    ValueError
+        If two files have the same case name (one ``.yaml`` and one ``.yml``).
     """
     root = Path(str(files(__name__))) if directory is None else Path(directory)
     by_name: dict[str, Path] = {}
@@ -48,12 +60,44 @@ def case_files(directory: str | Path | None = None) -> tuple[Path, ...]:
 
 
 def case_names(directory: str | Path | None = None) -> tuple[str, ...]:
-    """Return the names (the file stems) of the case files in ``directory``, sorted."""
+    """Return the names (the file stems) of the case files in ``directory``, sorted.
+
+    Parameters
+    ----------
+    directory : str or Path, optional
+        The directory; by default the cases shipped with the package.
+
+    Returns
+    -------
+    tuple of str
+        The names.
+
+    Raises
+    ------
+    ValueError
+        If two files have the same case name.
+    """
     return tuple(path.stem for path in case_files(directory))
 
 
 def case_file(name: str) -> Path:
-    """Return the path of the shipped case file ``name`` (without ``.yaml``)."""
+    """Return the path of the shipped case file ``name`` (without ``.yaml``).
+
+    Parameters
+    ----------
+    name : str
+        The name of a shipped case.
+
+    Returns
+    -------
+    Path
+        The path of its file.
+
+    Raises
+    ------
+    FileNotFoundError
+        If there is no such case.
+    """
     paths = {path.stem: path for path in case_files()}
     if name not in paths:
         known = sorted(paths)
@@ -62,12 +106,28 @@ def case_file(name: str) -> Path:
 
 
 def case_note(case: str | Path) -> str:
-    """Return the note in the leading comments of a case file (a shipped name or a path).
+    """Return the note in the leading comments of a case file.
 
-    The comment block before the first YAML key carries what the case is and its expected
-    result; the ``# yaml-language-server:`` header line is left out. A file without a note
-    raises ``ValueError`` naming the file. A string with a ``.yaml`` or ``.yml`` suffix (or
-    an existing path) is a path; any other string names a shipped case.
+    The comment block before the first YAML key carries what the case is and its
+    expected result; the ``# yaml-language-server:`` header line is left out.
+
+    Parameters
+    ----------
+    case : str or Path
+        A path, or the name of a shipped case. A string with a ``.yaml`` or ``.yml``
+        suffix (or an existing path) is a path.
+
+    Returns
+    -------
+    str
+        The note, on one line.
+
+    Raises
+    ------
+    ValueError
+        If the file has no note.
+    FileNotFoundError
+        If there is no such case.
     """
     if isinstance(case, Path):
         path = case

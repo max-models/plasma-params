@@ -37,12 +37,26 @@ OBJECT_PARTICLE_BCS = tuple(
 class CaseObject(Params):
     """A solid inside the domain, named by ``name`` and given by a ``shape`` or a ``file``.
 
-    ``shape`` is the id of a shape the code knows, ``file`` the path of a geometry file; give
-    exactly one. Neither is looked up here, and a path is kept as written. ``material`` is free
-    text. ``field_bc`` is the potential the object holds, a `Dirichlet` or its value [V] (a
-    number, a quantity, an expression of x, y, z and t, or a `Waveform`); without it the object
-    does not fix the potential, unless it is an `Electrode` of the case. ``particle_bc`` is what happens to a marker that reaches the
-    object: ``kill`` (absorbed, the default), ``reflect`` or ``reinject``.
+    Give exactly one of ``shape`` and ``file``. Neither is looked up here, and a path is
+    kept as written.
+
+    Parameters
+    ----------
+    name : str
+        The name of the object, not empty.
+    shape : str, optional
+        The id of a shape the code knows.
+    file : str or Path, optional
+        The path of a geometry file.
+    material : str, optional
+        The material, free text.
+    field_bc : Dirichlet, float, quantity, str or Waveform, optional
+        The potential the object holds [V], a `Dirichlet` or its value (also an
+        expression of x, y, z and t). Without it the object does not fix the potential,
+        unless it is an `Electrode` of the case.
+    particle_bc : ParticleBC or str, optional
+        What happens to a marker that reaches the object: ``kill`` (absorbed, the
+        default), ``reflect`` or ``reinject``.
     """
 
     group: ClassVar[str | None] = "object"
@@ -137,7 +151,18 @@ class CaseObject(Params):
         return self.field_bc is not None and self.field_bc.is_time_dependent
 
     def problems(self, axes: tuple[str, ...]) -> list[str]:
-        """Return the coordinates of the potential that the domain ``axes`` do not have."""
+        """Return the coordinates of the potential that the domain ``axes`` do not have.
+
+        Parameters
+        ----------
+        axes : tuple of str
+            The names of the axes of the domain.
+
+        Returns
+        -------
+        list of str
+            One sentence if a coordinate is missing, else empty.
+        """
         value = None if self.field_bc is None else self.field_bc.value
         if not isinstance(value, SpaceFunction):
             return []

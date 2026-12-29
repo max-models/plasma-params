@@ -317,7 +317,7 @@
         }
       },
       "additionalProperties": false,
-      "description": "The time step ``dt`` [s], the end time ``t_end`` [s] and the number of steps."
+      "description": "The time step, the end time and the number of steps of a run."
     },
     "field_bcs": {
       "type": "object",
@@ -6393,7 +6393,7 @@
         }
       },
       "additionalProperties": false,
-      "description": "The ``seed`` (``None``: from the operating system) and the bit ``generator`` of numpy."
+      "description": "The seed and the bit generator of the random numbers of a run."
     },
     "output": {
       "type": "object",
