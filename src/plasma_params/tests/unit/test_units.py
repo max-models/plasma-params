@@ -154,6 +154,17 @@ def test_is_quantity() -> None:
     assert not is_quantity("1 m")
 
 
+def test_boundary_values_as_numbers_do_not_import_astropy() -> None:
+    """Boundary conditions given as numbers need no astropy."""
+    code = (
+        "import sys\n"
+        "from plasma_params import Dirichlet, FieldBCs, Periodic\n"
+        "FieldBCs(x=(Dirichlet(0.0), Dirichlet(5.0)), y=Periodic())\n"
+        "assert 'astropy' not in sys.modules, 'astropy was imported'\n"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
 def test_numbers_do_not_import_astropy() -> None:
     """A bare number needs no astropy: the module imports it only for a quantity."""
     code = (

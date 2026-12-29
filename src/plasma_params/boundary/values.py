@@ -19,15 +19,22 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, cast
 
-import astropy.units as u
 import numpy as np
 
 from plasma_params._types import Array, ConfigDict, ConfigValue
 from plasma_params.boundary.waveforms import WAVEFORM_SCHEMA, Waveform
-from plasma_params.units import parse_quantity, to_unit, with_unit
+from plasma_params.units import (
+    _astropy_units,
+    is_quantity,
+    parse_quantity,
+    to_unit,
+    with_unit,
+)
 
 AXES = ("x", "y", "z")
 SIDES = ("min", "max")
+#: Units of boundary values that are SI already, so that they need no astropy.
+_SI_UNITS = frozenset({"m", "V", "V/m", "V / m"})
 
 
 def _namespace() -> dict[str, Any]:
@@ -165,6 +172,13 @@ def _function_parts(
     return node.name, uses, node, outside_names
 
 
+def _unit_factor(unit: str | None) -> float:
+    """Return the factor from ``unit`` to SI units."""
+    if not unit or unit in _SI_UNITS:
+        return 1.0
+    return float(_astropy_units().Quantity(1.0, unit).si.value)
+
+
 class SpaceFunction:
     """A boundary value given as a typed Python function, or an expression of x, y, z, t.
 
@@ -293,8 +307,8 @@ class SpaceFunction:
         self.source = source
         self.unit = unit
         self.length_unit = length_unit
-        self._factor = 1.0 if unit is None else u.Quantity(1.0, unit).si.value
-        self._length_factor = 1.0 / u.Quantity(1.0, length_unit).si.value
+        self._factor = _unit_factor(unit)
+        self._length_factor = 1.0 / _unit_factor(length_unit)
         self._uses = uses
         self._function = function
 
@@ -311,8 +325,8 @@ class SpaceFunction:
         instance.source = source
         instance.unit = unit
         instance.length_unit = length_unit
-        instance._factor = 1.0 if unit is None else u.Quantity(1.0, unit).si.value
-        instance._length_factor = 1.0 / u.Quantity(1.0, length_unit).si.value
+        instance._factor = _unit_factor(unit)
+        instance._length_factor = 1.0 / _unit_factor(length_unit)
         instance._uses = uses
         instance._function = namespace[name]
         return instance
@@ -496,7 +510,7 @@ class FaceProfile:
 
     @property
     def _factor(self) -> float:
-        return 1.0 if not self.unit else u.Quantity(1.0, self.unit).si.value
+        return _unit_factor(self.unit)
 
     def update(self, values: Array) -> None:
         """Replace the values (in `unit`, one per point).
@@ -610,11 +624,6 @@ class FaceProfile:
         )
 
     __hash__ = None  # type: ignore[assignment]  # mutable
-
-
-def _unit_factor(unit: str | None) -> float:
-    """Return the factor from ``unit`` to SI units."""
-    return 1.0 if not unit else u.Quantity(1.0, unit).si.value
 
 
 BoundaryValue = float | SpaceFunction | FaceProfile | Waveform
@@ -746,10 +755,10 @@ def boundary_value(
             quantity = parse_quantity(value)
         except (TypeError, ValueError):
             return SpaceFunction(value, unit=unit, length_unit=length_unit)
-        if quantity.unit == u.dimensionless_unscaled:
+        if quantity.unit == _astropy_units().dimensionless_unscaled:
             return float(quantity.value)
         return float(to_unit(quantity, unit, name))
-    if isinstance(value, u.Quantity):
+    if is_quantity(value):
         return float(to_unit(value, unit, name))
     if isinstance(value, bool) or not _is_number(value):
         raise TypeError(
@@ -782,7 +791,7 @@ def _value_from_dict(params: ConfigDict, unit: str, name: str) -> BoundaryValue:
 def _is_unit(unit: Any, reference: str) -> bool:
     """Return whether ``unit`` is a unit of the kind of ``reference``."""
     try:
-        return u.Unit(unit).is_equivalent(reference)
+        return _astropy_units().Unit(unit).is_equivalent(reference)
     except (TypeError, ValueError):
         return False
 
