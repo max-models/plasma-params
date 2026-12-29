@@ -38,7 +38,18 @@ from plasma_params.units import to_unit, unit_field, with_unit, with_unit_exact
 
 
 def temperatures_to_eV(temperatures: tuple[float, ...]) -> list[str]:
-    """Return temperatures [J] as the strings of a file, in eV."""
+    """Return temperatures [J] as the strings of a file, in eV.
+
+    Parameters
+    ----------
+    temperatures : tuple of float
+        The temperatures [J].
+
+    Returns
+    -------
+    list of str
+        The temperatures with their unit, which read back exactly.
+    """
     return with_unit_exact(list(temperatures), "eV", "J")
 
 
@@ -49,6 +60,17 @@ class CosinePerturbation(Params):
     The factor on the mean is ``1 + amplitude cos(2 pi mode (x - lo) / L + phase)``, with
     ``lo`` and ``L`` the lower corner and the length of the loading box along ``axis`` (0 is
     x). `DensityPerturbation` and `TemperaturePerturbation` are such cosines.
+
+    Parameters
+    ----------
+    amplitude : float
+        The relative amplitude, between -1 and 1.
+    mode : int, optional
+        The number of periods in the box, >= 1; default 1.
+    axis : int, optional
+        The index of the axis, 0 (the default) is x.
+    phase : float, optional
+        The phase [rad]; default 0.
     """
 
     #: what the cosine modulates, for the messages
@@ -109,6 +131,17 @@ class DensityPerturbation(CosinePerturbation):
 
     The density is ``n0 (1 + amplitude cos(2 pi mode (x - lo) / L + phase))``, with ``lo`` and
     ``L`` the lower corner and the length of the loading box along ``axis`` (0 is x).
+
+    Parameters
+    ----------
+    amplitude : float
+        The relative amplitude, between -1 and 1.
+    mode : int, optional
+        The number of periods in the box, >= 1; default 1.
+    axis : int, optional
+        The index of the axis, 0 (the default) is x.
+    phase : float, optional
+        The phase [rad]; default 0.
     """
 
     quantity = "density"
@@ -121,6 +154,17 @@ class TemperaturePerturbation(CosinePerturbation):
     The temperature of every velocity component is ``T (1 + amplitude cos(2 pi mode (x - lo) /
     L + phase))``, with ``lo`` and ``L`` the lower corner and the length of the loading box
     along ``axis`` (0 is x): the cosine of `DensityPerturbation`, for the temperature.
+
+    Parameters
+    ----------
+    amplitude : float
+        The relative amplitude, between -1 and 1.
+    mode : int, optional
+        The number of periods in the box, >= 1; default 1.
+    axis : int, optional
+        The index of the axis, 0 (the default) is x.
+    phase : float, optional
+        The phase [rad]; default 0.
     """
 
     quantity = "temperature"
@@ -137,18 +181,34 @@ _PERTURBATIONS: dict[str, type[CosinePerturbation]] = {
 class InitialLoading(Params):
     """How the markers of a species are placed at the start.
 
-    ``drift`` is the mean velocity, one value per velocity component (fewer are padded with
-    zeros); ``temperatures`` the temperature of each velocity component (default: the species'
-    ``temperature`` for every one). ``distribution`` is the velocity distribution shape
-    (`Maxwellian` by default, using ``drift`` and ``temperatures``; `Kappa`, `Beam`, `LossCone`
-    or `Tabulated` carry their own drift and shape). ``quiet`` asks for a quiet start
-    (low-discrepancy positions, velocities by the inverse normal CDF), whose ``velocity_bases``
-    decorrelate species loaded on the same positions. ``perturbations`` modulate the density
-    (`DensityPerturbation`) and ``temperature_perturbations`` the temperature of a Maxwellian
-    (`TemperaturePerturbation`): the cosines along one axis add up, the factors of several axes
-    multiply. ``jitter`` displaces each position at random by that fraction of
-    the box length (standard deviation), wrapped into the box, to seed an instability from a
-    quiet start; the temperature is the one at the displaced position.
+    Parameters
+    ----------
+    drift : sequence of float or quantity, optional
+        The mean velocity [m/s], one value per velocity component (fewer are padded with
+        zeros).
+    temperatures : sequence of float or quantity, optional
+        The temperature of each velocity component [J, or eV and K]; by default the
+        species' ``temperature`` for every one.
+    quiet : bool, optional
+        Ask for a quiet start: low-discrepancy positions, velocities by the inverse
+        normal CDF.
+    velocity_bases : tuple of int, optional
+        The bases of the velocities of a quiet start, which decorrelate species loaded
+        on the same positions.
+    perturbations : sequence of DensityPerturbation or dict, optional
+        Cosines that modulate the density. Those along one axis add up, the factors of
+        several axes multiply.
+    jitter : float, optional
+        The random displacement of each position (standard deviation) as a fraction of
+        the box length, wrapped into the box, to seed an instability from a quiet start;
+        the temperature is the one at the displaced position.
+    distribution : Distribution or dict, optional
+        The shape of the velocity distribution: a `Maxwellian` by default, with `drift`
+        and `temperatures`. `Kappa`, `Beam`, `LossCone` and `Tabulated` carry their own
+        drift and shape.
+    temperature_perturbations : sequence of TemperaturePerturbation or dict, optional
+        Cosines that modulate the temperature of a Maxwellian, combined like
+        `perturbations`.
     """
 
     drift: tuple[float, ...] = ()
@@ -261,7 +321,23 @@ class InitialLoading(Params):
         )
 
     def check(self, species: str, ndim: int, nvel: int) -> None:
-        """Raise unless the loading fits a species of ``ndim`` axes and ``nvel`` velocities."""
+        """Raise unless the loading fits a species of ``ndim`` axes and ``nvel`` velocities.
+
+        Parameters
+        ----------
+        species : str
+            The name of the species, for the messages.
+        ndim : int
+            The number of axes of the domain.
+        nvel : int
+            The number of velocity components of the model.
+
+        Raises
+        ------
+        ValueError
+            If the drift, the temperatures or a perturbation do not fit, or the
+            perturbations along an axis add up to an amplitude of 1 or more.
+        """
         if len(self.drift) > nvel:
             raise ValueError(
                 f"species {species!r}: drift has {len(self.drift)} components, "
@@ -295,27 +371,109 @@ class InitialLoading(Params):
                     )
 
     def drift_of(self, nvel: int) -> tuple[float, ...]:
-        """Return the drift with one value per velocity component."""
+        """Return the drift with one value per velocity component.
+
+        Parameters
+        ----------
+        nvel : int
+            The number of velocity components.
+
+        Returns
+        -------
+        tuple of float
+            The drift [m/s], padded with zeros.
+
+        Raises
+        ------
+        ValueError
+            If the drift has more than `nvel` components.
+        """
         return self.distribution.drift_of(nvel)
 
     def temperatures_of(
         self, nvel: int, temperature: float, mass: float
     ) -> tuple[float, ...]:
-        """Return the temperature [J] of each velocity component."""
+        """Return the temperature [J] of each velocity component.
+
+        Parameters
+        ----------
+        nvel : int
+            The number of velocity components.
+        temperature : float
+            The temperature [J] of the species, for a distribution without its own.
+        mass : float
+            The mass of the species [kg].
+
+        Returns
+        -------
+        tuple of float
+            The temperatures, one per component.
+
+        Raises
+        ------
+        ValueError
+            If the distribution has another number of temperatures than `nvel`.
+        """
         return self.distribution.component_temperatures(nvel, mass, temperature)
 
     def thermal_speeds(
         self, nvel: int, temperature: float, mass: float
     ) -> tuple[float, ...]:
-        """Return the thermal speed ``sqrt(T / m)`` of each velocity component."""
+        """Return the thermal speed ``sqrt(T / m)`` of each velocity component.
+
+        Parameters
+        ----------
+        nvel : int
+            The number of velocity components.
+        temperature : float
+            The temperature [J] of the species, for a distribution without its own.
+        mass : float
+            The mass of the species [kg].
+
+        Returns
+        -------
+        tuple of float
+            The thermal speeds [m/s], one per component.
+
+        Raises
+        ------
+        ValueError
+            If the distribution has another number of temperatures than `nvel`.
+        """
         return self.distribution.thermal_speeds(nvel, mass, temperature)
 
     def mean_temperature(self, temperature: float, mass: float) -> float:
-        """Return the scalar temperature [J] of the distribution moment."""
+        """Return the scalar temperature [J] of the distribution moment.
+
+        Parameters
+        ----------
+        temperature : float
+            The temperature [J] of the species, for a distribution without its own.
+        mass : float
+            The mass of the species [kg].
+
+        Returns
+        -------
+        float
+            The temperature.
+        """
         return self.distribution.mean_temperature(mass, temperature)
 
     def thermal_speed(self, temperature: float, mass: float) -> float:
-        """Return the scalar thermal speed [m/s] of the distribution."""
+        """Return the scalar thermal speed [m/s] of the distribution.
+
+        Parameters
+        ----------
+        temperature : float
+            The temperature [J] of the species, for a distribution without its own.
+        mass : float
+            The mass of the species [kg].
+
+        Returns
+        -------
+        float
+            The thermal speed.
+        """
         return math.sqrt(self.mean_temperature(temperature, mass) / mass)
 
     def to_dict(self) -> ConfigDict:
@@ -347,8 +505,14 @@ class InitialLoading(Params):
 class LoadingRegion(Params):
     """A box [m] in which markers are loaded or injected, from ``lower_bound`` to ``upper_bound``.
 
-    One value per axis (a scalar applies to every axis once the number of axes is known, see
-    :meth:`bounds`).
+    Parameters
+    ----------
+    lower_bound : float, quantity or sequence, optional
+        The lower corner [m], one value per axis; a scalar applies to every axis once
+        the number of axes is known (:meth:`bounds`).
+    upper_bound : float, quantity or sequence, optional
+        The upper corner [m], in the same form. Give both bounds, or neither for the
+        whole domain.
     """
 
     lower_bound: Any = unit_field("m", None)
@@ -395,8 +559,27 @@ class LoadingRegion(Params):
         """Return the lower and upper corner [m] with one value per axis.
 
         A scalar bound or a one-value region applies to every axis. A region with no
-        bounds fills the whole domain, whose corners ``domain_lower`` and ``domain_upper``
-        are then required.
+        bounds fills the whole domain.
+
+        Parameters
+        ----------
+        ndim : int
+            The number of axes.
+        domain_lower : float, quantity or sequence, optional
+            The lower corner of the domain [m], required for a region with no bounds.
+        domain_upper : float, quantity or sequence, optional
+            The upper corner of the domain [m], required for a region with no bounds.
+
+        Returns
+        -------
+        tuple of tuple of float
+            The lower and the upper corner.
+
+        Raises
+        ------
+        ValueError
+            If the domain's corners are needed and missing, or a bound does not have
+            `ndim` values.
         """
         from plasma_params.domain import per_axis
 

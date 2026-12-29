@@ -8,6 +8,7 @@ export default defineDocs({
 	title: 'plasma-params',
 	description: 'Shared run parameters of plasma codes: units and boundary conditions.',
 	pythonPackage: 'plasma_params',
+	pydocs: { docstringStyle: 'numpy' },
 	nav: [
 		{ label: 'Getting started', link: '/getting-started/installation/' },
 		{ label: 'Examples', link: '/examples/' },

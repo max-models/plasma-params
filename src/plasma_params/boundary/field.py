@@ -36,11 +36,18 @@ _NO_VALUE_SCHEMA: ConfigDict = {
 class FieldBoundaryCondition(Params):
     """A condition on the potential at one face, with a value (see `boundary_value`).
 
-    ``value`` is a number in the unit of the class, a Quantity or a string such as ``"5 kV"``
-    (stored in the class unit), a typed Python function ``def f(x, y, z, t) -> float`` with
-    its constants inside, an expression of ``x``, ``y``, ``z`` (in ``length_unit``) and ``t``
-    [s] in ``unit`` (default: the class unit), a `SpaceFunction`, a `Waveform` (`DC`, `RF`,
-    `DCRF`, `MultiFrequency`, `Pulse`, `Ramp`) or a `FaceProfile`.
+    Parameters
+    ----------
+    value : float, Quantity, str, function, SpaceFunction, Waveform or FaceProfile, optional
+        The value: a number in the unit of the class, a Quantity or a string such as
+        ``"5 kV"`` (stored in the class unit), a typed Python function ``def f(x, y, z,
+        t) -> float`` with its constants inside, an expression of ``x``, ``y``, ``z``
+        and ``t`` [s], a `SpaceFunction`, a `Waveform` (`DC`, `RF`, `DCRF`,
+        `MultiFrequency`, `Pulse`, `Ramp`) or a `FaceProfile`. The default is 0.
+    unit : str, optional
+        The unit of a plain number or an expression; by default the class unit.
+    length_unit : str, optional
+        The unit of ``x``, ``y``, ``z`` in an expression; default m.
     """
 
     bc_type: ClassVar[BCTypeField]
@@ -74,7 +81,30 @@ class FieldBoundaryCondition(Params):
         z: Array | None = None,
         t: Array | float | None = None,
     ) -> Any:
-        """Return the value [SI] at the points and the time ``t`` [s]."""
+        """Return the value [SI] at the points and the time ``t`` [s].
+
+        Parameters
+        ----------
+        x : float or array, optional
+            The positions along x [m].
+        y : float or array, optional
+            The positions along y [m].
+        z : float or array, optional
+            The positions along z [m].
+        t : float or array, optional
+            The time [s]; ``None`` is 0 s.
+
+        Returns
+        -------
+        float or array
+            The value.
+
+        Raises
+        ------
+        ValueError
+            If the face has no value of its own, or a coordinate the value uses is
+            missing.
+        """
         if self.value is None:
             raise ValueError(
                 "this face has no value of its own, its voltage is that of the electrode on it"
@@ -99,7 +129,23 @@ class FieldBoundaryCondition(Params):
 
     @classmethod
     def from_dict(cls, params: ConfigDict) -> Any:
-        """Read the form of :meth:`to_dict`."""
+        """Read the form of :meth:`to_dict`.
+
+        Parameters
+        ----------
+        params : dict
+            The configuration-file form of one face.
+
+        Returns
+        -------
+        FieldBoundaryCondition
+            The condition, of the class it is called on.
+
+        Raises
+        ------
+        ValueError
+            If the mapping is not one of value, func, profile or waveform.
+        """
         if params == {"type": cls.bc_type}:
             return cls(None)
         return cls(params)  # type: ignore[arg-type]
@@ -122,7 +168,15 @@ class FieldBoundaryCondition(Params):
 class Dirichlet(FieldBoundaryCondition):
     """A fixed potential [V].
 
-    Without a value the face is an electrode of the case (`Electrode`), which gives its voltage.
+    Parameters
+    ----------
+    value : float, Quantity, str, function, SpaceFunction, Waveform or FaceProfile, optional
+        The potential, in one of the forms of `FieldBoundaryCondition`. Without a value
+        the face is an electrode of the case (`Electrode`), which gives its voltage.
+    unit : str, optional
+        The unit of a plain number or an expression; default V.
+    length_unit : str, optional
+        The unit of ``x``, ``y``, ``z`` in an expression; default m.
     """
 
     bc_type = "dirichlet"
@@ -145,7 +199,17 @@ class Dirichlet(FieldBoundaryCondition):
 
 @dataclass(frozen=True, repr=False)
 class Neumann(FieldBoundaryCondition):
-    """A fixed normal derivative of the potential [V/m]."""
+    """A fixed normal derivative of the potential [V/m].
+
+    Parameters
+    ----------
+    value : float, Quantity, str, function, SpaceFunction, Waveform or FaceProfile, optional
+        The derivative, in one of the forms of `FieldBoundaryCondition`; default 0.
+    unit : str, optional
+        The unit of a plain number or an expression; default V/m.
+    length_unit : str, optional
+        The unit of ``x``, ``y``, ``z`` in an expression; default m.
+    """
 
     bc_type = "neumann"
     default_unit = "V/m"
@@ -232,6 +296,16 @@ class FieldBCs(AxisConditions):
     ::
 
         FieldBCs(x=(Dirichlet(0.0), Dirichlet(5 * u.kV)), y=Periodic())
+
+    Parameters
+    ----------
+    x : condition or pair
+        The condition along x: a `Dirichlet`, `Neumann`, `Periodic` or `Axis` for both
+        faces, or a ``(lower, upper)`` pair of them.
+    y : condition or pair, optional
+        The condition along y.
+    z : condition or pair, optional
+        The condition along z, which needs one along y.
     """
 
     def _condition(self, axis: str, condition: Any) -> Any:
@@ -261,7 +335,25 @@ class FieldBCs(AxisConditions):
             )
 
     def get_bc(self, dir: str, side: str) -> FieldCondition:
-        """Return the condition at the ``side`` (``"min"`` or ``"max"``) of ``dir``."""
+        """Return the condition at the ``side`` (``"min"`` or ``"max"``) of ``dir``.
+
+        Parameters
+        ----------
+        dir : str
+            The axis: ``"x"``, ``"y"`` or ``"z"``.
+        side : str
+            ``"min"`` or ``"max"``.
+
+        Returns
+        -------
+        Dirichlet, Neumann, Periodic or Axis
+            The condition.
+
+        Raises
+        ------
+        ValueError
+            If `dir` has no conditions or `side` is not a side.
+        """
         return super().get_bc(dir, side)
 
     @property
@@ -279,12 +371,34 @@ class FieldBCs(AxisConditions):
 
     @classmethod
     def grounded(cls, ndim: int) -> FieldBCs:
-        """Return 0 V on every face."""
+        """Return 0 V on every face.
+
+        Parameters
+        ----------
+        ndim : int
+            The number of axes.
+
+        Returns
+        -------
+        FieldBCs
+            The conditions.
+        """
         return cls.uniform(ndim, Dirichlet(0.0))
 
     @classmethod
     def periodic(cls, ndim: int) -> FieldBCs:
-        """Return periodic conditions on every axis."""
+        """Return periodic conditions on every axis.
+
+        Parameters
+        ----------
+        ndim : int
+            The number of axes.
+
+        Returns
+        -------
+        FieldBCs
+            The conditions.
+        """
         return cls.uniform(ndim, Periodic())
 
     @property
@@ -398,6 +512,21 @@ class FieldBCs(AxisConditions):
 
             x: {type: dirichlet, min: 0 V, max: 5 kV}
             y: {type: periodic}
+
+        Parameters
+        ----------
+        params : dict
+            The configuration-file form, one mapping per axis.
+
+        Returns
+        -------
+        FieldBCs
+            The conditions.
+
+        Raises
+        ------
+        ValueError
+            If an axis, a key or a type is unknown, or a face is missing or invalid.
         """
         if not isinstance(params, dict):
             raise ValueError(

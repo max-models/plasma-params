@@ -6,7 +6,20 @@ from plasma_params.base import Params
 
 
 def assert_roundtrip(obj: Params) -> None:
-    """Assert that ``obj`` survives ``to_dict`` and ``from_dict`` unchanged, and that a second pass is stable."""
+    """Assert that ``obj`` survives ``to_dict`` and ``from_dict`` unchanged.
+
+    The second ``to_dict`` must also give the same mapping as the first.
+
+    Parameters
+    ----------
+    obj : Params
+        The parameter group to write and read back.
+
+    Raises
+    ------
+    AssertionError
+        If the group or its mapping changes.
+    """
     data = obj.to_dict()
     again = type(obj).from_dict(data)
     assert again == obj, (

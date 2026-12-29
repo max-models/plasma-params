@@ -47,9 +47,19 @@ _FACE_UNITS = {"dirichlet": "V", "neumann": "V/m"}
 class Normalization(Params):
     """Reference scales of a normalized case, in SI units internally.
 
-    Give either ``(number_density, temperature)`` or ``(length, time)``, or both pairs when
-    they are consistent; the other pair is derived. ``temperature`` is ``k_B T`` [J] (an eV or
-    K quantity/string is accepted), ``number_density`` [m^-3], ``length`` [m] and ``time`` [s].
+    Give either ``(number_density, temperature)`` or ``(length, time)``, or both pairs
+    when they are consistent; the other pair is derived.
+
+    Parameters
+    ----------
+    number_density : float or quantity, optional
+        The reference number density [m^-3].
+    temperature : float or quantity, optional
+        The reference temperature ``k_B T`` [J, or eV and K].
+    length : float or quantity, optional
+        The reference length [m], the Debye length.
+    time : float or quantity, optional
+        The reference time [s], the inverse plasma frequency.
     """
 
     number_density: float | None = unit_field("m^-3", None)
@@ -267,33 +277,118 @@ class Normalization(Params):
     # -- conversion of the case groups ------------------------------------------------
 
     def to_si_group(self, name: str, data: dict[str, Any]) -> dict[str, Any]:
-        """Return a normalized mapping of the group ``name`` in SI units."""
+        """Return a normalized mapping of the group ``name`` in SI units.
+
+        Parameters
+        ----------
+        name : str
+            The name of the group, a key of `Case.group_classes`.
+        data : dict
+            The file form; plain numbers are in normalized units, quantities and strings
+            with a unit in SI.
+
+        Returns
+        -------
+        dict
+            A copy with the plain numbers in SI units.
+        """
         return _GROUP_MAPPERS.get(name, lambda value, _norm, _to_si: value)(
             data, self, True
         )
 
     def to_si_species(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Return a normalized mapping of one species in SI units."""
+        """Return a normalized mapping of one species in SI units.
+
+        Parameters
+        ----------
+        data : dict
+            The file form; plain numbers are in normalized units, quantities and strings
+            with a unit in SI.
+
+        Returns
+        -------
+        dict
+            A copy with the plain numbers in SI units.
+        """
         return _map_species(data, self, True)
 
     def to_si_background(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Return a normalized mapping of one background gas in SI units."""
+        """Return a normalized mapping of one background gas in SI units.
+
+        Parameters
+        ----------
+        data : dict
+            The file form; plain numbers are in normalized units, quantities and strings
+            with a unit in SI.
+
+        Returns
+        -------
+        dict
+            A copy with the plain numbers in SI units.
+        """
         return _map_background(data, self, True)
 
     def to_si_source(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Return a normalized mapping of one particle source in SI units."""
+        """Return a normalized mapping of one particle source in SI units.
+
+        Parameters
+        ----------
+        data : dict
+            The file form; plain numbers are in normalized units, quantities and strings
+            with a unit in SI.
+
+        Returns
+        -------
+        dict
+            A copy with the plain numbers in SI units.
+        """
         return _map_source(data, self, True)
 
     def to_si_object(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Return a normalized mapping of one object in the domain in SI units."""
+        """Return a normalized mapping of one object in the domain in SI units.
+
+        Parameters
+        ----------
+        data : dict
+            The file form; plain numbers are in normalized units, quantities and strings
+            with a unit in SI.
+
+        Returns
+        -------
+        dict
+            A copy with the plain numbers in SI units.
+        """
         return _map_object(data, self, True)
 
     def to_si_electrode(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Return a normalized mapping of one electrode in SI units."""
+        """Return a normalized mapping of one electrode in SI units.
+
+        Parameters
+        ----------
+        data : dict
+            The file form; plain numbers are in normalized units, quantities and strings
+            with a unit in SI.
+
+        Returns
+        -------
+        dict
+            A copy with the plain numbers in SI units.
+        """
         return _map_electrode(data, self, True)
 
     def from_si_case(self, params: dict[str, Any]) -> dict[str, Any]:
-        """Return the SI file form ``params`` written in normalized units."""
+        """Return the SI file form ``params`` written in normalized units.
+
+        Parameters
+        ----------
+        params : dict
+            The file form of a case in SI units.
+
+        Returns
+        -------
+        dict
+            A copy with the physical groups in normalized units.
+        """
         out = dict(params)
         for name, mapper in _GROUP_MAPPERS.items():
             if isinstance(out.get(name), dict):

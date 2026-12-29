@@ -55,10 +55,21 @@ def _sets_temperature(loading: InitialLoading) -> bool:
 class Source(Params):
     """Base of the particle sources; ``type`` selects the kind in a mapping.
 
-    ``species`` is the name of a species of the case. ``loading`` is the velocity distribution
-    of the new particles (an `InitialLoading` with its drift, temperatures or distribution) and
-    ``temperature`` [J, or eV and K] the temperature where the distribution has none; without
-    them the species' own are used (`distribution_over`).
+    The subclasses are `VolumeSource` and `SurfaceSource`.
+
+    Attributes
+    ----------
+    kind : str
+        The ``type`` of the source in the file form.
+    strength : tuple of str
+        The name of the field that gives the strength, and its unit.
+    species : str
+        The name of a species of the case.
+    loading : InitialLoading or None
+        The velocity distribution of the new particles; ``None`` for that of the species
+        (`distribution_over`).
+    temperature : float or None
+        The temperature [J] where the distribution has none.
     """
 
     kind: ClassVar[str] = ""
@@ -126,9 +137,24 @@ class Source(Params):
     def distribution_over(self, species: Species) -> tuple[Distribution, float]:
         """Return the velocity distribution of the new particles of ``species``.
 
-        With it comes the temperature [J] that the distribution takes where it has none of its
-        own, the ``temperature`` of `Distribution.component_temperatures`. A ``temperature`` of
-        the source that the species' own distribution would not use raises ``ValueError``.
+        Parameters
+        ----------
+        species : Species
+            The species of the source.
+
+        Returns
+        -------
+        distribution : Distribution
+            The velocity distribution.
+        temperature : float
+            The temperature [J] that the distribution takes where it has none of its
+            own, the ``temperature`` of `Distribution.component_temperatures`.
+
+        Raises
+        ------
+        ValueError
+            If `species` is another species, or the source has a ``temperature`` that
+            the species' own distribution would not use.
         """
         if species.name != self.species:
             raise ValueError(f"{self._who}: got the species {species.name!r}")
@@ -145,7 +171,18 @@ class Source(Params):
         return loading.distribution, self.temperature
 
     def problems(self, domain: Domain) -> list[str]:
-        """Return why the source does not fit in ``domain``, as sentences."""
+        """Return why the source does not fit in ``domain``, as sentences.
+
+        Parameters
+        ----------
+        domain : Domain
+            The domain of the case.
+
+        Returns
+        -------
+        list of str
+            The reasons; empty if the source fits.
+        """
         raise NotImplementedError
 
     def _extent(self, domain: Domain, radial_axis: int | None) -> float:
@@ -159,6 +196,24 @@ class Source(Params):
         is not there in 1D and 2D. In a cylindrical domain ``radial_axis`` is the axis that is r
         (`Case.radial_axis`), and the full turn about it is included: per second for r and z,
         per second and per metre of the length for r alone.
+
+        Parameters
+        ----------
+        domain : Domain
+            The domain of the case.
+        radial_axis : int, optional
+            The index of the axis that is r, needed in a cylindrical domain only.
+
+        Returns
+        -------
+        float
+            The rate.
+
+        Raises
+        ------
+        ValueError
+            If the source does not fit in `domain`, its volume or area cannot be
+            computed, or the rate is out of range.
         """
         problems = self.problems(domain)
         if problems:
@@ -194,7 +249,23 @@ class Source(Params):
 
     @classmethod
     def from_dict(cls, params: dict[str, Any]) -> Source:
-        """Read the form of :meth:`to_dict`; ``type`` selects the kind."""
+        """Read the form of :meth:`to_dict`; ``type`` selects the kind.
+
+        Parameters
+        ----------
+        params : dict
+            The configuration-file form.
+
+        Returns
+        -------
+        Source
+            A `VolumeSource` or a `SurfaceSource`.
+
+        Raises
+        ------
+        ValueError
+            If the type or a key is unknown or a value is refused.
+        """
         data = dict(params)
         kind = data.pop("type", cls.kind or None)
         if not isinstance(kind, str) or kind not in _SOURCES:
@@ -271,9 +342,21 @@ class Source(Params):
 class VolumeSource(Source):
     """A source of particles spread evenly over a box.
 
-    ``rate_density`` [m^-3 s^-1] is the number of particles of ``species`` added per volume and
-    time, the same everywhere in ``region`` (a `LoadingRegion`, by default the whole domain).
-    ``loading`` and ``temperature`` give their velocities, by default those of the species.
+    Parameters
+    ----------
+    species : str
+        The name of a species of the case.
+    rate_density : float or quantity
+        The number of particles added per volume and time [m^-3 s^-1], the same
+        everywhere in `region`; required.
+    region : LoadingRegion or dict, optional
+        The box; by default the whole domain.
+    loading : InitialLoading or dict, optional
+        The velocity distribution of the new particles (its drift, temperatures or
+        distribution); by default that of the species.
+    temperature : float or quantity, optional
+        The temperature [J, or eV and K] where the distribution has none; by default
+        that of the species.
     """
 
     kind: ClassVar[str] = "volume"
@@ -305,7 +388,18 @@ class VolumeSource(Source):
                 )
 
     def problems(self, domain: Domain) -> list[str]:
-        """Return the axes along which the region leaves ``domain``."""
+        """Return the axes along which the region leaves ``domain``.
+
+        Parameters
+        ----------
+        domain : Domain
+            The domain of the case.
+
+        Returns
+        -------
+        list of str
+            One sentence, or empty if the region fits.
+        """
         try:
             lower, upper = domain.region_bounds(self.region)
         except ValueError as error:
@@ -344,9 +438,21 @@ class VolumeSource(Source):
 class SurfaceSource(Source):
     """A source of particles that enter the domain through one of its faces.
 
-    ``flux`` [m^-2 s^-1] is the number of particles of ``species`` that enter per area and time,
-    the same everywhere on ``face`` (axis and side, such as ``"x/min"``). ``loading`` and
-    ``temperature`` give their velocities, by default those of the species.
+    Parameters
+    ----------
+    species : str
+        The name of a species of the case.
+    face : str
+        The face, axis and side, such as ``"x/min"``; required.
+    flux : float or quantity
+        The number of particles that enter per area and time [m^-2 s^-1], the same
+        everywhere on `face`; required.
+    loading : InitialLoading or dict, optional
+        The velocity distribution of the new particles (its drift, temperatures or
+        distribution); by default that of the species.
+    temperature : float or quantity, optional
+        The temperature [J, or eV and K] where the distribution has none; by default
+        that of the species.
     """
 
     kind: ClassVar[str] = "surface"
@@ -376,7 +482,18 @@ class SurfaceSource(Source):
         return self.face.split("/")[1]
 
     def problems(self, domain: Domain) -> list[str]:
-        """Return the axis of the face when ``domain`` does not have it."""
+        """Return the axis of the face when ``domain`` does not have it.
+
+        Parameters
+        ----------
+        domain : Domain
+            The domain of the case.
+
+        Returns
+        -------
+        list of str
+            One sentence, or empty if the domain has the axis.
+        """
         if self.axis in domain.axes:
             return []
         return [

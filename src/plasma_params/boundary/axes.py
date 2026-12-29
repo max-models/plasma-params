@@ -11,7 +11,25 @@ from plasma_params.boundary.values import AXES, SIDES
 
 
 def face_pair(axis: str, faces: object) -> tuple[Any, Any]:
-    """Return (lower, upper) from one condition for both faces or a pair."""
+    """Return (lower, upper) from one condition for both faces or a pair.
+
+    Parameters
+    ----------
+    axis : str
+        The name of the axis, for the message.
+    faces : object
+        One condition for both faces, or a ``(lower, upper)`` pair.
+
+    Returns
+    -------
+    tuple
+        The lower and the upper condition.
+
+    Raises
+    ------
+    ValueError
+        If a sequence does not have two entries.
+    """
     if isinstance(faces, (tuple, list)):
         if len(faces) != 2:
             raise ValueError(
@@ -25,8 +43,17 @@ def face_pair(axis: str, faces: object) -> tuple[Any, Any]:
 class AxisConditions(Params):
     """A condition on the lower and the upper face of each axis, x, then y, then z.
 
-    Each of ``x``, ``y``, ``z`` is one condition for both faces or a ``(lower, upper)`` pair;
-    it is stored as the pair. An axis without conditions is ``None``; ``z`` needs ``y``.
+    Each axis takes one condition for both faces or a ``(lower, upper)`` pair, and is
+    stored as the pair.
+
+    Parameters
+    ----------
+    x : object
+        The conditions along x.
+    y : object, optional
+        The conditions along y; ``None`` for an axis without conditions.
+    z : object, optional
+        The conditions along z, which need those along y.
     """
 
     x: Any
@@ -60,21 +87,75 @@ class AxisConditions(Params):
         return len(self.axes)
 
     def pair(self, dir: str) -> tuple[Any, Any]:
-        """Return the (lower, upper) conditions of ``dir``."""
+        """Return the (lower, upper) conditions of ``dir``.
+
+        Parameters
+        ----------
+        dir : str
+            The axis: ``"x"``, ``"y"`` or ``"z"``.
+
+        Returns
+        -------
+        tuple
+            The lower and the upper condition.
+
+        Raises
+        ------
+        ValueError
+            If there are no conditions along `dir`.
+        """
         faces = getattr(self, dir, None) if dir in AXES else None
         if faces is None:
             raise ValueError(f"no boundary conditions along {dir!r}")
         return faces
 
     def get_bc(self, dir: str, side: str) -> Any:
-        """Return the condition at the ``side`` (``"min"`` or ``"max"``) of ``dir``."""
+        """Return the condition at the ``side`` (``"min"`` or ``"max"``) of ``dir``.
+
+        Parameters
+        ----------
+        dir : str
+            The axis: ``"x"``, ``"y"`` or ``"z"``.
+        side : str
+            ``"min"`` or ``"max"``.
+
+        Returns
+        -------
+        object
+            The condition.
+
+        Raises
+        ------
+        ValueError
+            If `dir` has no conditions or `side` is not a side.
+        """
         faces = self.pair(dir)
         if side not in SIDES:
             raise ValueError(f"a face is 'min' or 'max', got {side!r}")
         return faces[SIDES.index(side)]
 
     def with_face(self, dir: str, side: str, condition: object) -> Any:
-        """Return a copy with ``condition`` at the ``side`` of ``dir``."""
+        """Return a copy with ``condition`` at the ``side`` of ``dir``.
+
+        Parameters
+        ----------
+        dir : str
+            The axis: ``"x"``, ``"y"`` or ``"z"``.
+        side : str
+            ``"min"`` or ``"max"``.
+        condition : object
+            The new condition.
+
+        Returns
+        -------
+        AxisConditions
+            The copy, of the same class.
+
+        Raises
+        ------
+        ValueError
+            If there are no conditions along `dir` or `side` is not a side.
+        """
         self.get_bc(dir, side)
         faces = list(self.pair(dir))
         faces[SIDES.index(side)] = condition
@@ -82,7 +163,22 @@ class AxisConditions(Params):
 
     @classmethod
     def uniform(cls, ndim: int, lower: Any, upper: Any = None) -> Any:
-        """Return ``lower`` on every lower face and ``upper`` (default: ``lower``)."""
+        """Return ``lower`` on every lower face and ``upper`` (default: ``lower``).
+
+        Parameters
+        ----------
+        ndim : int
+            The number of axes.
+        lower : object
+            The condition of every lower face.
+        upper : object, optional
+            The condition of every upper face; by default `lower`.
+
+        Returns
+        -------
+        AxisConditions
+            The conditions, of the class it is called on.
+        """
         upper = lower if upper is None else upper
         return cls(*[(lower, upper)] * ndim)
 

@@ -69,14 +69,36 @@ class Waveform:
         return True
 
     def evaluate(self, t: Array | float | None = None) -> Any:
-        """Return the value [SI] at ``t`` [s]; ``None`` evaluates at 0 s."""
+        """Return the value [SI] at ``t`` [s]; ``None`` evaluates at 0 s.
+
+        Parameters
+        ----------
+        t : float or array, optional
+            The time [s]; ``None`` is 0 s.
+
+        Returns
+        -------
+        float or array
+            The value, shaped like `t`.
+        """
         raise NotImplementedError
 
     def _scaled(self, factor: float) -> Waveform:
         raise NotImplementedError
 
     def scaled(self, factor: float) -> Waveform:
-        """Return the waveform with its amplitude/level fields converted by ``factor``."""
+        """Return the waveform with its amplitude/level fields converted by ``factor``.
+
+        Parameters
+        ----------
+        factor : float
+            The factor from the unit of the levels to the new one.
+
+        Returns
+        -------
+        Waveform
+            The converted waveform, or this one if `factor` is 1.
+        """
         if factor == 1.0:
             return self
         return self._scaled(factor)
@@ -91,7 +113,25 @@ class Waveform:
 
     @classmethod
     def from_dict(cls, params: ConfigDict) -> Waveform:
-        """Read a waveform mapping; ``kind`` selects the waveform."""
+        """Read a waveform mapping; ``kind`` selects the waveform.
+
+        Parameters
+        ----------
+        params : dict
+            The parameters and the ``kind``, which a subclass does not need.
+
+        Returns
+        -------
+        Waveform
+            The waveform of that kind.
+
+        Raises
+        ------
+        TypeError
+            If `params` is not a mapping or a parameter is not a number.
+        ValueError
+            If the kind or a parameter is unknown, missing or invalid.
+        """
         if not isinstance(params, dict):
             raise TypeError(f"a waveform is a mapping, got {params!r}")
         if cls is Waveform:
@@ -142,7 +182,13 @@ class Waveform:
 
 @dataclass(frozen=True)
 class DC(Waveform):
-    """A constant level (in the unit of the condition); it does not depend on time."""
+    """A constant level (in the unit of the condition); it does not depend on time.
+
+    Parameters
+    ----------
+    level : float
+        The level.
+    """
 
     level: float
     kind: ClassVar[str] = "dc"
@@ -157,7 +203,18 @@ class DC(Waveform):
         return False
 
     def evaluate(self, t: Array | float | None = None) -> Any:
-        """Return the level at every point of ``t``."""
+        """Return the level at every point of ``t``.
+
+        Parameters
+        ----------
+        t : float or array, optional
+            The time [s]; ``None`` is 0 s.
+
+        Returns
+        -------
+        float or array
+            The value, shaped like `t`.
+        """
         time = _as_time(t)
         return _result(np.full(time.shape, self.level, dtype=float), time.shape == ())
 
@@ -171,7 +228,17 @@ class DC(Waveform):
 
 @dataclass(frozen=True)
 class RF(Waveform):
-    """A sinusoidal drive ``amplitude * sin(2 pi frequency t + phase)``."""
+    """A sinusoidal drive ``amplitude * sin(2 pi frequency t + phase)``.
+
+    Parameters
+    ----------
+    amplitude : float
+        The amplitude, in the unit of the condition.
+    frequency : float
+        The frequency [Hz], > 0.
+    phase : float, optional
+        The phase [rad]; default 0.
+    """
 
     amplitude: float
     frequency: float
@@ -185,7 +252,18 @@ class RF(Waveform):
         object.__setattr__(self, "phase", _number(self.phase, "phase"))
 
     def evaluate(self, t: Array | float | None = None) -> Any:
-        """Return the RF value [SI] at ``t`` [s]."""
+        """Return the RF value [SI] at ``t`` [s].
+
+        Parameters
+        ----------
+        t : float or array, optional
+            The time [s]; ``None`` is 0 s.
+
+        Returns
+        -------
+        float or array
+            The value, shaped like `t`.
+        """
         time = _as_time(t)
         with np.errstate(invalid="ignore", over="ignore"):
             values = self.amplitude * np.sin(
@@ -211,7 +289,19 @@ class RF(Waveform):
 
 @dataclass(frozen=True)
 class DCRF(Waveform):
-    """A DC level plus an RF drive ``level + amplitude * sin(2 pi frequency t + phase)``."""
+    """A DC level plus an RF drive ``level + amplitude * sin(2 pi frequency t + phase)``.
+
+    Parameters
+    ----------
+    level : float
+        The DC level, in the unit of the condition.
+    amplitude : float
+        The amplitude, in the unit of the condition.
+    frequency : float
+        The frequency [Hz], > 0.
+    phase : float, optional
+        The phase [rad]; default 0.
+    """
 
     level: float
     amplitude: float
@@ -227,7 +317,18 @@ class DCRF(Waveform):
         object.__setattr__(self, "phase", _number(self.phase, "phase"))
 
     def evaluate(self, t: Array | float | None = None) -> Any:
-        """Return the DC + RF value [SI] at ``t`` [s]."""
+        """Return the DC + RF value [SI] at ``t`` [s].
+
+        Parameters
+        ----------
+        t : float or array, optional
+            The time [s]; ``None`` is 0 s.
+
+        Returns
+        -------
+        float or array
+            The value, shaped like `t`.
+        """
         time = _as_time(t)
         with np.errstate(invalid="ignore", over="ignore"):
             values = self.level + self.amplitude * np.sin(
@@ -303,7 +404,14 @@ def _components_from_dict(components: ConfigValue) -> list[RF]:
 
 @dataclass(frozen=True)
 class MultiFrequency(Waveform):
-    """A sum of RF drives, one per component."""
+    """A sum of RF drives, one per component.
+
+    Parameters
+    ----------
+    components : sequence of RF or dict
+        The drives, at least one: `RF` waveforms or mappings of their amplitude,
+        frequency and phase.
+    """
 
     components: Sequence[RF | ConfigDict]
     kind: ClassVar[str] = "multi_frequency"
@@ -319,7 +427,18 @@ class MultiFrequency(Waveform):
         return cast("tuple[RF, ...]", self.components)
 
     def evaluate(self, t: Array | float | None = None) -> Any:
-        """Return the sum of the components [SI] at ``t`` [s]."""
+        """Return the sum of the components [SI] at ``t`` [s].
+
+        Parameters
+        ----------
+        t : float or array, optional
+            The time [s]; ``None`` is 0 s.
+
+        Returns
+        -------
+        float or array
+            The value, shaped like `t`.
+        """
         time = _as_time(t)
         values = np.zeros(time.shape, dtype=float)
         with np.errstate(invalid="ignore", over="ignore"):
@@ -345,7 +464,17 @@ class MultiFrequency(Waveform):
 
 @dataclass(frozen=True)
 class Pulse(Waveform):
-    """A rectangular pulse: ``amplitude`` on the half-open interval ``[t_start, t_end)``, else 0."""
+    """A rectangular pulse: ``amplitude`` on the half-open interval ``[t_start, t_end)``, else 0.
+
+    Parameters
+    ----------
+    amplitude : float
+        The value during the pulse, in the unit of the condition.
+    t_start : float
+        The start of the pulse [s].
+    t_end : float
+        The end of the pulse [s], after `t_start`.
+    """
 
     amplitude: float
     t_start: float
@@ -363,7 +492,18 @@ class Pulse(Waveform):
             )
 
     def evaluate(self, t: Array | float | None = None) -> Any:
-        """Return the pulse value [SI] at ``t`` [s]."""
+        """Return the pulse value [SI] at ``t`` [s].
+
+        Parameters
+        ----------
+        t : float or array, optional
+            The time [s]; ``None`` is 0 s.
+
+        Returns
+        -------
+        float or array
+            The value, shaped like `t`.
+        """
         time = _as_time(t)
         with np.errstate(invalid="ignore"):
             values = np.where(
@@ -393,6 +533,17 @@ class Ramp(Waveform):
     """A linear ramp from ``start`` at ``t_start`` to ``end`` at ``t_end``.
 
     It holds ``start`` before ``t_start`` and ``end`` after ``t_end``.
+
+    Parameters
+    ----------
+    start : float
+        The value up to `t_start`, in the unit of the condition.
+    end : float
+        The value from `t_end` on, in the unit of the condition.
+    t_start : float
+        The start of the ramp [s].
+    t_end : float
+        The end of the ramp [s], after `t_start`.
     """
 
     start: float
@@ -413,7 +564,18 @@ class Ramp(Waveform):
             )
 
     def evaluate(self, t: Array | float | None = None) -> Any:
-        """Return the ramp value [SI] at ``t`` [s]."""
+        """Return the ramp value [SI] at ``t`` [s].
+
+        Parameters
+        ----------
+        t : float or array, optional
+            The time [s]; ``None`` is 0 s.
+
+        Returns
+        -------
+        float or array
+            The value, shaped like `t`.
+        """
         time = _as_time(t)
         with np.errstate(invalid="ignore", over="ignore"):
             linear = self.start + (self.end - self.start) * (

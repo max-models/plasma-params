@@ -46,7 +46,24 @@ def _check(args: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the command line with ``argv`` (default: ``sys.argv[1:]``)."""
+    """Run the command line.
+
+    Parameters
+    ----------
+    argv : sequence of str, optional
+        The arguments; by default ``sys.argv[1:]``.
+
+    Returns
+    -------
+    int
+        The exit code: 0 without failures, 1 when a criterion fails or the code lacks a
+        feature, 2 for an invalid case file or option.
+
+    Raises
+    ------
+    SystemExit
+        If the arguments cannot be parsed.
+    """
     parser = argparse.ArgumentParser(
         prog="python -m plasma_params",
         description="Plasma-params tools: check a case file.",

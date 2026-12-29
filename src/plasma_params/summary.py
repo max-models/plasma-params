@@ -46,7 +46,23 @@ MARGIN_COLUMNS = (
 
 @dataclass(frozen=True)
 class ScaleRow:
-    """The derived scales of one species, in SI units; absent values are ``None``, unknown nan."""
+    """The derived scales of one species, in SI units; absent values are ``None``, unknown nan.
+
+    Parameters
+    ----------
+    species : str
+        The name of the species.
+    thermal_speed : float
+        The thermal speed [m/s].
+    debye_length : float
+        The Debye length [m].
+    plasma_frequency : float
+        The plasma frequency [rad/s].
+    cyclotron_frequency : float or None
+        The cyclotron frequency [rad/s].
+    gyroradius : float or None
+        The gyroradius at the thermal speed [m].
+    """
 
     species: str
     thermal_speed: float
@@ -95,11 +111,19 @@ def _html_table(headers: list[str], rows: list[list[str]]) -> str:
 class CaseSummary:
     """The scales, resolution margins and capability problems of a case.
 
-    ``scales`` holds one `ScaleRow` per species, ``total_debye_length`` the combined Debye
-    length [m] (``None`` without a contributing species), ``margins`` every criterion of
-    `plasma_params.scales.resolution_report`, and ``capability_problems`` the problems of
-    the checked `Capabilities` (``None`` when no code was checked; empty when it fully
-    supports the case).
+    Parameters
+    ----------
+    scales : tuple of ScaleRow, optional
+        The scales, one row per species.
+    total_debye_length : float, optional
+        The combined Debye length [m]; ``None`` without a contributing species.
+    margins : tuple of ResolutionResult, optional
+        Every criterion of `plasma_params.scales.resolution_report`.
+    capability_problems : tuple of str, optional
+        The problems of the checked `Capabilities`: ``None`` when no code was checked,
+        empty when it fully supports the case.
+    code : str, optional
+        The name of the checked code.
     """
 
     scales: tuple[ScaleRow, ...] = ()
@@ -285,14 +309,45 @@ def summarize(
 ) -> CaseSummary:
     """Return the `CaseSummary` of ``case``.
 
-    ``code`` is a `Capabilities` profile or its name (`capabilities_for`); without one
-    the summary leaves capability problems out. ``dx`` [m] and ``dt`` [s] are numbers,
-    unit strings or a sequence of numbers; ``dx`` defaults to the node spacing of a
-    `UniformGrid` domain and ``dt`` to the timing's. When either is unavailable, the
-    margins are empty. ``magnetic_field`` [T], by default the largest ``|B|`` of the case's
-    ``external_field``, adds the cyclotron frequency and gyroradius scales and those
-    resolution criteria (nan for a field that is not known here); ``options`` go to
-    `plasma_params.scales.resolution_report` (limits, ``warning_fraction``).
+    When ``dx`` or ``dt`` is neither given nor known from the case, the margins are
+    empty.
+
+    Parameters
+    ----------
+    case : Case
+        The case.
+    code : Capabilities or str, optional
+        The code to check, a profile or its name (`capabilities_for`); without one the
+        summary leaves capability problems out.
+    dx : float, str or sequence, optional
+        The grid spacing [m], also with a unit; by default the node spacing of a
+        `UniformGrid` domain.
+    dt : float or str, optional
+        The time step [s], also with a unit; by default the timing's.
+    magnetic_field : float or str, optional
+        The magnetic field [T], also with a unit, which adds the cyclotron frequency,
+        the gyroradius and their criteria (nan for a field that is not known here). By
+        default the largest ``|B|`` of the case's ``external_field``.
+    electromagnetic : bool, optional
+        Add the Courant condition of light.
+    radial_axis : int, optional
+        The index of the radial axis of a cylindrical domain; by default that of an
+        `Axis` face.
+    **options : object
+        Further arguments of `plasma_params.scales.resolution_report` (limits,
+        ``warning_fraction``).
+
+    Returns
+    -------
+    CaseSummary
+        The summary.
+
+    Raises
+    ------
+    ValueError
+        If `code` is not known or a number is out of its range.
+    TypeError
+        If `code` is neither a profile nor a name.
     """
     profile: Capabilities | None
     if isinstance(code, str):
