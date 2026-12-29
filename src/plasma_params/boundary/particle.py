@@ -110,7 +110,7 @@ class ParticleBCs(AxisConditions):
         Raises
         ------
         ValueError
-            If there is no such face or it has no axis conditions.
+            If `dir` has no conditions or `side` is not a side.
         """
         return super().get_bc(dir, side)
 

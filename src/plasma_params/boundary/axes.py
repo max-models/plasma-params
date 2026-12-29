@@ -127,7 +127,7 @@ class AxisConditions(Params):
         Raises
         ------
         ValueError
-            If there is no such face or it has no axis conditions.
+            If `dir` has no conditions or `side` is not a side.
         """
         faces = self.pair(dir)
         if side not in SIDES:

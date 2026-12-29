@@ -99,8 +99,7 @@ def unit_metadata(unit: str, *, array: bool = False) -> dict[str, Any]:
     The form for a field without a default, which type checkers read as a
     required field (they read any other call as a default)::
 
-    ``array=True`` keeps arrays as arrays (:func:`to_array`) instead of
-    turning them into tuples (:func:`to_unit`).
+        density: float = dataclasses.field(metadata=unit_metadata("m^-3"))
 
     Parameters
     ----------

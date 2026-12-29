@@ -1226,6 +1226,11 @@ class Tabulated(Distribution):
         -------
         tuple of float
             The temperatures [J], one per component.
+
+        Raises
+        ------
+        ValueError
+            If the integral of the table is 0.
         """
         _, mean_square = self._positive_integrals()
         value = mass * mean_square / 3.0
@@ -1252,6 +1257,11 @@ class Tabulated(Distribution):
         -------
         tuple of float
             The thermal speeds [m/s], one per component.
+
+        Raises
+        ------
+        ValueError
+            If the integral of the table is 0.
         """
         _, mean_square = self._positive_integrals()
         value = math.sqrt(mean_square / 3.0)
@@ -1273,6 +1283,11 @@ class Tabulated(Distribution):
         -------
         float
             The temperature [J].
+
+        Raises
+        ------
+        ValueError
+            If the integral of the table is 0.
         """
         _, mean_square = self._positive_integrals()
         return mass * mean_square / 3.0

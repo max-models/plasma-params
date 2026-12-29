@@ -61,11 +61,12 @@ class Timing(Params):
     Parameters
     ----------
     dt : float or quantity, optional
-        The time step [s]; computed as ``duration / num_steps``.
+        The time step [s]; when not given, ``duration / num_steps``.
     t_end : float or quantity, optional
-        The end time [s]; computed as ``t_start + num_steps * dt``.
+        The end time [s]; when not given,
+        ``t_start + num_steps * dt``.
     num_steps : int, optional
-        The number of steps; computed as ``ceil(duration / dt)``, so the last step
+        The number of steps; when not given, ``ceil(duration / dt)``, so the last step
         reaches or passes `t_end`.
     t_start : float or quantity, optional
         The start time [s]; default 0, later for a restart.
