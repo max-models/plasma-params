@@ -7,22 +7,8 @@ A distribution describes the shape of the marker velocities; its moments are
 * ``temperatures``: the kinetic temperature per velocity component [J],
 * ``thermal_speeds``: ``sqrt(T / m)`` per component [m/s].
 
-Constructor fields (velocities in m/s, temperatures in J or with a unit such as "2 eV", angles
-in radians):
-
-* `Maxwellian(drift=(), temperatures=None)`: the default. ``drift`` and per-component
-  ``temperatures`` describe the gas; ``None`` temperatures take the species temperature.
-* `Kappa(kappa, drift=(), temperatures=None)`: a kappa distribution with ``kappa > 3/2``;
-  ``kappa`` sets the tail, ``temperatures`` the effective temperature (the same moments as a
-  Maxwellian at that temperature).
-* `Beam(spread, drift=())`: a drifting distribution with a positive Gaussian ``spread`` [m/s]
-  per component (its temperature is ``m spread^2``).
-* `LossCone(temperature, loss_angle, drift=())`: a Maxwellian with the pitch angles inside the
-  loss cone of half-angle ``loss_angle`` [rad] (``0 < loss_angle < pi/2``) empty, symmetric
-  around the parallel direction (the last velocity component holds the magnetic field).
-* `Tabulated(knots, values, drift=())`: a speed distribution tabulated at ``knots`` [m/s], at
-  least two strictly increasing non-negative knots with finite non-negative ``values``;
-  linear between the knots and zero outside. Its moments integrate the table.
+The shapes are `Maxwellian` (the default), `Kappa`, `Beam`, `LossCone` and `Tabulated`. Their
+velocities are in m/s, temperatures in J or with a unit such as "2 eV", angles in radians.
 
 Each ``evaluate(v, mass=1.0, temperature=None)`` returns the 3D speed probability density
 [1/(m/s)] at speed ``v`` [m/s] (scalar or array); ``mass`` [kg] converts temperatures to
@@ -235,7 +221,23 @@ def _loss_cone_drifting_speed_pdf(
 
 @dataclass(frozen=True)
 class Moments:
-    """The moments of a velocity distribution: density, drift, temperature, thermal speed."""
+    """The moments of a velocity distribution: density, drift, temperature, thermal speed.
+
+    Parameters
+    ----------
+    density : float
+        The integral of the speed PDF (1 for the analytic shapes).
+    drift : tuple of float
+        The mean velocity of each component [m/s].
+    temperature : float
+        The mean temperature of the components [J].
+    thermal_speed : float
+        ``sqrt(T / m)`` of `temperature` [m/s].
+    temperatures : tuple of float
+        The temperature of each component [J].
+    thermal_speeds : tuple of float
+        The thermal speed of each component [m/s].
+    """
 
     density: float
     drift: tuple[float, ...]
@@ -246,14 +248,42 @@ class Moments:
 
 
 class Distribution(Params):
-    """Base of the velocity distributions; see the module docstring for the fields."""
+    """Base of the velocity distributions.
+
+    The subclasses are `Maxwellian`, `Kappa`, `Beam`, `LossCone` and `Tabulated`.
+
+    Attributes
+    ----------
+    kind : str
+        The name of the distribution in the file form.
+    drift : tuple of float
+        The mean velocity [m/s], one value per component.
+    """
 
     kind: ClassVar[str] = ""
     drift: tuple[float, ...]
 
     @classmethod
     def from_dict(cls, params: ConfigDict) -> Distribution:
-        """Read a distribution mapping; ``kind`` selects the distribution."""
+        """Read a distribution mapping; ``kind`` selects the distribution.
+
+        Parameters
+        ----------
+        params : dict
+            The fields and the ``kind``, which a subclass does not need.
+
+        Returns
+        -------
+        Distribution
+            The distribution of that kind.
+
+        Raises
+        ------
+        TypeError
+            If `params` is not a mapping.
+        ValueError
+            If the kind or a field is unknown, missing or invalid.
+        """
         if not isinstance(params, dict):
             raise TypeError(f"a distribution is a mapping, got {params!r}")
         if cls is Distribution:
@@ -308,7 +338,25 @@ class Distribution(Params):
 
     @classmethod
     def from_value(cls, value: Any) -> Distribution:
-        """Return ``value`` as a distribution: a mapping, an instance or ``None``."""
+        """Return ``value`` as a distribution: a mapping, an instance or ``None``.
+
+        Parameters
+        ----------
+        value : Distribution, dict or None
+            The distribution or its mapping.
+
+        Returns
+        -------
+        Distribution
+            The distribution; a `Maxwellian` for ``None``.
+
+        Raises
+        ------
+        TypeError
+            If `value` is none of these.
+        ValueError
+            If the mapping is invalid.
+        """
         if value is None:
             return Maxwellian()
         if isinstance(value, Distribution):
@@ -325,7 +373,23 @@ class Distribution(Params):
         return 1.0
 
     def drift_of(self, nvel: int) -> tuple[float, ...]:
-        """Return the drift with one value per velocity component."""
+        """Return the drift with one value per velocity component.
+
+        Parameters
+        ----------
+        nvel : int
+            The number of velocity components.
+
+        Returns
+        -------
+        tuple of float
+            The drift [m/s], padded with zeros.
+
+        Raises
+        ------
+        ValueError
+            If the drift has more than `nvel` components.
+        """
         if len(self.drift) > nvel:
             raise ValueError(f"drift has {len(self.drift)} components, nvel = {nvel}")
         return self.drift + (0.0,) * (nvel - len(self.drift))
@@ -343,7 +407,28 @@ class Distribution(Params):
         mass: float = 1.0,
         temperature: float | None = None,
     ) -> tuple[float, ...]:
-        """Return the kinetic temperature [J] of each velocity component."""
+        """Return the kinetic temperature [J] of each velocity component.
+
+        Parameters
+        ----------
+        nvel : int
+            The number of velocity components.
+        mass : float, optional
+            The mass of a particle [kg]; default 1.
+        temperature : float, optional
+            The temperature [J] of a distribution without its own.
+
+        Returns
+        -------
+        tuple of float
+            The temperatures, one per component.
+
+        Raises
+        ------
+        ValueError
+            If the distribution has another number of temperatures than `nvel`, or none
+            and there is no `temperature`.
+        """
         raise NotImplementedError
 
     def thermal_speeds(
@@ -352,7 +437,22 @@ class Distribution(Params):
         mass: float = 1.0,
         temperature: float | None = None,
     ) -> tuple[float, ...]:
-        """Return ``sqrt(T / m)`` [m/s] of each velocity component."""
+        """Return ``sqrt(T / m)`` [m/s] of each velocity component.
+
+        Parameters
+        ----------
+        nvel : int
+            The number of velocity components.
+        mass : float, optional
+            The mass of a particle [kg]; default 1.
+        temperature : float, optional
+            The temperature [J] of a distribution without its own.
+
+        Returns
+        -------
+        tuple of float
+            The thermal speeds, one per component.
+        """
         return tuple(
             math.sqrt(t / mass)
             for t in self.component_temperatures(nvel, mass, temperature)
@@ -364,7 +464,27 @@ class Distribution(Params):
         mass: float = 1.0,
         temperature: float | None = None,
     ) -> Any:
-        """Return the 3D speed PDF [1/(m/s)] at speed ``v`` [m/s]."""
+        """Return the 3D speed PDF [1/(m/s)] at speed ``v`` [m/s].
+
+        Parameters
+        ----------
+        v : float or array, optional
+            The speed [m/s]; ``None`` is 0.
+        mass : float, optional
+            The mass of a particle [kg]; default 1.
+        temperature : float, optional
+            The temperature [J] of a distribution without its own.
+
+        Returns
+        -------
+        float or array
+            The probability density, shaped like `v`.
+
+        Raises
+        ------
+        ValueError
+            If the temperature is 0, or there is none.
+        """
         raise NotImplementedError
 
     def moments(
@@ -373,7 +493,28 @@ class Distribution(Params):
         nvel: int = 3,
         temperature: float | None = None,
     ) -> Moments:
-        """Return the density, drift, temperatures and thermal speeds of the distribution."""
+        """Return the density, drift, temperatures and thermal speeds of the distribution.
+
+        Parameters
+        ----------
+        mass : float, optional
+            The mass of a particle [kg]; default 1.
+        nvel : int, optional
+            The number of velocity components; default 3.
+        temperature : float, optional
+            The temperature [J] of a distribution without its own.
+
+        Returns
+        -------
+        Moments
+            The moments.
+
+        Raises
+        ------
+        ValueError
+            If the drift or the temperatures do not fit `nvel`, or there is no
+            temperature.
+        """
         temperatures = self.component_temperatures(nvel, mass, temperature)
         thermal_speeds = self.thermal_speeds(nvel, mass, temperature)
         mean_temperature = self.mean_temperature(mass, temperature)
@@ -390,7 +531,25 @@ class Distribution(Params):
     def mean_temperature(
         self, mass: float = 1.0, temperature: float | None = None
     ) -> float:
-        """Return the scalar (average per component) temperature [J]."""
+        """Return the scalar (average per component) temperature [J].
+
+        Parameters
+        ----------
+        mass : float, optional
+            The mass of a particle [kg]; default 1.
+        temperature : float, optional
+            The temperature [J] of a distribution without its own.
+
+        Returns
+        -------
+        float
+            The temperature.
+
+        Raises
+        ------
+        ValueError
+            If the distribution has no temperature and there is no `temperature`.
+        """
         temperatures = self.component_temperatures(1, mass, temperature)
         return temperatures[0]
 
@@ -405,7 +564,16 @@ class Distribution(Params):
 
 @dataclass(frozen=True)
 class Maxwellian(Distribution):
-    """A Maxwellian with drift [m/s] and per-component temperatures [J]."""
+    """A Maxwellian with drift [m/s] and per-component temperatures [J].
+
+    Parameters
+    ----------
+    drift : sequence of float or quantity, optional
+        The mean velocity [m/s], one value per velocity component; by default at rest.
+    temperatures : sequence of float or quantity, optional
+        The temperature of each velocity component [J, or eV and K]; ``None`` takes the
+        species' temperature.
+    """
 
     drift: tuple[float, ...] = ()
     temperatures: tuple[float, ...] | None = None
@@ -433,7 +601,28 @@ class Maxwellian(Distribution):
         mass: float = 1.0,
         temperature: float | None = None,
     ) -> tuple[float, ...]:
-        """Return the per-component temperatures [J], falling back to ``temperature``."""
+        """Return the per-component temperatures [J], falling back to ``temperature``.
+
+        Parameters
+        ----------
+        nvel : int
+            The number of velocity components.
+        mass : float, optional
+            The mass of a particle [kg]; default 1.
+        temperature : float, optional
+            The temperature [J] of a distribution without its own.
+
+        Returns
+        -------
+        tuple of float
+            The temperatures, one per component.
+
+        Raises
+        ------
+        ValueError
+            If the distribution has another number of temperatures than `nvel`, or none
+            and there is no `temperature`.
+        """
         if self.temperatures is None:
             fallback = self._fallback_temperature(temperature)
             return (fallback,) * nvel
@@ -446,7 +635,25 @@ class Maxwellian(Distribution):
     def mean_temperature(
         self, mass: float = 1.0, temperature: float | None = None
     ) -> float:
-        """Return the mean of the component temperatures [J]."""
+        """Return the mean of the component temperatures [J].
+
+        Parameters
+        ----------
+        mass : float, optional
+            The mass of a particle [kg]; default 1.
+        temperature : float, optional
+            The temperature [J] of a distribution without its own.
+
+        Returns
+        -------
+        float
+            The temperature.
+
+        Raises
+        ------
+        ValueError
+            If the distribution has no temperature and there is no `temperature`.
+        """
         if self.temperatures is None:
             return self._fallback_temperature(temperature)
         return sum(self.temperatures) / len(self.temperatures)
@@ -457,7 +664,27 @@ class Maxwellian(Distribution):
         mass: float = 1.0,
         temperature: float | None = None,
     ) -> Any:
-        """Return the Maxwellian 3D speed PDF [1/(m/s)] at speed ``v`` [m/s]."""
+        """Return the Maxwellian 3D speed PDF [1/(m/s)] at speed ``v`` [m/s].
+
+        Parameters
+        ----------
+        v : float or array, optional
+            The speed [m/s]; ``None`` is 0.
+        mass : float, optional
+            The mass of a particle [kg]; default 1.
+        temperature : float, optional
+            The temperature [J] of a distribution without its own.
+
+        Returns
+        -------
+        float or array
+            The probability density, shaped like `v`.
+
+        Raises
+        ------
+        ValueError
+            If the temperature is 0, or there is none.
+        """
         speed = _as_speed(v)
         mean = self.mean_temperature(mass, temperature)
         v_th = math.sqrt(mean / mass)
@@ -480,7 +707,19 @@ class Maxwellian(Distribution):
 
 @dataclass(frozen=True)
 class Kappa(Distribution):
-    """A kappa distribution with ``kappa > 3/2`` and the moments of its temperature."""
+    """A kappa distribution with ``kappa > 3/2`` and the moments of its temperature.
+
+    Parameters
+    ----------
+    kappa : float
+        The parameter of the tail, > 3/2; a small value is a strong tail.
+    drift : sequence of float or quantity, optional
+        The mean velocity [m/s], one value per velocity component; by default at rest.
+    temperatures : sequence of float or quantity, optional
+        The effective temperature of each velocity component [J, or eV and K], with the
+        moments of a Maxwellian at that temperature; ``None`` takes the species'
+        temperature.
+    """
 
     kappa: float
     drift: tuple[float, ...] = ()
@@ -512,7 +751,28 @@ class Kappa(Distribution):
         mass: float = 1.0,
         temperature: float | None = None,
     ) -> tuple[float, ...]:
-        """Return the per-component effective temperatures [J]."""
+        """Return the per-component effective temperatures [J].
+
+        Parameters
+        ----------
+        nvel : int
+            The number of velocity components.
+        mass : float, optional
+            The mass of a particle [kg]; default 1.
+        temperature : float, optional
+            The temperature [J] of a distribution without its own.
+
+        Returns
+        -------
+        tuple of float
+            The temperatures, one per component.
+
+        Raises
+        ------
+        ValueError
+            If the distribution has another number of temperatures than `nvel`, or none
+            and there is no `temperature`.
+        """
         if self.temperatures is None:
             fallback = self._fallback_temperature(temperature)
             return (fallback,) * nvel
@@ -525,7 +785,25 @@ class Kappa(Distribution):
     def mean_temperature(
         self, mass: float = 1.0, temperature: float | None = None
     ) -> float:
-        """Return the mean of the component temperatures [J]."""
+        """Return the mean of the component temperatures [J].
+
+        Parameters
+        ----------
+        mass : float, optional
+            The mass of a particle [kg]; default 1.
+        temperature : float, optional
+            The temperature [J] of a distribution without its own.
+
+        Returns
+        -------
+        float
+            The temperature.
+
+        Raises
+        ------
+        ValueError
+            If the distribution has no temperature and there is no `temperature`.
+        """
         if self.temperatures is None:
             return self._fallback_temperature(temperature)
         return sum(self.temperatures) / len(self.temperatures)
@@ -536,7 +814,27 @@ class Kappa(Distribution):
         mass: float = 1.0,
         temperature: float | None = None,
     ) -> Any:
-        """Return the kappa 3D speed PDF [1/(m/s)] at speed ``v`` [m/s]."""
+        """Return the kappa 3D speed PDF [1/(m/s)] at speed ``v`` [m/s].
+
+        Parameters
+        ----------
+        v : float or array, optional
+            The speed [m/s]; ``None`` is 0.
+        mass : float, optional
+            The mass of a particle [kg]; default 1.
+        temperature : float, optional
+            The temperature [J] of a distribution without its own.
+
+        Returns
+        -------
+        float or array
+            The probability density, shaped like `v`.
+
+        Raises
+        ------
+        ValueError
+            If the temperature is 0, or there is none.
+        """
         speed = _as_speed(v)
         mean = self.mean_temperature(mass, temperature)
         v_th = math.sqrt(mean / mass)
@@ -561,7 +859,16 @@ class Kappa(Distribution):
 
 @dataclass(frozen=True)
 class Beam(Distribution):
-    """A beam with drift [m/s] and Gaussian spread [m/s] per velocity component."""
+    """A beam with drift [m/s] and Gaussian spread [m/s] per velocity component.
+
+    Parameters
+    ----------
+    spread : float or quantity
+        The Gaussian spread of each component [m/s], > 0; the temperature is ``m
+        spread^2``.
+    drift : sequence of float or quantity, optional
+        The mean velocity [m/s], one value per velocity component; by default at rest.
+    """
 
     spread: float
     drift: tuple[float, ...] = ()
@@ -585,7 +892,22 @@ class Beam(Distribution):
         mass: float = 1.0,
         temperature: float | None = None,
     ) -> tuple[float, ...]:
-        """Return ``m spread^2`` for each velocity component."""
+        """Return ``m spread^2`` for each velocity component.
+
+        Parameters
+        ----------
+        nvel : int
+            The number of velocity components.
+        mass : float, optional
+            The mass of a particle [kg]; default 1.
+        temperature : float, optional
+            Not used, the distribution has its own.
+
+        Returns
+        -------
+        tuple of float
+            The temperatures [J], one per component.
+        """
         return (mass * self.spread**2,) * nvel
 
     def thermal_speeds(
@@ -594,13 +916,41 @@ class Beam(Distribution):
         mass: float = 1.0,
         temperature: float | None = None,
     ) -> tuple[float, ...]:
-        """Return the spread for each velocity component."""
+        """Return the spread for each velocity component.
+
+        Parameters
+        ----------
+        nvel : int
+            The number of velocity components.
+        mass : float, optional
+            Not used, the result does not depend on it.
+        temperature : float, optional
+            Not used, the distribution has its own.
+
+        Returns
+        -------
+        tuple of float
+            The thermal speeds [m/s], one per component.
+        """
         return (self.spread,) * nvel
 
     def mean_temperature(
         self, mass: float = 1.0, temperature: float | None = None
     ) -> float:
-        """Return ``m spread^2``."""
+        """Return ``m spread^2``.
+
+        Parameters
+        ----------
+        mass : float, optional
+            The mass of a particle [kg]; default 1.
+        temperature : float, optional
+            Not used, the distribution has its own.
+
+        Returns
+        -------
+        float
+            The temperature [J].
+        """
         return mass * self.spread**2
 
     def evaluate(
@@ -609,7 +959,22 @@ class Beam(Distribution):
         mass: float = 1.0,
         temperature: float | None = None,
     ) -> Any:
-        """Return the 3D speed PDF of the beam's Gaussian spread at speed ``v`` [m/s]."""
+        """Return the 3D speed PDF of the beam's Gaussian spread at speed ``v`` [m/s].
+
+        Parameters
+        ----------
+        v : float or array, optional
+            The speed [m/s]; ``None`` is 0.
+        mass : float, optional
+            Not used, the result does not depend on it.
+        temperature : float, optional
+            Not used, the distribution has its own.
+
+        Returns
+        -------
+        float or array
+            The probability density [1/(m/s)], shaped like `v`.
+        """
         speed = _as_speed(v)
         values = _drifting_speed_pdf(speed, self.spread, _drift_magnitude(self.drift))
         return float(values) if speed.shape == () else values
@@ -627,7 +992,20 @@ class Beam(Distribution):
 
 @dataclass(frozen=True)
 class LossCone(Distribution):
-    """A Maxwellian with a loss cone of half-angle ``loss_angle`` [rad] along the last axis."""
+    """A Maxwellian with a loss cone of half-angle ``loss_angle`` [rad] along the last axis.
+
+    The pitch angles inside the loss cone are empty, symmetric around the parallel
+    direction (the last velocity component holds the magnetic field).
+
+    Parameters
+    ----------
+    temperature : float or quantity
+        The temperature [J, or eV and K], > 0.
+    loss_angle : float
+        The half-angle of the cone [rad], between 0 and pi/2.
+    drift : sequence of float or quantity, optional
+        The mean velocity [m/s], one value per velocity component; by default at rest.
+    """
 
     temperature: float
     loss_angle: float
@@ -659,7 +1037,22 @@ class LossCone(Distribution):
         mass: float = 1.0,
         temperature: float | None = None,
     ) -> tuple[float, ...]:
-        """Return per-component temperatures: perpendicular, final component parallel."""
+        """Return per-component temperatures: perpendicular, final component parallel.
+
+        Parameters
+        ----------
+        nvel : int
+            The number of velocity components.
+        mass : float, optional
+            Not used, the result does not depend on it.
+        temperature : float, optional
+            Not used, the distribution has its own.
+
+        Returns
+        -------
+        tuple of float
+            The temperatures [J], one per component.
+        """
         cos2 = math.cos(self.loss_angle) ** 2
         parallel = self.temperature * cos2
         perpendicular = self.temperature * (3.0 - cos2) / 2.0
@@ -670,7 +1063,20 @@ class LossCone(Distribution):
     def mean_temperature(
         self, mass: float = 1.0, temperature: float | None = None
     ) -> float:
-        """Return the scalar temperature, the average of the parallel and perpendicular ones."""
+        """Return the scalar temperature, the average of the parallel and perpendicular ones.
+
+        Parameters
+        ----------
+        mass : float, optional
+            Not used, the result does not depend on it.
+        temperature : float, optional
+            Not used, the distribution has its own.
+
+        Returns
+        -------
+        float
+            The temperature [J].
+        """
         return self.temperature
 
     def evaluate(
@@ -679,7 +1085,22 @@ class LossCone(Distribution):
         mass: float = 1.0,
         temperature: float | None = None,
     ) -> Any:
-        """Return the speed PDF [1/(m/s)] of the loss-cone distribution at speed ``v``."""
+        """Return the speed PDF [1/(m/s)] of the loss-cone distribution at speed ``v``.
+
+        Parameters
+        ----------
+        v : float or array, optional
+            The speed [m/s]; ``None`` is 0.
+        mass : float, optional
+            The mass of a particle [kg]; default 1.
+        temperature : float, optional
+            Not used, the distribution has its own.
+
+        Returns
+        -------
+        float or array
+            The probability density, shaped like `v`.
+        """
         speed = _as_speed(v)
         v_th = math.sqrt(self.temperature / mass)
         if not self.drift:
@@ -714,7 +1135,19 @@ class LossCone(Distribution):
 
 @dataclass(frozen=True)
 class Tabulated(Distribution):
-    """A speed distribution tabulated at non-negative knots [m/s] with linear interpolation."""
+    """A speed distribution tabulated at non-negative knots [m/s] with linear interpolation.
+
+    The distribution is zero outside the knots, and its moments integrate the table.
+
+    Parameters
+    ----------
+    knots : sequence of float or quantity
+        The speeds [m/s], at least two, >= 0 and strictly increasing.
+    values : sequence of float
+        The probability density [1/(m/s)] at each knot, finite and >= 0.
+    drift : sequence of float or quantity, optional
+        The mean velocity [m/s], one value per velocity component; by default at rest.
+    """
 
     knots: tuple[float, ...]
     values: tuple[float, ...]
@@ -778,7 +1211,27 @@ class Tabulated(Distribution):
         mass: float = 1.0,
         temperature: float | None = None,
     ) -> tuple[float, ...]:
-        """Return ``m <v^2> / 3`` for each velocity component."""
+        """Return ``m <v^2> / 3`` for each velocity component.
+
+        Parameters
+        ----------
+        nvel : int
+            The number of velocity components.
+        mass : float, optional
+            The mass of a particle [kg]; default 1.
+        temperature : float, optional
+            Not used, the distribution has its own.
+
+        Returns
+        -------
+        tuple of float
+            The temperatures [J], one per component.
+
+        Raises
+        ------
+        ValueError
+            If the integral of the table is 0.
+        """
         _, mean_square = self._positive_integrals()
         value = mass * mean_square / 3.0
         return (value,) * nvel
@@ -789,7 +1242,27 @@ class Tabulated(Distribution):
         mass: float = 1.0,
         temperature: float | None = None,
     ) -> tuple[float, ...]:
-        """Return ``sqrt(<v^2> / 3)`` for each velocity component."""
+        """Return ``sqrt(<v^2> / 3)`` for each velocity component.
+
+        Parameters
+        ----------
+        nvel : int
+            The number of velocity components.
+        mass : float, optional
+            Not used, the result does not depend on it.
+        temperature : float, optional
+            Not used, the distribution has its own.
+
+        Returns
+        -------
+        tuple of float
+            The thermal speeds [m/s], one per component.
+
+        Raises
+        ------
+        ValueError
+            If the integral of the table is 0.
+        """
         _, mean_square = self._positive_integrals()
         value = math.sqrt(mean_square / 3.0)
         return (value,) * nvel
@@ -797,7 +1270,25 @@ class Tabulated(Distribution):
     def mean_temperature(
         self, mass: float = 1.0, temperature: float | None = None
     ) -> float:
-        """Return ``m <v^2> / 3`` from the table."""
+        """Return ``m <v^2> / 3`` from the table.
+
+        Parameters
+        ----------
+        mass : float, optional
+            The mass of a particle [kg]; default 1.
+        temperature : float, optional
+            Not used, the distribution has its own.
+
+        Returns
+        -------
+        float
+            The temperature [J].
+
+        Raises
+        ------
+        ValueError
+            If the integral of the table is 0.
+        """
         _, mean_square = self._positive_integrals()
         return mass * mean_square / 3.0
 
@@ -807,7 +1298,22 @@ class Tabulated(Distribution):
         mass: float = 1.0,
         temperature: float | None = None,
     ) -> Any:
-        """Return the linearly interpolated table at speed ``v`` [m/s], zero outside."""
+        """Return the linearly interpolated table at speed ``v`` [m/s], zero outside.
+
+        Parameters
+        ----------
+        v : float or array, optional
+            The speed [m/s]; ``None`` is 0.
+        mass : float, optional
+            Not used, the result does not depend on it.
+        temperature : float, optional
+            Not used, the distribution has its own.
+
+        Returns
+        -------
+        float or array
+            The probability density [1/(m/s)], shaped like `v`.
+        """
         speed = _as_speed(v)
         values = np.interp(speed, self.knots, self.values, left=0.0, right=0.0)
         return float(values) if speed.shape == () else values

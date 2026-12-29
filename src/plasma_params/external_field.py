@@ -46,8 +46,17 @@ _BLOCK_NODES = 2**20
 class VectorField(Params):
     """A field given by its components ``x``, ``y``, ``z`` or by the ``file`` of a field map.
 
-    A component is a number in `unit`, a quantity such as ``"20 mT"``, or an expression of x, y,
-    z [m] and t [s] (a `SpaceFunction`, or the string of one); omitted components are zero.
+    Parameters
+    ----------
+    x : float, quantity, str or SpaceFunction, optional
+        The component along x: a number in `unit`, a quantity such as ``"20 mT"``, or an
+        expression of x, y, z [m] and t [s]. An omitted component is zero.
+    y : float, quantity, str or SpaceFunction, optional
+        The component along y.
+    z : float, quantity, str or SpaceFunction, optional
+        The component along z.
+    file : str or Path, optional
+        The path of a field map, in place of the components.
     """
 
     #: the unit of the components
@@ -149,10 +158,22 @@ class VectorField(Params):
     ) -> float:
         """Return the largest magnitude of the field [`unit`], or nan when it is not known here.
 
-        A uniform field has one magnitude. A static expression is evaluated on the nodes of a
-        `UniformGrid` ``domain``, periodic along the periodic axes of ``field_bcs``. The
-        magnitude is nan for a file, a time-dependent expression, an expression without a grid,
-        and one that raises or is not a finite real number on a node.
+        A uniform field has one magnitude. A static expression is evaluated on the nodes
+        of the grid.
+
+        Parameters
+        ----------
+        domain : Domain, optional
+            The domain; an expression needs a `UniformGrid`.
+        field_bcs : FieldBCs, optional
+            The field conditions, whose periodic axes are periodic axes of the grid.
+
+        Returns
+        -------
+        float
+            The magnitude; nan for a file, a time-dependent expression, an expression
+            without a grid, and one that raises or is not a finite real number on a
+            node.
         """
         from plasma_params.domain import UniformGrid
 
@@ -215,7 +236,20 @@ class VectorField(Params):
 
 @dataclass(frozen=True)
 class MagneticField(VectorField):
-    """An external magnetic field [T]: components ``x``, ``y``, ``z``, or a ``file``."""
+    """An external magnetic field [T]: components ``x``, ``y``, ``z``, or a ``file``.
+
+    Parameters
+    ----------
+    x : float, quantity, str or SpaceFunction, optional
+        The component along x: a number in `unit`, a quantity such as ``"20 mT"``, or an
+        expression of x, y, z [m] and t [s]. An omitted component is zero.
+    y : float, quantity, str or SpaceFunction, optional
+        The component along y.
+    z : float, quantity, str or SpaceFunction, optional
+        The component along z.
+    file : str or Path, optional
+        The path of a field map, in place of the components.
+    """
 
     group: ClassVar[str | None] = "external_field.magnetic"
     unit: ClassVar[str] = "T"
@@ -223,7 +257,20 @@ class MagneticField(VectorField):
 
 @dataclass(frozen=True)
 class ElectricField(VectorField):
-    """An external electric field [V/m]: components ``x``, ``y``, ``z``, or a ``file``."""
+    """An external electric field [V/m]: components ``x``, ``y``, ``z``, or a ``file``.
+
+    Parameters
+    ----------
+    x : float, quantity, str or SpaceFunction, optional
+        The component along x: a number in `unit`, a quantity such as ``"20 mT"``, or an
+        expression of x, y, z [m] and t [s]. An omitted component is zero.
+    y : float, quantity, str or SpaceFunction, optional
+        The component along y.
+    z : float, quantity, str or SpaceFunction, optional
+        The component along z.
+    file : str or Path, optional
+        The path of a field map, in place of the components.
+    """
 
     group: ClassVar[str | None] = "external_field.electric"
     unit: ClassVar[str] = "V/m"
@@ -233,8 +280,14 @@ class ElectricField(VectorField):
 class ExternalField(Params):
     """The fields imposed on a run from outside: ``magnetic`` [T] and ``electric`` [V/m].
 
-    Each is a `MagneticField` or an `ElectricField` or its mapping, with components ``x``, ``y``,
-    ``z`` (a number, a quantity or an expression) or the ``file`` of a field map.
+    Parameters
+    ----------
+    magnetic : MagneticField or dict, optional
+        The magnetic field [T]: its components ``x``, ``y``, ``z`` or the ``file`` of a
+        field map.
+    electric : ElectricField or dict, optional
+        The electric field [V/m], given in the same way. At least one of the two is
+        needed.
     """
 
     group: ClassVar[str | None] = "external_field"
@@ -264,7 +317,18 @@ class ExternalField(Params):
         return {name: value for name, value in fields.items() if value is not None}
 
     def problems(self, axes: tuple[str, ...]) -> list[str]:
-        """Return each expression that uses a coordinate the domain ``axes`` do not have."""
+        """Return each expression that uses a coordinate the domain ``axes`` do not have.
+
+        Parameters
+        ----------
+        axes : tuple of str
+            The names of the axes of the domain.
+
+        Returns
+        -------
+        list of str
+            One sentence per expression with a missing coordinate.
+        """
         return [
             f"external_field.{field_name}.{name} uses {missing}, the domain has {list(axes)}"
             for field_name, value in self.fields.items()

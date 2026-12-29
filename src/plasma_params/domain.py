@@ -33,7 +33,27 @@ REGION_TOLERANCE = 1e-9
 def radial_axis_index(
     ndim: int, radial_axis: int | None, *, what: str = "volume"
 ) -> int:
-    """Return the checked index of the radial axis of a cylindrical domain."""
+    """Return the checked index of the radial axis of a cylindrical domain.
+
+    Parameters
+    ----------
+    ndim : int
+        The number of axes of the domain.
+    radial_axis : int or None
+        The index of the axis that is r.
+    what : str, optional
+        What needs the axis, for the message.
+
+    Returns
+    -------
+    int
+        The index.
+
+    Raises
+    ------
+    ValueError
+        If `radial_axis` is ``None`` or not an axis of the domain.
+    """
     if radial_axis is None:
         raise ValueError(
             f"the {what} of a cylindrical domain needs radial_axis, the axis that is r"
@@ -44,7 +64,27 @@ def radial_axis_index(
 
 
 def per_axis(value: Any, ndim: int, name: str) -> tuple[Any, ...]:
-    """Return ``value`` as one entry per axis; a scalar applies to every axis."""
+    """Return ``value`` as one entry per axis; a scalar applies to every axis.
+
+    Parameters
+    ----------
+    value : object
+        One value for every axis, or a sequence with one per axis.
+    ndim : int
+        The number of axes.
+    name : str
+        What the error calls the value.
+
+    Returns
+    -------
+    tuple
+        The `ndim` entries.
+
+    Raises
+    ------
+    ValueError
+        If a sequence does not have `ndim` entries.
+    """
     if isinstance(value, (str, bytes, dict)) or not isinstance(value, Iterable):
         return (value,) * ndim
     values = tuple(value)
@@ -57,12 +97,23 @@ def per_axis(value: Any, ndim: int, name: str) -> tuple[Any, ...]:
 class Domain(Params):
     """A box of ``ndim`` (1, 2 or 3) axes from ``lower_bound`` to ``upper_bound`` [m].
 
-    A scalar bound applies to every axis; bounds are lengths (metres, a Quantity or a string
-    such as ``"5 mm"``) and are stored as one float per axis. ``coordinates`` is
-    ``"cartesian"`` (x, y, z) or ``"cylindrical"`` (which axis is r is the code's convention;
-    picnic's is (z, r))::
+    Example::
 
         Domain(ndim=2, upper_bound=["5 cm", "2 cm"])
+
+    Parameters
+    ----------
+    ndim : int, optional
+        The number of axes: 1 (the default), 2 or 3.
+    lower_bound : float, quantity or sequence, optional
+        The lower corner [m], stored as one float per axis; a scalar applies to every
+        axis. The default is 0.
+    upper_bound : float, quantity or sequence, optional
+        The upper corner [m], above `lower_bound` on every axis; a scalar applies to
+        every axis. The default is 1.
+    coordinates : str, optional
+        ``"cartesian"`` (x, y, z; the default) or ``"cylindrical"``. Which axis is r is
+        the code's convention; picnic's is (z, r).
     """
 
     ndim: int = 1
@@ -138,10 +189,25 @@ class Domain(Params):
     def volume(self, radial_axis: int | None = None) -> float:
         """Return the volume of the box [m^3 for 3D Cartesian, m^ndim otherwise].
 
-        Cartesian: the product of the lengths. Cylindrical: the axis that is the radius is
-        the code's convention, so the code gives it as ``radial_axis``; the volume is then
-        ``pi (r_hi^2 - r_lo^2)`` times the length along the axis (the full turn about the axis),
-        and a domain with a third axis, the angle, raises ``ValueError``.
+        In a cylindrical domain this is ``pi (r_hi^2 - r_lo^2)`` times the length along
+        the axis (the full turn about the axis).
+
+        Parameters
+        ----------
+        radial_axis : int, optional
+            The index of the axis that is the radius, which is the code's convention;
+            needed in a cylindrical domain only.
+
+        Returns
+        -------
+        float
+            The volume.
+
+        Raises
+        ------
+        ValueError
+            If a cylindrical domain has no `radial_axis`, a negative radius or a third
+            axis, the angle.
         """
         if self.coordinates == "cartesian":
             return math.prod(self.lengths)
@@ -152,11 +218,29 @@ class Domain(Params):
     def face_area(self, axis: str, side: str, radial_axis: int | None = None) -> float:
         """Return the area of one face [m^2 for 3D Cartesian, m^(ndim - 1) otherwise].
 
-        ``axis`` is a name of `axes` and ``side`` ``"min"`` or ``"max"``. Cartesian: the product
-        of the lengths of the other axes (1 in 1D). Cylindrical, with ``radial_axis`` as in
-        `volume`: ``2 pi r`` times the other lengths for a face at a radius, and
-        ``pi (r_hi^2 - r_lo^2)`` times the remaining lengths for a face across the axis. A face
-        at r = 0 has no area and raises ``ValueError``.
+        Cartesian: the product of the lengths of the other axes (1 in 1D). Cylindrical:
+        ``2 pi r`` times the other lengths for a face at a radius, and ``pi (r_hi^2 -
+        r_lo^2)`` times the remaining lengths for a face across the axis.
+
+        Parameters
+        ----------
+        axis : str
+            The axis normal to the face, a name of `axes`.
+        side : str
+            ``"min"`` or ``"max"``.
+        radial_axis : int, optional
+            The index of the axis that is the radius, as in `volume`.
+
+        Returns
+        -------
+        float
+            The area.
+
+        Raises
+        ------
+        ValueError
+            If the domain has no such face, the face is the axis r = 0, which has no
+            area, or `radial_axis` is refused as in `volume`.
         """
         if axis not in self.axes or side not in ("min", "max"):
             raise ValueError(f"no face {axis}/{side}, the domain has {list(self.axes)}")
@@ -181,9 +265,24 @@ class Domain(Params):
         """Return the lower and upper corner [m] of ``region`` in the box.
 
         A region with one bound applies it to every axis; without bounds it is the whole
-        domain. A region that leaves the box raises ``ValueError`` with the axes along which it
-        does. A bound outside by less than `REGION_TOLERANCE` of the length is on the face, as
-        ``"7 mm"`` and ``"0.7 cm"`` differ in the last digit, and is moved there.
+        domain. A bound outside by less than `REGION_TOLERANCE` of the length is on the
+        face, as ``"7 mm"`` and ``"0.7 cm"`` differ in the last digit, and is moved
+        there.
+
+        Parameters
+        ----------
+        region : LoadingRegion
+            The region.
+
+        Returns
+        -------
+        tuple of tuple of float
+            The lower and the upper corner, one value per axis.
+
+        Raises
+        ------
+        ValueError
+            If the region leaves the box; the message names the axes.
         """
         lower, upper = region.bounds(self.ndim, self.lower_bound, self.upper_bound)
         outside = []
@@ -212,11 +311,33 @@ class Domain(Params):
         return inside(lower), inside(upper)
 
     def check_region(self, region: LoadingRegion) -> None:
-        """Raise ``ValueError`` unless ``region`` lies in the box (`region_bounds`)."""
+        """Raise ``ValueError`` unless ``region`` lies in the box (`region_bounds`).
+
+        Parameters
+        ----------
+        region : LoadingRegion
+            The region.
+
+        Raises
+        ------
+        ValueError
+            If the region leaves the box.
+        """
         self.region_bounds(region)
 
     def contains(self, point: Iterable[float]) -> bool:
-        """Return whether ``point`` [m] (one coordinate per axis) is inside, faces included."""
+        """Return whether ``point`` [m] (one coordinate per axis) is inside, faces included.
+
+        Parameters
+        ----------
+        point : iterable of float
+            The point [m], one coordinate per axis.
+
+        Returns
+        -------
+        bool
+            Whether the point is in the box.
+        """
         coords = per_axis(point, self.ndim, "point")
         return all(
             lo <= c <= hi
@@ -230,14 +351,27 @@ class Domain(Params):
 class UniformGrid(Domain):
     """A `Domain` with ``num_gridpoints`` nodes evenly spaced along each axis.
 
-    A scalar ``num_gridpoints`` applies to every axis; each axis has at least 2 nodes. On a
-    bounded axis the first and last node sit on the bounds, so there are ``n - 1`` cells; on
-    a periodic axis the last node is a neighbour of the first rather than a copy of it, so
-    there are ``n`` cells over the length. Which axes are periodic comes from the field
-    conditions (`FieldBCs.periodic_axes`)::
+    On a bounded axis the first and last node sit on the bounds, so there are ``n - 1``
+    cells; on a periodic axis the last node is a neighbour of the first rather than a
+    copy of it, so there are ``n`` cells over the length. Which axes are periodic comes
+    from the field conditions (`FieldBCs.periodic_axes`)::
 
         grid = UniformGrid(ndim=2, upper_bound=["5 cm", "2 cm"], num_gridpoints=[101, 41])
         grid.node_spacing(FieldBCs(x=Dirichlet(0.0), y=Periodic()))  # (5e-4, 2e-2 / 41)
+
+    Parameters
+    ----------
+    ndim : int, optional
+        The number of axes, as in `Domain`.
+    lower_bound : float, quantity or sequence, optional
+        The lower corner [m], as in `Domain`.
+    upper_bound : float, quantity or sequence, optional
+        The upper corner [m], as in `Domain`.
+    coordinates : str, optional
+        ``"cartesian"`` or ``"cylindrical"``, as in `Domain`.
+    num_gridpoints : int or sequence of int, optional
+        The number of nodes along each axis, at least 2; a scalar applies to every axis.
+        The default is 64.
     """
 
     num_gridpoints: Any = 64
@@ -276,7 +410,23 @@ class UniformGrid(Domain):
     def periodic_flags(
         self, periodic: Sequence[bool] | FieldBCs | None = None
     ) -> tuple[bool, ...]:
-        """Return one periodic flag per axis from flags, `FieldBCs` or None (all bounded)."""
+        """Return one periodic flag per axis from flags, `FieldBCs` or None (all bounded).
+
+        Parameters
+        ----------
+        periodic : sequence of bool or FieldBCs, optional
+            One flag per axis, or the field conditions; by default all axes are bounded.
+
+        Returns
+        -------
+        tuple of bool
+            One flag per axis.
+
+        Raises
+        ------
+        ValueError
+            If the number of flags is not the number of axes.
+        """
         if periodic is None:
             return (False,) * self.ndim
         axes = getattr(periodic, "periodic_axes", None)
@@ -291,7 +441,18 @@ class UniformGrid(Domain):
     def num_cells(
         self, periodic: Sequence[bool] | FieldBCs | None = None
     ) -> tuple[int, ...]:
-        """Return the cells along each axis: ``n`` on a periodic axis, ``n - 1`` bounded."""
+        """Return the cells along each axis: ``n`` on a periodic axis, ``n - 1`` bounded.
+
+        Parameters
+        ----------
+        periodic : sequence of bool or FieldBCs, optional
+            One flag per axis, or the field conditions; by default all axes are bounded.
+
+        Returns
+        -------
+        tuple of int
+            The number of cells along each axis.
+        """
         return tuple(
             n if is_periodic else n - 1
             for n, is_periodic in zip(
@@ -304,8 +465,18 @@ class UniformGrid(Domain):
     ) -> tuple[float, ...]:
         """Return the distance between neighbouring nodes along each axis [m].
 
-        ``(upper - lower) / n`` on a periodic axis, ``(upper - lower) / (n - 1)`` on a bounded
-        one; ``periodic`` is one flag per axis or the `FieldBCs` (default: all bounded).
+        The spacing is ``(upper - lower) / n`` on a periodic axis and ``(upper - lower)
+        / (n - 1)`` on a bounded one.
+
+        Parameters
+        ----------
+        periodic : sequence of bool or FieldBCs, optional
+            One flag per axis, or the field conditions; by default all axes are bounded.
+
+        Returns
+        -------
+        tuple of float
+            The spacing along each axis.
         """
         return tuple(
             length / cells
@@ -319,8 +490,17 @@ class UniformGrid(Domain):
     ) -> tuple[np.ndarray, ...]:
         """Return the positions of the nodes along each axis [m].
 
-        A periodic axis leaves out its upper bound, which is the first node again; ``periodic``
-        is as in `node_spacing`.
+        A periodic axis leaves out its upper bound, which is the first node again.
+
+        Parameters
+        ----------
+        periodic : sequence of bool or FieldBCs, optional
+            One flag per axis, or the field conditions; by default all axes are bounded.
+
+        Returns
+        -------
+        tuple of numpy.ndarray
+            The positions, one array per axis.
         """
         return tuple(
             np.linspace(lo, hi, n, endpoint=not is_periodic)

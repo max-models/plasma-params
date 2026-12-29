@@ -84,6 +84,23 @@ class Params:
         """Return ``value`` as the group, or ``None`` for ``None``.
 
         A mapping is read with :meth:`from_dict`, an instance is returned as it is.
+
+        Parameters
+        ----------
+        value : Params, dict or None
+            An instance of the group, its mapping, or ``None``.
+
+        Returns
+        -------
+        Params or None
+            The group, or ``None`` for ``None``.
+
+        Raises
+        ------
+        TypeError
+            If `value` is neither an instance nor a mapping.
+        ValueError
+            If the mapping has an unknown key or a value the group refuses.
         """
         if value is None or isinstance(value, cls):
             return value
@@ -95,7 +112,23 @@ class Params:
 
     @classmethod
     def from_dict(cls: type[_P], params: dict[str, Any]) -> _P:
-        """Build the group from :meth:`to_dict` output; unknown keys raise ``ValueError``."""
+        """Build the group from :meth:`to_dict` output; unknown keys raise ``ValueError``.
+
+        Parameters
+        ----------
+        params : dict
+            The configuration-file form, one entry per field.
+
+        Returns
+        -------
+        Params
+            The group, with its units converted and its values checked.
+
+        Raises
+        ------
+        ValueError
+            If `params` has an unknown key or a value the group refuses.
+        """
         names = {entry.name for entry in dataclasses.fields(cls)}  # type: ignore[arg-type]
         unknown = sorted(set(params) - names)
         if unknown:

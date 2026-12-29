@@ -42,13 +42,29 @@ PRESSURE_TOLERANCE = 1e-6
 class BackgroundGas(Params):
     """A neutral gas the species collide with, a Maxwellian at one ``temperature``.
 
-    ``particle`` names the gas atom (``"Ar"``, read by `plasma_params.particle`), which gives
-    the ``mass`` [kg] unless that is given; a gas without a particle, such as a molecular one,
-    needs a ``name`` and a ``mass``. ``name`` defaults to ``particle``. ``temperature`` [J, or eV
-    and K] is required and positive. Give ``pressure`` [Pa] or ``number_density`` [m^-3]: the
-    other follows from ``p = n k_B T``, and both given must agree to 1e-6. ``profile`` is a
-    dimensionless factor on both, a constant or an expression of x, y, z [m]. ``drift`` [m/s] is
-    the flow velocity, three components.
+    Give ``pressure`` or ``number_density``: the other follows from ``p = n k_B T``, and
+    both given must agree to 1e-6.
+
+    Parameters
+    ----------
+    particle : str, optional
+        The gas atom (``"Ar"``), read by `plasma_params.particle`. A gas without one,
+        such as a molecular gas, needs a `name` and a `mass`.
+    temperature : float or quantity
+        The temperature [J, or eV and K], required and positive.
+    pressure : float or quantity, optional
+        The pressure [Pa].
+    number_density : float or quantity, optional
+        The number density [m^-3].
+    name : str, optional
+        The name of the gas; by default `particle`.
+    mass : float or quantity, optional
+        The mass of one gas particle [kg]; by default that of `particle`.
+    profile : float, str or function, optional
+        A dimensionless factor on the pressure and the density: a constant or an
+        expression of x, y, z [m].
+    drift : tuple of float or quantity, optional
+        The flow velocity [m/s], three components; by default at rest.
     """
 
     group: ClassVar[str | None] = "background"
@@ -194,7 +210,18 @@ class BackgroundGas(Params):
         return self._derived
 
     def problems(self, axes: tuple[str, ...]) -> list[str]:
-        """Return the coordinates of the profile that the domain ``axes`` do not have."""
+        """Return the coordinates of the profile that the domain ``axes`` do not have.
+
+        Parameters
+        ----------
+        axes : tuple of str
+            The names of the axes of the domain.
+
+        Returns
+        -------
+        list of str
+            One sentence if a coordinate is missing, else empty.
+        """
         if not isinstance(self.profile, SpaceFunction):
             return []
         missing = [name for name in self.profile.coordinates if name not in axes]
@@ -207,9 +234,24 @@ class BackgroundGas(Params):
     ) -> np.ndarray:
         """Return the number density [m^-3] on the nodes of ``grid``, with the profile.
 
-        The nodes are those of `UniformGrid.node_positions`, periodic along the periodic axes
-        of ``field_bcs``. A profile that fails there, or is negative or not a finite real number
-        on a node, raises ``ValueError``.
+        Parameters
+        ----------
+        grid : UniformGrid
+            The grid; the nodes are those of `UniformGrid.node_positions`.
+        field_bcs : FieldBCs, optional
+            The field conditions, whose periodic axes are periodic axes of the grid. By
+            default every axis is bounded.
+
+        Returns
+        -------
+        numpy.ndarray
+            The density [m^-3], one value per node.
+
+        Raises
+        ------
+        ValueError
+            If the profile uses a coordinate the grid does not have, fails, or is
+            negative or not a finite real number on a node.
         """
         problems = self.problems(grid.axes)
         if problems:
@@ -268,7 +310,23 @@ class BackgroundGas(Params):
 
     @classmethod
     def from_dict(cls, params: dict[str, Any]) -> BackgroundGas:
-        """Read the form of :meth:`to_dict`."""
+        """Read the form of :meth:`to_dict`.
+
+        Parameters
+        ----------
+        params : dict
+            The configuration-file form.
+
+        Returns
+        -------
+        BackgroundGas
+            The gas.
+
+        Raises
+        ------
+        ValueError
+            If a key is unknown or a value is refused.
+        """
         if "_derived" in params:
             raise ValueError("background: unknown parameter(s) ['_derived']")
         return super().from_dict(params)

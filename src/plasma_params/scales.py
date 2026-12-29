@@ -81,11 +81,26 @@ def _namespace(array: Any) -> Any:
 def debye_length(
     number_density: Any, temperature: Any, charge: float = ELEMENTARY_CHARGE
 ) -> Any:
-    """Return ``sqrt(eps0 T / (n q^2))`` [m]; ``temperature`` in J, ``charge`` in C.
+    """Return the Debye length ``sqrt(eps0 T / (n q^2))`` [m].
 
-    Infinite for a zero density or charge; zero for a zero temperature. Takes numbers or
-    arrays (numpy, cupy: anything with ``**`` and ``where``), elementwise; the Debye length
-    of several species combines as ``1 / lambda^2 = sum 1 / lambda_s^2``.
+    Numbers or arrays (numpy, cupy: anything with ``**`` and ``where``) are taken
+    elementwise. The Debye length of several species combines as ``1 / lambda^2 = sum 1
+    / lambda_s^2``.
+
+    Parameters
+    ----------
+    number_density : float or array
+        The number density [m^-3].
+    temperature : float or array
+        The temperature ``k_B T`` [J].
+    charge : float, optional
+        The charge [C]; by default the elementary charge.
+
+    Returns
+    -------
+    float or array
+        The Debye length: infinite for a zero density or charge, zero for a zero
+        temperature.
     """
     denominator = number_density * charge**2
     if _is_number(denominator):
@@ -102,6 +117,20 @@ def plasma_frequency(number_density: Any, charge: float, mass: float) -> Any:
     """Return ``sqrt(n q^2 / (eps0 m))`` [rad/s], of numbers or arrays (elementwise).
 
     The plasma frequency of several species combines as ``omega^2 = sum omega_s^2``.
+
+    Parameters
+    ----------
+    number_density : float or array
+        The number density [m^-3].
+    charge : float
+        The charge [C].
+    mass : float
+        The mass [kg].
+
+    Returns
+    -------
+    float or array
+        The angular plasma frequency.
     """
     squared = number_density * charge**2 / (VACUUM_PERMITTIVITY * mass)
     if _is_number(squared):
@@ -110,7 +139,22 @@ def plasma_frequency(number_density: Any, charge: float, mass: float) -> Any:
 
 
 def cyclotron_frequency(charge: float, mass: float, magnetic_field: float) -> float:
-    """Return ``|q| B / m`` [rad/s] for a field of magnitude ``magnetic_field`` [T]."""
+    """Return ``|q| B / m`` [rad/s] for a field of magnitude ``magnetic_field`` [T].
+
+    Parameters
+    ----------
+    charge : float
+        The charge [C]; its sign is dropped.
+    mass : float
+        The mass [kg].
+    magnetic_field : float
+        The magnetic field [T]; its sign is dropped.
+
+    Returns
+    -------
+    float
+        The angular cyclotron frequency.
+    """
     return abs(charge) * abs(magnetic_field) / mass
 
 
@@ -119,10 +163,28 @@ def gyroradius(
 ) -> float:
     """Return ``speed / omega_c = m speed / (|q| |B|)`` [m].
 
-    ``speed`` is the speed perpendicular to the magnetic field [m/s], ``charge`` [C],
-    ``mass`` [kg] and ``magnetic_field`` [T]. The charge sign is dropped. A zero speed
-    gives 0; a negative speed, non-positive mass, zero charge, zero field or non-finite
-    input raises `ValueError` (non-numbers raise `TypeError`).
+    Parameters
+    ----------
+    speed : float
+        The speed perpendicular to the magnetic field [m/s], >= 0.
+    charge : float
+        The charge [C], not 0; its sign is dropped.
+    mass : float
+        The mass [kg], > 0.
+    magnetic_field : float
+        The magnetic field [T], not 0; its sign is dropped.
+
+    Returns
+    -------
+    float
+        The gyroradius, 0 for a zero speed.
+
+    Raises
+    ------
+    ValueError
+        If a number is out of its range or not finite.
+    TypeError
+        If an argument is not a number.
     """
     speed = _number("speed", speed)
     if speed < 0.0:
@@ -144,14 +206,42 @@ def coulomb_logarithm(
 ) -> float:
     """Return the classical Landau-Spitzer Coulomb logarithm ``ln(b_max / b_min)``.
 
-    ``temperature`` [J] and ``number_density`` [m^-3] set the electron Debye length
-    ``b_max``; particles 1 and 2 have ``charge1``, ``charge2`` [C] and ``mass1``,
-    ``mass2`` [kg]. ``b_min`` is the larger of the 90-degree impact parameter
-    ``|q1 q2| / (4 pi eps0 mu V^2)`` and the de Broglie wavelength ``hbar / (2 mu V)``,
-    with the reduced mass ``mu``; ``relative_speed`` [m/s] defaults to the most probable
-    thermal speed ``sqrt(2 temperature / mu)``. Charge signs are dropped. Non-positive
-    temperature, density, masses, charges or speed, non-finite input, a relative speed at
-    or above the speed of light, or a resulting logarithm <= 0 raise `ValueError`.
+    The Debye length of the electrons is ``b_max``. ``b_min`` is the larger of the
+    90-degree impact parameter ``|q1 q2| / (4 pi eps0 mu V^2)`` and the de Broglie
+    wavelength ``hbar / (2 mu V)``, with the reduced mass ``mu`` and the relative speed
+    ``V``.
+
+    Parameters
+    ----------
+    temperature : float
+        The temperature ``k_B T`` [J], > 0.
+    number_density : float
+        The electron number density [m^-3], > 0.
+    charge1 : float, optional
+        The charge of particle 1 [C], not 0; its sign is dropped. By default the
+        elementary charge.
+    mass1 : float, optional
+        The mass of particle 1 [kg], > 0; by default the electron's.
+    charge2 : float, optional
+        The charge of particle 2 [C], as `charge1`.
+    mass2 : float, optional
+        The mass of particle 2 [kg], as `mass1`.
+    relative_speed : float, optional
+        The relative speed [m/s], > 0; by default the most probable thermal speed
+        ``sqrt(2 temperature / mu)``.
+
+    Returns
+    -------
+    float
+        The Coulomb logarithm, > 0.
+
+    Raises
+    ------
+    ValueError
+        If a number is out of its range or not finite, the relative speed is at or above
+        the speed of light, or the logarithm is <= 0.
+    TypeError
+        If an argument is not a number.
     """
     temperature = _positive("temperature", temperature)
     number_density = _positive("number_density", number_density)
@@ -192,10 +282,30 @@ def plasma_parameter(
 ) -> float:
     """Return the Debye number, ``(4 pi / 3) n lambda_D^3 / weight``.
 
-    The count of markers in a Debye sphere of real particles with ``number_density``
-    [m^-3] and ``temperature`` [J, as k_B T], ``weight`` [real particles per marker] (default 1
-    counts the real particles). Also called the plasma parameter ``N_D``. Non-positive
-    density, temperature, weight, zero charge or non-finite input raise `ValueError`.
+    The count of markers in a Debye sphere, also called the plasma parameter ``N_D``.
+
+    Parameters
+    ----------
+    number_density : float
+        The number density of the real particles [m^-3], > 0.
+    temperature : float
+        The temperature ``k_B T`` [J], > 0.
+    charge : float, optional
+        The charge [C], not 0; by default the elementary charge.
+    weight : float, optional
+        The real particles per marker, > 0; the default 1 counts the real particles.
+
+    Returns
+    -------
+    float
+        The Debye number.
+
+    Raises
+    ------
+    ValueError
+        If a number is out of its range or not finite.
+    TypeError
+        If an argument is not a number.
     """
     number_density = _positive("number_density", number_density)
     temperature = _positive("temperature", temperature)
@@ -206,9 +316,26 @@ def plasma_parameter(
 
 
 def mean_free_path(number_density: float, cross_section: float) -> float:
-    """Return ``1 / (n sigma)`` [m] for ``number_density`` [m^-3] and ``cross_section`` [m^2].
+    """Return the mean free path ``1 / (n sigma)`` [m].
 
-    Non-positive density or cross section, or non-finite input, raises `ValueError`.
+    Parameters
+    ----------
+    number_density : float
+        The number density of the targets [m^-3], > 0.
+    cross_section : float
+        The cross section [m^2], > 0.
+
+    Returns
+    -------
+    float
+        The mean free path.
+
+    Raises
+    ------
+    ValueError
+        If a number is out of its range or not finite.
+    TypeError
+        If an argument is not a number.
     """
     number_density = _positive("number_density", number_density)
     cross_section = _positive("cross_section", cross_section)
@@ -218,8 +345,24 @@ def mean_free_path(number_density: float, cross_section: float) -> float:
 def bohm_speed(temperature: float, ion_mass: float) -> float:
     """Return the Bohm speed ``sqrt(T_e / m_i)`` [m/s] for singly charged ions.
 
-    ``temperature`` is the electron temperature ``k_B T_e`` [J] and ``ion_mass`` [kg].
-    Non-positive temperature or mass, or non-finite input, raises `ValueError`.
+    Parameters
+    ----------
+    temperature : float
+        The electron temperature ``k_B T_e`` [J], > 0.
+    ion_mass : float
+        The ion mass [kg], > 0.
+
+    Returns
+    -------
+    float
+        The Bohm speed.
+
+    Raises
+    ------
+    ValueError
+        If a number is out of its range or not finite.
+    TypeError
+        If an argument is not a number.
     """
     temperature = _positive("temperature", temperature)
     ion_mass = _positive("ion_mass", ion_mass)
@@ -231,9 +374,26 @@ def sheath_width(
 ) -> float:
     """Return the Debye sheath width scale, the Debye length [m].
 
-    The electron Debye length of ``number_density`` [m^-3] and ``temperature`` [J] for
-    a species of ``charge`` [C] (default: the electron). Non-positive density or
-    temperature, zero charge or non-finite input raise `ValueError`.
+    Parameters
+    ----------
+    number_density : float
+        The number density [m^-3], > 0.
+    temperature : float
+        The temperature ``k_B T`` [J], > 0.
+    charge : float, optional
+        The charge [C], not 0; by default the elementary charge.
+
+    Returns
+    -------
+    float
+        The Debye length.
+
+    Raises
+    ------
+    ValueError
+        If a number is out of its range or not finite.
+    TypeError
+        If an argument is not a number.
     """
     number_density = _positive("number_density", number_density)
     temperature = _positive("temperature", temperature)
@@ -242,10 +402,26 @@ def sheath_width(
 
 
 def alfven_speed(magnetic_field: float, mass_density: float) -> float:
-    """Return ``|B| / sqrt(mu0 rho)`` [m/s] for ``magnetic_field`` [T] and mass density [kg/m^3].
+    """Return the Alfven speed ``|B| / sqrt(mu0 rho)`` [m/s].
 
-    A zero field gives 0; a non-positive mass density or non-finite input raises
-    `ValueError`.
+    Parameters
+    ----------
+    magnetic_field : float
+        The magnetic field [T]; its sign is dropped.
+    mass_density : float
+        The mass density [kg/m^3], > 0.
+
+    Returns
+    -------
+    float
+        The Alfven speed, 0 for a zero field.
+
+    Raises
+    ------
+    ValueError
+        If a number is out of its range or not finite.
+    TypeError
+        If an argument is not a number.
     """
     magnetic_field = _number("magnetic_field", magnetic_field)
     mass_density = _positive("mass_density", mass_density)
@@ -255,8 +431,26 @@ def alfven_speed(magnetic_field: float, mass_density: float) -> float:
 def beta(number_density: float, temperature: float, magnetic_field: float) -> float:
     """Return ``n k_B T / (B^2 / (2 mu0))``, the ratio of thermal to magnetic pressure.
 
-    ``number_density`` [m^-3], ``temperature`` [J, as k_B T], ``magnetic_field`` [T].
-    Non-positive density or temperature, zero field or non-finite input raise `ValueError`.
+    Parameters
+    ----------
+    number_density : float
+        The number density [m^-3], > 0.
+    temperature : float
+        The temperature ``k_B T`` [J], > 0.
+    magnetic_field : float
+        The magnetic field [T], not 0; its sign is dropped.
+
+    Returns
+    -------
+    float
+        The plasma beta.
+
+    Raises
+    ------
+    ValueError
+        If a number is out of its range or not finite.
+    TypeError
+        If an argument is not a number.
     """
     number_density = _positive("number_density", number_density)
     temperature = _positive("temperature", temperature)
@@ -272,12 +466,32 @@ def lower_hybrid_frequency(
     ion_mass: float,
     magnetic_field: float,
 ) -> float:
-    """Return ``omega_lh`` [rad/s], where ``1/omega_lh^2 = 1/(omega_ci omega_ce) + 1/omega_pi^2``.
+    """Return the lower hybrid frequency ``omega_lh`` [rad/s].
 
-    ``ion_number_density`` [m^-3], ``ion_charge`` [C], ``ion_mass`` [kg] and
-    ``magnetic_field`` [T]; the electron charge and mass enter through ``omega_ce``. The
-    charge sign is dropped. A zero field gives 0. Non-positive density, mass, zero charge or
-    non-finite input raise `ValueError`.
+    It follows from ``1 / omega_lh^2 = 1 / (omega_ci omega_ce) + 1 / omega_pi^2``.
+
+    Parameters
+    ----------
+    ion_number_density : float
+        The ion number density [m^-3], > 0.
+    ion_charge : float
+        The ion charge [C], not 0; its sign is dropped.
+    ion_mass : float
+        The ion mass [kg], > 0.
+    magnetic_field : float
+        The magnetic field [T]; its sign is dropped.
+
+    Returns
+    -------
+    float
+        The angular frequency, 0 for a zero field.
+
+    Raises
+    ------
+    ValueError
+        If a number is out of its range or not finite.
+    TypeError
+        If an argument is not a number.
     """
     density = _positive("ion_number_density", ion_number_density)
     charge = abs(_nonzero("ion_charge", ion_charge))
@@ -296,8 +510,24 @@ def upper_hybrid_frequency(
 ) -> float:
     """Return ``omega_uh = sqrt(omega_pe^2 + omega_ce^2)`` [rad/s].
 
-    ``electron_number_density`` [m^-3] and ``magnetic_field`` [T]; a zero field gives the
-    electron plasma frequency. Non-positive density or non-finite input raise `ValueError`.
+    Parameters
+    ----------
+    electron_number_density : float
+        The electron number density [m^-3], > 0.
+    magnetic_field : float
+        The magnetic field [T]; its sign is dropped.
+
+    Returns
+    -------
+    float
+        The angular frequency, that of the electron plasma for a zero field.
+
+    Raises
+    ------
+    ValueError
+        If a number is out of its range or not finite.
+    TypeError
+        If an argument is not a number.
     """
     density = _positive("electron_number_density", electron_number_density)
     magnetic_field = abs(_number("magnetic_field", magnetic_field))
@@ -314,7 +544,15 @@ def _contributes(species: Species) -> bool:
 def total_debye_length(species: Iterable[Species]) -> float | None:
     """Return ``1 / sqrt(sum n q^2 / (eps0 T))`` over the hot charged species [m].
 
-    Species without density, charge or temperature are left out; ``None`` when none is left.
+    Parameters
+    ----------
+    species : iterable of Species
+        The species; those without density, charge or temperature are left out.
+
+    Returns
+    -------
+    float or None
+        The combined Debye length, ``None`` when no species is left.
     """
     inverse_squares = [
         s.debye_length ** (-2)
@@ -339,12 +577,20 @@ def _relation(criterion: str) -> str:
 class ResolutionIssue:
     """A breached resolution criterion: its ``value`` is beyond its ``limit``.
 
-    ``criterion`` is one of ``"debye_length"`` (dx / lambda_D), ``"plasma_frequency"``
-    (omega_p dt), ``"cyclotron_frequency"`` (omega_c dt), ``"gyroradius"`` (dx / rho),
-    ``"particle_cfl"`` ((|drift| + v_th) dt / dx), ``"light_cfl"``
-    (c dt sqrt(sum 1/dx^2)) or ``"debye_markers"`` (markers per Debye length^ndim, a
-    lower limit); ``species`` names the species, empty for a criterion of the whole
-    plasma.
+    Parameters
+    ----------
+    criterion : str
+        The criterion: ``"debye_length"`` (dx / lambda_D), ``"plasma_frequency"``
+        (omega_p dt), ``"cyclotron_frequency"`` (omega_c dt), ``"gyroradius"`` (dx /
+        rho), ``"particle_cfl"`` ((|drift| + v_th) dt / dx), ``"light_cfl"`` (c dt
+        sqrt(sum 1/dx^2)) or ``"debye_markers"`` (markers per Debye length^ndim, a lower
+        limit).
+    species : str
+        The name of the species, empty for a criterion of the whole plasma.
+    value : float
+        The value of the criterion.
+    limit : float
+        The limit it breaches.
     """
 
     criterion: str
@@ -364,10 +610,19 @@ class ResolutionIssue:
 class ResolutionResult:
     """One resolution criterion evaluated against its ``limit``.
 
-    ``status`` is ``"pass"`` (inside the warning fraction of the limit),
-    ``"warning"`` (between that and the limit, or a ``value`` of nan: the field it needs is not
-    known) or ``"failure"`` (beyond the limit).
-    ``criterion`` and ``species`` are as in :class:`ResolutionIssue`.
+    Parameters
+    ----------
+    criterion : str
+        The criterion, as in :class:`ResolutionIssue`.
+    species : str
+        The name of the species, empty for a criterion of the whole plasma.
+    value : float
+        The value of the criterion; nan when the field it needs is not known.
+    limit : float
+        The limit.
+    status : str
+        ``"pass"`` (inside the warning fraction of the limit), ``"warning"`` (between
+        that and the limit, or a value of nan) or ``"failure"`` (beyond the limit).
     """
 
     criterion: str
@@ -412,9 +667,29 @@ def cell_volume(
     """Return the volume [m^ndim] of a cell with ``spacings`` along each axis.
 
     Cartesian cells are the product of the spacings. In cylindrical coordinates the cell
-    is the shell between radii ``radial_bounds = (r_lo, r_hi)`` [m] times the other
-    spacings: ``pi (r_hi^2 - r_lo^2)`` times the product of the spacings of the other axes.
-    ``radial_axis`` is the index of the radial axis, checked like `Domain.volume`.
+    is the shell between two radii: ``pi (r_hi^2 - r_lo^2)`` times the product of the
+    spacings of the other axes.
+
+    Parameters
+    ----------
+    spacings : float or sequence of float
+        The spacing along each axis [m].
+    ndim : int, optional
+        The number of axes; by default the number of spacings.
+    radial_axis : int, optional
+        The index of the radial axis; ``None`` for a Cartesian cell.
+    radial_bounds : tuple of float, optional
+        The radii ``(r_lo, r_hi)`` of the shell [m], needed with `radial_axis`.
+
+    Returns
+    -------
+    float
+        The volume.
+
+    Raises
+    ------
+    ValueError
+        If the spacings, the axis or the radii are missing or out of range.
     """
     if isinstance(spacings, (int, float)):
         values = (float(spacings),)
@@ -476,33 +751,81 @@ def resolution_report(
     radial_axis: int | None = None,
     radial_bounds: tuple[float, float] | None = None,
 ) -> list[ResolutionResult]:
-    """Return every resolution criterion of a grid spacing ``dx`` [m] and a time step ``dt`` [s].
+    """Return every resolution criterion of a grid spacing and a time step.
 
-    ``dx`` is one spacing or one per axis. The criteria of an explicit particle code:
+    Parameters
+    ----------
+    species : sequence of Species
+        The species.
+    dx : float or sequence of float
+        The grid spacing [m], one value or one per axis.
+    dt : float
+        The time step [s].
+    ndim : int, optional
+        The number of axes; default 1.
+    nvel : int, optional
+        The number of velocity components; default 3.
+    magnetic_field : float, optional
+        The magnetic field [T], which adds ``omega_c dt`` and ``dx / rho``.
+    electromagnetic : bool, optional
+        Add the Courant condition of light.
+    debye_length_limit : float, optional
+        The limit of ``dx / lambda_D``; default 1.
+    frequency_limit : float, optional
+        The limit of ``omega_p dt`` and ``omega_c dt``; default 0.2.
+    particle_cfl_limit : float, optional
+        The limit of the cells a marker crosses per step; default 1.
+    light_cfl_limit : float, optional
+        The limit of the Courant condition of light; default 1.
+    debye_markers_limit : float, optional
+        The least number of markers per Debye length^ndim; default 10.
+    gyroradius_limit : float, optional
+        The limit of ``dx / rho``; default 1.
+    warning_fraction : float, optional
+        The fraction of a limit up to which a criterion passes, between 0 and 1; default
+        0.5.
+    unknown_magnetic_field : bool, optional
+        A field exists but is not known, such as a map in a file: its two criteria are
+        listed with value nan and status ``"warning"``. `magnetic_field` cannot be given
+        with it.
+    radial_axis : int, optional
+        The index of the radial axis of a cylindrical grid.
+    radial_bounds : tuple of float, optional
+        The radii ``(r_lo, r_hi)`` [m] of the cell whose volume counts the markers,
+        needed with `radial_axis`.
+
+    Returns
+    -------
+    list of ResolutionResult
+        The criteria, each with its value, limit and status.
+
+    Raises
+    ------
+    ValueError
+        If an argument is out of its range, or `radial_axis` has no `radial_bounds`.
+
+    Notes
+    -----
+    The criteria of an explicit particle code:
 
     * the largest ``dx`` resolves the total Debye length (``dx / lambda_D <=
       debye_length_limit``, against the finite-grid instability);
     * ``omega_p dt <= frequency_limit`` for each species, and ``omega_c dt <=
-      frequency_limit`` with a ``magnetic_field`` [T];
-    * with a ``magnetic_field`` [T], the largest ``dx`` resolves the gyroradius of each
-      charged species (``dx / rho <= gyroradius_limit``, absent at B = 0, for a neutral
-      species, or for a species with zero temperature);
+      frequency_limit`` with a magnetic field;
+    * with a magnetic field, the largest ``dx`` resolves the gyroradius of each charged
+      species (``dx / rho <= gyroradius_limit``, absent at B = 0, for a neutral species, or
+      for a species with zero temperature);
     * no marker crosses more than a cell per step: ``(|drift| + v_th) dt / min(dx) <=
       particle_cfl_limit``;
-    * for an ``electromagnetic`` code, the Courant condition ``c dt sqrt(sum 1/dx^2) <=
+    * for an electromagnetic code, the Courant condition ``c dt sqrt(sum 1/dx^2) <=
       light_cfl_limit``;
     * at least ``debye_markers_limit`` markers per Debye length^ndim, for a species with
       ``particles_per_cell``.
 
-    With ``unknown_magnetic_field`` (a field that exists but is not known, such as a map in a
-    file), the two criteria of the magnetic field are listed with value nan and status
-    ``"warning"``; a ``magnetic_field`` cannot be given with it.
-
-    Each criterion has a status: ``"pass"`` while its value is within ``warning_fraction``
-    of its limit (at most ``warning_fraction * limit`` for an upper limit, at least
-    ``limit / warning_fraction`` for the lower limit of ``debye_markers``), ``"warning"``
-    from there up to the limit, and ``"failure"`` beyond the limit. Species without density
-    or charge take part only in the particle CFL.
+    A criterion has the status ``"pass"`` while its value is at most ``warning_fraction *
+    limit`` for an upper limit, or at least ``limit / warning_fraction`` for the lower limit
+    of ``debye_markers``; ``"warning"`` from there up to the limit, and ``"failure"`` beyond
+    it. Species without density or charge take part only in the particle CFL.
     """
     if not (dt > 0.0 and math.isfinite(dt)):
         raise ValueError(f"dt must be finite and > 0, got {dt}")
@@ -612,12 +935,53 @@ def resolution_issues(
     radial_axis: int | None = None,
     radial_bounds: tuple[float, float] | None = None,
 ) -> list[ResolutionIssue]:
-    """Return the resolution criteria that a grid spacing ``dx`` [m] and a time step ``dt`` [s] breach.
+    """Return the resolution criteria that a grid spacing and a time step breach.
 
-    The failures of :func:`resolution_report`, which has the criteria and limits: ``dx`` is
-    one spacing or one per axis; ``magnetic_field`` [T] adds ``omega_c dt`` and the
-    gyroradius check ``dx / rho``, and ``electromagnetic`` the light Courant condition.
-    Species without density or charge take part only in the particle CFL.
+    These are the failures of :func:`resolution_report`, which describes the criteria.
+
+    Parameters
+    ----------
+    species : sequence of Species
+        The species.
+    dx : float or sequence of float
+        The grid spacing [m], one value or one per axis.
+    dt : float
+        The time step [s].
+    ndim : int, optional
+        The number of axes; default 1.
+    nvel : int, optional
+        The number of velocity components; default 3.
+    magnetic_field : float, optional
+        The magnetic field [T], which adds ``omega_c dt`` and ``dx / rho``.
+    electromagnetic : bool, optional
+        Add the Courant condition of light.
+    debye_length_limit : float, optional
+        The limit of ``dx / lambda_D``; default 1.
+    frequency_limit : float, optional
+        The limit of ``omega_p dt`` and ``omega_c dt``; default 0.2.
+    particle_cfl_limit : float, optional
+        The limit of the cells a marker crosses per step; default 1.
+    light_cfl_limit : float, optional
+        The limit of the Courant condition of light; default 1.
+    debye_markers_limit : float, optional
+        The least number of markers per Debye length^ndim; default 10.
+    gyroradius_limit : float, optional
+        The limit of ``dx / rho``; default 1.
+    radial_axis : int, optional
+        The index of the radial axis of a cylindrical grid.
+    radial_bounds : tuple of float, optional
+        The radii ``(r_lo, r_hi)`` [m] of the cell whose volume counts the markers,
+        needed with `radial_axis`.
+
+    Returns
+    -------
+    list of ResolutionIssue
+        The breached criteria.
+
+    Raises
+    ------
+    ValueError
+        If an argument is out of its range, or `radial_axis` has no `radial_bounds`.
     """
     failures = resolution_report(
         species,

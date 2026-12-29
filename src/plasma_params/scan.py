@@ -36,7 +36,32 @@ from plasma_params.case import Case, _assign_path
 
 
 class Scan(Sequence[Case]):
-    """The cases of a parameter scan; see the module docstring."""
+    """The cases of a parameter scan, a sequence of `Case`.
+
+    The cases are the product over the parameters in their order, with each zipped group
+    as one factor. The base case is not changed, and every expanded case is validated.
+
+    Parameters
+    ----------
+    case : Case
+        The base case.
+    parameters : mapping or iterable of (str, sequence), optional
+        The values of each parameter, by its path as in `Case.replace`: a mapping or
+        ``(path, values)`` pairs (so repeated paths can be refused).
+    zipped : iterable of iterable of str, optional
+        Groups of parameters whose values are paired, not multiplied; they need
+        equal-length value lists.
+
+    Raises
+    ------
+    ValueError
+        If a path is repeated, a value list is empty, the lists of a zipped group differ
+        in length, or an expanded case is invalid.
+    TypeError
+        If the parameters or the groups do not have the form above.
+    KeyError
+        If a zipped group names an unknown parameter, or a path is not in the case.
+    """
 
     def __init__(
         self,
@@ -47,12 +72,7 @@ class Scan(Sequence[Case]):
         *,
         zipped: Iterable[Iterable[str]] = (),
     ) -> None:
-        """Expand ``case`` over ``parameters``, each path with its list of values.
-
-        ``parameters`` is a mapping or an iterable of ``(path, values)`` pairs (so repeated
-        paths can be refused). Each ``zipped`` entry names a group of parameters whose
-        values are paired, not multiplied, and must have equal-length value lists.
-        """
+        """Expand the case over the parameters."""
         items: list[tuple[Any, Any]]
         if isinstance(parameters, Mapping):
             items = list(parameters.items())

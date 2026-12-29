@@ -30,7 +30,15 @@ class Generator(str, Enum):
 
 @dataclass(frozen=True)
 class RandomParams(Params):
-    """The ``seed`` (``None``: from the operating system) and the bit ``generator`` of numpy."""
+    """The seed and the bit generator of the random numbers of a run.
+
+    Parameters
+    ----------
+    seed : int or None, optional
+        The seed, >= 0; ``None`` takes one from the operating system. The default is 42.
+    generator : Generator or str, optional
+        The bit generator of numpy; by default ``MT19937``.
+    """
 
     seed: int | None = 42
     generator: Generator = Generator.MT19937
@@ -71,7 +79,18 @@ class RandomParams(Params):
         )
 
     def rng(self, offset: int = 0) -> np.random.Generator:
-        """Return a numpy Generator; ``offset`` (e.g. the MPI rank) gives independent streams."""
+        """Return a numpy Generator, an independent stream for each ``offset``.
+
+        Parameters
+        ----------
+        offset : int, optional
+            The number of the stream, e.g. the MPI rank.
+
+        Returns
+        -------
+        numpy.random.Generator
+            The generator, seeded with `seed` and `offset`.
+        """
         bit_generator = getattr(np.random, self.generator.value)
         sequence = np.random.SeedSequence(
             self.seed, spawn_key=(offset,) if offset else ()

@@ -216,22 +216,57 @@ def _write_temporary(path: Path, text: str) -> Path:
 class Case(Params):
     """The parameter groups of a run, checked against each other.
 
-    ``domain`` is required, a `Domain` or a `UniformGrid` (in the file form, a domain with
-    ``num_gridpoints`` is read as one); ``species`` is a list of `Species` with distinct names, ``nvel``
-    the number of velocity components (1 to 3). The checks: the boundary conditions are along
-    exactly the axes of the domain; a periodic field axis has periodic particle faces on both
-    sides, and two periodic particle faces a periodic field axis (one periodic particle face
-    opposite another kind stays allowed); each loading fits ``ndim`` and ``nvel``; the
-    expressions of ``external_field`` and the profiles of ``backgrounds`` use only axes of the
-    domain. ``backgrounds`` is a list of `BackgroundGas` with distinct names; a gas may have the
-    name of a species (its tracked atoms). ``sources`` is a list of `VolumeSource` and
-    `SurfaceSource`: their species is one of the case, their region or face lies in the domain,
-    and no face is periodic or the axis r = 0. Sources of the same species add. ``objects`` is a
-    list of `CaseObject` with distinct names; the expression of a potential uses only axes of
-    the domain. ``electrodes`` is a list of `Electrode` with distinct names, each on a face or an
-    object of its own: the face is not periodic or the axis r = 0, and what the face or the
-    object says of its potential is nothing or the voltage of the electrode. A Dirichlet face
-    without a value needs an electrode.
+    Parameters
+    ----------
+    domain : Domain, UniformGrid or dict
+        The domain, required; a mapping with ``num_gridpoints`` is read as a
+        `UniformGrid`.
+    timing : Timing or dict, optional
+        The time axis.
+    species : sequence of Species or dict, optional
+        The species, with distinct names.
+    field_bcs : FieldBCs or dict, optional
+        The conditions on the potential at the faces.
+    particle_bcs : ParticleBCs or dict, optional
+        What markers do at the faces.
+    external_field : ExternalField or dict, optional
+        The fields imposed from outside.
+    backgrounds : sequence of BackgroundGas or dict, optional
+        The background gases, with distinct names; a gas may have the name of a species
+        (its tracked atoms).
+    sources : sequence of Source or dict, optional
+        The particle sources, `VolumeSource` and `SurfaceSource`; those of the same
+        species add.
+    objects : sequence of CaseObject or dict, optional
+        The solids inside the domain, with distinct names.
+    electrodes : sequence of Electrode or dict, optional
+        The electrodes, with distinct names, each on a face or an object of its own.
+    random : RandomParams or dict, optional
+        The random numbers.
+    output : Output or dict, optional
+        What the run records.
+    normalization : Normalization or dict, optional
+        The reference scales; with them, plain numbers in the mappings of the physical
+        groups are in normalized units.
+    nvel : int, optional
+        The number of velocity components, 1 to 3; default 3.
+
+    Notes
+    -----
+    The checks (`problems`):
+
+    * the boundary conditions are along exactly the axes of the domain;
+    * a periodic field axis has periodic particle faces on both sides, and two periodic
+      particle faces a periodic field axis (one periodic particle face opposite another kind
+      stays allowed);
+    * each loading fits ``ndim`` and ``nvel``;
+    * the expressions of ``external_field``, the profiles of ``backgrounds`` and the
+      potentials of ``objects`` use only axes of the domain;
+    * the species of a source is one of the case, its region or face lies in the domain, and
+      its face is not periodic or the axis r = 0;
+    * the face of an electrode is not periodic or the axis r = 0, and what the face or the
+      object says of its potential is nothing or the voltage of the electrode;
+    * a Dirichlet face without a value has an electrode.
     """
 
     #: the class of each group; a code with its own groups overrides entries
@@ -680,7 +715,23 @@ class Case(Params):
         return problems
 
     def species_named(self, name: str) -> Species:
-        """Return the species called ``name``."""
+        """Return the species called ``name``.
+
+        Parameters
+        ----------
+        name : str
+            The name of the species.
+
+        Returns
+        -------
+        Species
+            The species.
+
+        Raises
+        ------
+        KeyError
+            If the case has no such species.
+        """
         for s in self.species:
             if s.name == name:
                 return s
@@ -689,7 +740,23 @@ class Case(Params):
         )
 
     def object_named(self, name: str) -> CaseObject:
-        """Return the object called ``name``."""
+        """Return the object called ``name``.
+
+        Parameters
+        ----------
+        name : str
+            The name of the object.
+
+        Returns
+        -------
+        CaseObject
+            The object.
+
+        Raises
+        ------
+        KeyError
+            If the case has no such object.
+        """
         for item in self.objects:
             if item.name == name:
                 return item
@@ -698,7 +765,18 @@ class Case(Params):
         )
 
     def check(self, capabilities: Capabilities) -> None:
-        """Raise `UnsupportedError` unless the code of ``capabilities`` supports the case."""
+        """Raise `UnsupportedError` unless the code of ``capabilities`` supports the case.
+
+        Parameters
+        ----------
+        capabilities : Capabilities
+            What the code supports.
+
+        Raises
+        ------
+        UnsupportedError
+            If the code lacks a feature of the case.
+        """
         capabilities.check(self)
 
     def max_magnetic_field(self) -> float | None:
@@ -721,11 +799,32 @@ class Case(Params):
     ) -> list[ResolutionResult]:
         """Return every resolution criterion, with its pass, warning or failure status.
 
-        ``dx`` defaults to the node spacing of a `UniformGrid` domain (periodic along the
-        periodic field axes); ``dt`` [s] defaults to the timing's; ``options`` go to
-        `plasma_params.scales.resolution_report` (``magnetic_field``, ``electromagnetic``,
-        the limits). ``magnetic_field`` defaults to the largest ``|B|`` of ``external_field``
-        (`max_magnetic_field`); where that is not known, its criteria are warnings of value nan.
+        Parameters
+        ----------
+        dx : float or sequence of float, optional
+            The grid spacing [m]; by default the node spacing of a `UniformGrid` domain
+            (periodic along the periodic field axes).
+        dt : float, optional
+            The time step [s]; by default the timing's.
+        radial_axis : int, optional
+            The index of the radial axis of a cylindrical domain; by default that of an
+            `Axis` face.
+        **options : object
+            Further arguments of `plasma_params.scales.resolution_report`
+            (``electromagnetic``, the limits). ``magnetic_field`` is by default the
+            largest ``|B|`` of ``external_field`` (`max_magnetic_field`).
+
+        Returns
+        -------
+        list of ResolutionResult
+            The criteria. Where the magnetic field is not known, its criteria are
+            warnings of value nan.
+
+        Raises
+        ------
+        ValueError
+            If `dx`, `dt` or `radial_axis` is needed and missing, or a number is out of
+            its range.
         """
         from plasma_params.scales import resolution_report
 
@@ -783,13 +882,36 @@ class Case(Params):
         radial_axis: int | None = None,
         **options: Any,
     ) -> list[ResolutionIssue]:
-        """Return the resolution criteria the grid spacing ``dx`` [m] breaches.
+        """Return the resolution criteria the grid spacing and the time step breach.
 
-        ``dx`` defaults to the node spacing of a `UniformGrid` domain (periodic along the
-        periodic field axes); ``dt`` [s] defaults to the timing's; ``options`` go to
-        `plasma_params.scales.resolution_report` (``magnetic_field``, by default that of
-        ``external_field``, ``electromagnetic``, the limits). A criterion that cannot be
-        evaluated here is a warning of `resolution_report`, not an issue.
+        A criterion that cannot be evaluated here is a warning of `resolution_report`,
+        not an issue.
+
+        Parameters
+        ----------
+        dx : float or sequence of float, optional
+            The grid spacing [m]; by default the node spacing of a `UniformGrid` domain
+            (periodic along the periodic field axes).
+        dt : float, optional
+            The time step [s]; by default the timing's.
+        radial_axis : int, optional
+            The index of the radial axis of a cylindrical domain; by default that of an
+            `Axis` face.
+        **options : object
+            Further arguments of `plasma_params.scales.resolution_report`
+            (``electromagnetic``, the limits). ``magnetic_field`` is by default the
+            largest ``|B|`` of ``external_field`` (`max_magnetic_field`).
+
+        Returns
+        -------
+        list of ResolutionIssue
+            The breached criteria.
+
+        Raises
+        ------
+        ValueError
+            If `dx`, `dt` or `radial_axis` is needed and missing, or a number is out of
+            its range.
         """
         return [
             ResolutionIssue(r.criterion, r.species, r.value, r.limit)
@@ -812,10 +934,42 @@ class Case(Params):
     ) -> CaseSummary:
         """Return a `plasma_params.summary.CaseSummary` of the case.
 
-        The scales of each species, the margins of the resolution criteria for ``dx``
-        [m] and ``dt`` [s] (also unit strings; defaults from the grid and timing), and the
-        features the ``code`` `Capabilities` (or its registered name) lacks. See
-        `plasma_params.summary.summarize`.
+        Parameters
+        ----------
+        code : Capabilities or str, optional
+            The code to check, a profile or its name (`capabilities_for`); without one
+            the summary leaves capability problems out.
+        dx : float, str or sequence, optional
+            The grid spacing [m], also with a unit; by default the node spacing of a
+            `UniformGrid` domain.
+        dt : float or str, optional
+            The time step [s], also with a unit; by default the timing's.
+        magnetic_field : float or str, optional
+            The magnetic field [T], also with a unit, which adds the cyclotron
+            frequency, the gyroradius and their criteria (nan for a field that is not
+            known here). By default the largest ``|B|`` of the case's
+            ``external_field``.
+        electromagnetic : bool, optional
+            Add the Courant condition of light.
+        radial_axis : int, optional
+            The index of the radial axis of a cylindrical domain; by default that of an
+            `Axis` face.
+        **options : object
+            Further arguments of `plasma_params.scales.resolution_report` (limits,
+            ``warning_fraction``).
+
+        Returns
+        -------
+        CaseSummary
+            The scales of each species, the margins of the resolution criteria and the
+            features the code lacks.
+
+        Raises
+        ------
+        ValueError
+            If `code` is not known or a number is out of its range.
+        TypeError
+            If `code` is neither a profile nor a name.
         """
         from plasma_params.summary import summarize
 
@@ -888,10 +1042,25 @@ class Case(Params):
 
     @classmethod
     def from_dict(cls, params: ConfigDict) -> Case:
-        """Read the file form of the case: check and strip ``schema_version`` first.
+        """Read the file form of the case.
 
-        A missing or unknown ``schema_version`` raises ``ValueError`` naming the version
-        found and the expected one.
+        Parameters
+        ----------
+        params : dict
+            The file form, with its ``schema_version``.
+
+        Returns
+        -------
+        Case
+            The case.
+
+        Raises
+        ------
+        ValueError
+            If ``schema_version`` is missing or unknown (the message names the version
+            found and the expected one), a key is unknown, or the case is inconsistent.
+        TypeError
+            If `params` is not a mapping or a group has the wrong type.
         """
         if not isinstance(params, Mapping):
             raise TypeError(f"Case needs a mapping, got {params!r}")
@@ -911,11 +1080,33 @@ class Case(Params):
     def replace(self, path: str, value: Any) -> Case:
         """Return a new case with the parameter at the dotted ``path`` set to ``value``.
 
-        ``path`` names an entry of the case's configuration-file form: keys of mappings,
-        non-negative indices of sequences, or the name of a species, a background gas,
-        an object, an electrode or the only source of a species in a sequence, e.g. ``"species.e.temperature"``, ``"species.0.temperature"`` or
-        ``"timing.dt"``. The new case is validated like one read from a file; the original
-        case is not changed.
+        The new case is validated like one read from a file; the original case is not
+        changed.
+
+        Parameters
+        ----------
+        path : str
+            An entry of the configuration-file form: keys of mappings, non-negative
+            indices of sequences, or the name of a species, a background gas, an object,
+            an electrode or the only source of a species in a sequence, e.g.
+            ``"species.e.temperature"``, ``"species.0.temperature"`` or ``"timing.dt"``.
+        value : object
+            The new value, in its file form.
+
+        Returns
+        -------
+        Case
+            The new case.
+
+        Raises
+        ------
+        KeyError
+            If the path names an unknown key or item.
+        ValueError
+            If the path is malformed, out of range or ambiguous, or the new case is
+            invalid.
+        TypeError
+            If the path steps into a plain value, or `value` has the wrong type.
         """
         from copy import deepcopy
 
@@ -933,13 +1124,28 @@ class Case(Params):
     ) -> Path:
         """Write the case to the YAML file ``path`` and return it.
 
-        The file starts with :data:`plasma_params.schema.YAML_SCHEMA_HEADER`, pointing at
-        the published schema, and starts its data with ``schema_version``. With
-        ``provenance``, a mapping of run metadata, write it in the sibling
-        ``<stem>.provenance.yaml``: required keys ``code``, ``code_version``,
-        ``plasma_params_version`` and ``git_hash``, optional ``date`` (ISO 8601, UTC); all
-        values are strings. Invalid provenance raises ``ValueError`` before any file is
-        written.
+        The file starts with :data:`plasma_params.schema.YAML_SCHEMA_HEADER`, pointing
+        at the published schema, and starts its data with ``schema_version``.
+
+        Parameters
+        ----------
+        path : str or Path
+            The file to write; its directory is created.
+        provenance : mapping, optional
+            Metadata of the run, written to the sibling ``<stem>.provenance.yaml``. All
+            values are strings; the keys are ``code``, ``code_version``,
+            ``plasma_params_version`` and ``git_hash``, and optionally ``date`` (ISO
+            8601, UTC).
+
+        Returns
+        -------
+        Path
+            The path of the case file.
+
+        Raises
+        ------
+        ValueError
+            If the provenance is invalid; no file is written then.
         """
         import os
 
@@ -981,8 +1187,25 @@ class Case(Params):
     def from_file(cls, path: str | Path) -> Case:
         """Read a case from the YAML file ``path`` (see :meth:`to_file`).
 
-        A malformed YAML file, an unknown field or an inconsistent case raises an error
-        that names the file.
+        Parameters
+        ----------
+        path : str or Path
+            The YAML file.
+
+        Returns
+        -------
+        Case
+            The case.
+
+        Raises
+        ------
+        yaml.YAMLError
+            If the file is not valid YAML; the message names the file, as those below.
+        ValueError
+            If the file does not hold a mapping, a field is unknown or the case is
+            inconsistent.
+        TypeError
+            If a group has the wrong type.
         """
         import yaml
 

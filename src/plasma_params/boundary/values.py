@@ -182,16 +182,32 @@ def _unit_factor(unit: str | None) -> float:
 class SpaceFunction:
     """A boundary value given as a typed Python function, or an expression of x, y, z, t.
 
-    A function is a typed ``def f(x: float, y: float, z: float, t: float) -> float``
-    with its constants inside; it takes ``x``, ``y``, ``z`` in ``length_unit`` and ``t``
-    in seconds and returns the value in ``unit``. The function must be self-contained:
-    constants defined inside, or math/numpy functions and constants; reading a module
-    variable is refused. Its source (`inspect.getsource`) is kept, compared and written
-    to the configuration file, so a file rebuilds the same function.
+    A function is self-contained: its constants are defined inside, or are math or numpy
+    functions and constants; reading a module variable is refused. Its source
+    (`inspect.getsource`) is kept, compared and written to the configuration file, so a
+    file rebuilds the same function.
 
     An expression string such as ``"450 * sin(2 * pi * 13.56e6 * t)"`` is wrapped into
     the same typed function form. Two functions are equal when their source, unit and
     length unit are.
+
+    Parameters
+    ----------
+    expression : function, str or float
+        A typed ``def f(x: float, y: float, z: float, t: float) -> float``, an
+        expression of ``x``, ``y``, ``z`` and ``t`` [s], or a number.
+    unit : str, optional
+        The unit of the returned value; ``None`` for SI units.
+    length_unit : str, optional
+        The unit in which the function takes ``x``, ``y`` and ``z``; default m.
+
+    Raises
+    ------
+    ValueError
+        If the function or the expression does not have this form, or uses a name from
+        outside.
+    TypeError
+        If `expression` is not a function, a string or a number.
     """
 
     def __init__(
@@ -332,10 +348,30 @@ class SpaceFunction:
         z: Array | float | None = None,
         t: Array | float | None = None,
     ) -> Any:
-        """Return the value [SI] at the points ``x``, ``y``, ``z`` [m] and the time ``t`` [s].
+        """Return the value [SI] at the given points and time.
 
-        A coordinate the function uses must be given; ``t`` defaults to 0. Arrays are
-        evaluated elementwise.
+        Arrays are evaluated elementwise.
+
+        Parameters
+        ----------
+        x : float or array, optional
+            The positions along x [m].
+        y : float or array, optional
+            The positions along y [m].
+        z : float or array, optional
+            The positions along z [m].
+        t : float or array, optional
+            The time [s]; ``None`` is 0 s.
+
+        Returns
+        -------
+        float or array
+            The value, an array when a coordinate is one.
+
+        Raises
+        ------
+        ValueError
+            If a coordinate the function uses is not given.
         """
         given = {"x": x, "y": y, "z": z}
         missing = sorted(
@@ -378,7 +414,25 @@ class SpaceFunction:
 
     @classmethod
     def from_dict(cls, params: ConfigDict, unit: str | None = None) -> SpaceFunction:
-        """Read ``{source, unit, length_unit}``; ``unit`` is the default unit."""
+        """Read ``{source, unit, length_unit}``.
+
+        Parameters
+        ----------
+        params : dict
+            The mapping, with at least a ``source``.
+        unit : str, optional
+            The unit of a mapping without one.
+
+        Returns
+        -------
+        SpaceFunction
+            The function.
+
+        Raises
+        ------
+        ValueError
+            If a key is unknown or the source is missing or invalid.
+        """
         unknown = set(params) - {"source", "unit", "length_unit"}
         if unknown or "source" not in params:
             raise ValueError(
@@ -419,12 +473,21 @@ class SpaceFunction:
 class FaceProfile:
     """A face value tabulated along one coordinate, linear between the points.
 
-    ``coordinate`` is the axis the value varies along on the face (``"x"``, ``"y"`` or ``"z"``),
-    ``points`` [m] the increasing positions on it and ``values`` the values there in ``unit``;
-    beyond the ends the value of the nearer end. The table can change during a run (`update`),
-    e.g. the potential a beam-optics code returns for the face, so it counts as time dependent
-    and the field solvers read it again before every solve. It is mutable on purpose; a frozen
-    condition may still hold one.
+    Beyond the ends it has the value of the nearer end. The table can change during a
+    run (`update`), e.g. the potential a beam-optics code returns for the face, so it
+    counts as time dependent and the field solvers read it again before every solve. It
+    is mutable on purpose; a frozen condition may still hold one.
+
+    Parameters
+    ----------
+    coordinate : str
+        The axis the value varies along on the face: ``"x"``, ``"y"`` or ``"z"``.
+    points : array of float
+        The positions on it [m], two or more, increasing.
+    values : array of float
+        The values at the points, in `unit`.
+    unit : str, optional
+        The unit of the values; default V.
     """
 
     coordinate: str
@@ -450,7 +513,18 @@ class FaceProfile:
         return _unit_factor(self.unit)
 
     def update(self, values: Array) -> None:
-        """Replace the values (in `unit`, one per point)."""
+        """Replace the values (in `unit`, one per point).
+
+        Parameters
+        ----------
+        values : array of float
+            The new values.
+
+        Raises
+        ------
+        ValueError
+            If there are not as many values as points.
+        """
         values = np.asarray(values, dtype=float).ravel()
         if values.shape != self.points.shape:
             raise ValueError(
@@ -466,7 +540,29 @@ class FaceProfile:
         z: Array | None = None,
         t: Array | float | None = None,
     ) -> Array:
-        """Return the value [SI] at the points, interpolated along `coordinate`."""
+        """Return the value [SI] at the points, interpolated along `coordinate`.
+
+        Parameters
+        ----------
+        x : array, optional
+            The positions along x [m].
+        y : array, optional
+            The positions along y [m].
+        z : array, optional
+            The positions along z [m].
+        t : float or array, optional
+            Not used, the table has the values of now.
+
+        Returns
+        -------
+        array
+            The value at each point.
+
+        Raises
+        ------
+        ValueError
+            If the coordinate of the profile is not given.
+        """
         position = {"x": x, "y": y, "z": z}[self.coordinate]
         if position is None:
             raise ValueError(f"the profile needs the {self.coordinate} coordinate")
@@ -491,7 +587,25 @@ class FaceProfile:
 
     @classmethod
     def from_dict(cls, params: ConfigDict, unit: str | None = "V") -> FaceProfile:
-        """Create the profile from ``{coordinate, points [m], values, unit}``."""
+        """Create the profile from ``{coordinate, points [m], values, unit}``.
+
+        Parameters
+        ----------
+        params : dict
+            The mapping.
+        unit : str, optional
+            The unit of a mapping without one; default V.
+
+        Returns
+        -------
+        FaceProfile
+            The profile.
+
+        Raises
+        ------
+        ValueError
+            If a key is unknown or the table is invalid.
+        """
         names = {entry.name for entry in dataclasses.fields(cls)}
         unknown = set(params) - names
         if unknown:
@@ -543,9 +657,23 @@ def value_schema(
 ) -> ConfigDict:
     """Return the schema of one face's value in its file form.
 
-    ``{value: ...}``, ``{func: ...}``, ``{profile: ...}`` or ``{waveform: ...}``; with
-    ``side_types`` also a bare value and a ``type`` key, as the faces of `FieldBCs` are
-    written. ``require_type`` requires the ``type`` key and refuses a bare value.
+    The value is ``{value: ...}``, ``{func: ...}``, ``{profile: ...}`` or ``{waveform:
+    ...}``.
+
+    Parameters
+    ----------
+    unit : str
+        The unit of a plain number.
+    side_types : tuple of str, optional
+        The allowed values of a ``type`` key, as the faces of `FieldBCs` are written;
+        with them a bare value is allowed too.
+    require_type : bool, optional
+        Require the ``type`` key and refuse a bare value.
+
+    Returns
+    -------
+    dict
+        The JSON Schema.
     """
     from plasma_params.schema import quantity
 
@@ -584,11 +712,34 @@ def boundary_value(
 ) -> BoundaryValue:
     """Return ``value`` in its stored form (see the module docstring).
 
-    A plain number is in ``unit``; a Quantity or a string with a unit (``"5 kV"``) is converted
-    to it; a Python function is stored by its source; any other string is an expression in
-    ``unit`` with ``x``, ``y``, ``z`` in ``length_unit``, wrapped into a `SpaceFunction`; a
-    mapping is the file form (``{"value": ...}``, ``{"func": ...}``, ``{"profile": ...}`` or
-    ``{"waveform": ...}``); a `Waveform` has its levels in ``unit``, converted to SI.
+    A plain number is in ``unit``; a Quantity or a string with a unit (``"5 kV"``) is
+    converted to it; a Python function is stored by its source; any other string is an
+    expression, wrapped into a `SpaceFunction`; a mapping is the file form (``{"value":
+    ...}``, ``{"func": ...}``, ``{"profile": ...}`` or ``{"waveform": ...}``); a
+    `Waveform` has its levels in ``unit``, converted to SI.
+
+    Parameters
+    ----------
+    value : float, Quantity, str, function, dict, SpaceFunction, FaceProfile or Waveform
+        The value as it is given.
+    unit : str
+        The unit of the value.
+    length_unit : str, optional
+        The unit of ``x``, ``y``, ``z`` in an expression; default m.
+    name : str, optional
+        What the errors call the value.
+
+    Returns
+    -------
+    float, SpaceFunction, FaceProfile or Waveform
+        The stored form.
+
+    Raises
+    ------
+    TypeError
+        If `value` is none of these forms.
+    ValueError
+        If the value has another dimension or its form is invalid.
     """
     if isinstance(value, (SpaceFunction, FaceProfile)):
         return value
@@ -646,10 +797,28 @@ def _is_unit(unit: Any, reference: str) -> bool:
 
 
 def number_or_function(value: Any, unit: str, name: str) -> float | SpaceFunction:
-    """Return ``value`` as a finite number in ``unit`` or as a `SpaceFunction` of that unit.
+    """Return ``value`` as a finite number or as a `SpaceFunction`.
 
-    It takes what `boundary_value` takes except tables and waveforms, and every refusal is a
-    ``ValueError`` that starts with ``name``. A dimensionless value has ``unit`` ``""``.
+    It takes what `boundary_value` takes except tables and waveforms.
+
+    Parameters
+    ----------
+    value : float, Quantity, str, function, dict or SpaceFunction
+        The value as it is given.
+    unit : str
+        The unit of the value, ``""`` for a dimensionless one.
+    name : str
+        What the value is called; every message starts with it.
+
+    Returns
+    -------
+    float or SpaceFunction
+        The number in `unit`, or the function of that unit.
+
+    Raises
+    ------
+    ValueError
+        If the value is refused, whatever the reason.
     """
     if isinstance(value, Mapping) and set(value) != {"func"}:
         raise ValueError(
@@ -686,7 +855,20 @@ def number_or_function(value: Any, unit: str, name: str) -> float | SpaceFunctio
 
 
 def value_to_dict(value: BoundaryValue, unit: str) -> ConfigValue:
-    """Return the file form of a stored value: a quantity string or a mapping."""
+    """Return the file form of a stored value: a quantity string or a mapping.
+
+    Parameters
+    ----------
+    value : float, SpaceFunction, FaceProfile or Waveform
+        The stored value.
+    unit : str
+        The unit of a number.
+
+    Returns
+    -------
+    str or dict
+        The file form, read back by `boundary_value`.
+    """
     if isinstance(value, Waveform):
         return {"waveform": value.to_dict()}
     if isinstance(value, (SpaceFunction, FaceProfile)):
@@ -701,7 +883,31 @@ def evaluate_value(
     z: Array | None = None,
     t: Array | float | None = None,
 ) -> Any:
-    """Return a stored value [SI] at the points and the time ``t``; a number is constant."""
+    """Return a stored value [SI] at the points and the time ``t``; a number is constant.
+
+    Parameters
+    ----------
+    value : float, SpaceFunction, FaceProfile or Waveform
+        The stored value.
+    x : float or array, optional
+        The positions along x [m].
+    y : float or array, optional
+        The positions along y [m].
+    z : float or array, optional
+        The positions along z [m].
+    t : float or array, optional
+        The time [s]; ``None`` is 0 s.
+
+    Returns
+    -------
+    float or array
+        The value.
+
+    Raises
+    ------
+    ValueError
+        If a coordinate the value uses is not given.
+    """
     if isinstance(value, Waveform):
         return value.evaluate(t=t)
     if isinstance(value, (SpaceFunction, FaceProfile)):
