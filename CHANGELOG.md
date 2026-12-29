@@ -36,6 +36,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `plasma_params.boundary` imports astropy only for a value or a unit that needs a conversion.
 - CI: a pull request into `devel` runs the tests not marked `slow` on Python 3.13, and only the notebooks it changes. All of
   them run every night on `devel` and on pull requests into `main`. A failure of the nightly run opens an issue.
 - The test coverage has a threshold: `pytest --cov` fails below 95 %.
