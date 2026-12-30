@@ -31,6 +31,13 @@ a result over the scan, in the form that ``xarray.Dataset(coords=scan.coords)`` 
     scan.sizes  # {"species.e.temperature": 2, "species.e.number_density": 2}
     scan.coords["species.e.temperature"]
     # ("species.e.temperature", array([2., 4.]), {"units": "eV"})
+
+``names`` gives parameters short names, which the points, sizes and coordinates have instead of
+the paths. A result over the scan is then ``ds.density``::
+
+    density = "species.e.number_density"
+    scan = Scan(case, {density: [n1, n2]}, names={"density": density})
+    scan.sizes  # {"density": 2}
 """
 
 from __future__ import annotations
@@ -95,6 +102,33 @@ def _coordinate(path: str, values: Sequence[Any]) -> tuple[np.ndarray, dict[str,
     return np.array(numbers, dtype=float), {"units": unit}
 
 
+def _short_names(names: Mapping[str, str], paths: Sequence[str]) -> dict[str, str]:
+    """Return the name of each path, the path itself without a short name."""
+    if not isinstance(names, Mapping):
+        raise TypeError(
+            f"names is a mapping from short names to scan parameters, got {names!r}"
+        )
+    labels: dict[str, str] = {}
+    for name, path in names.items():
+        if not isinstance(name, str) or not name.isidentifier():
+            raise ValueError(
+                f"the short name of a scan parameter is a Python name, got {name!r}"
+            )
+        if path not in paths:
+            raise KeyError(
+                f"the name {name!r} is for the unknown scan parameter {path!r}; "
+                f"known: {list(paths)}"
+            )
+        if path in labels:
+            raise ValueError(
+                f"the scan parameter {path!r} has two names, {labels[path]!r} and {name!r}"
+            )
+        if name in paths and name != path:
+            raise ValueError(f"the name {name!r} is the path of another scan parameter")
+        labels[path] = name
+    return {path: labels.get(path, path) for path in paths}
+
+
 class Scan(Sequence[Case]):
     """The cases of a parameter scan, a sequence of `Case`.
 
@@ -112,16 +146,22 @@ class Scan(Sequence[Case]):
     zipped : iterable of iterable of str, optional
         Groups of parameters whose values are paired, not multiplied; they need
         equal-length value lists.
+    names : mapping of str to str, optional
+        Short names of parameters and their paths, such as
+        ``{"density": "species.e.number_density"}``. `points`, `sizes` and `coords` use them
+        instead of the paths; the cases stay the same.
 
     Raises
     ------
     ValueError
         If a path is repeated, a value list is empty, the lists of a zipped group differ
-        in length, or an expanded case is invalid.
+        in length, a short name is no Python name or not the only one of its path, or an
+        expanded case is invalid.
     TypeError
         If the parameters or the groups do not have the form above.
     KeyError
-        If a zipped group names an unknown parameter, or a path is not in the case.
+        If a zipped group or a short name is for an unknown parameter, or a path is not in the
+        case.
     """
 
     def __init__(
@@ -132,6 +172,7 @@ class Scan(Sequence[Case]):
         ) = (),
         *,
         zipped: Iterable[Iterable[str]] = (),
+        names: Mapping[str, str] | None = None,
     ) -> None:
         """Expand the case over the parameters."""
         items: list[tuple[Any, Any]]
@@ -184,10 +225,10 @@ class Scan(Sequence[Case]):
                     "a zip group is a list of parameter names, got "
                     f"{group!r}; pass [['a', 'b']] to zip 'a' and 'b'"
                 )
-            names = tuple(group)
-            if not names:
+            members = tuple(group)
+            if not members:
                 raise ValueError("a zip group needs at least one parameter")
-            for name in names:
+            for name in members:
                 if not isinstance(name, str):
                     raise TypeError(f"a zip group names scan parameters, got {name!r}")
                 if name not in name_values:
@@ -200,14 +241,15 @@ class Scan(Sequence[Case]):
                         f"scan parameter {name!r} is in more than one zip group"
                     )
                 zip_index[name] = len(zip_groups)
-            lengths = {len(name_values[name]) for name in names}
+            lengths = {len(name_values[name]) for name in members}
             if len(lengths) > 1:
                 detail = ", ".join(
-                    f"{name}: {len(name_values[name])}" for name in names
+                    f"{name}: {len(name_values[name])}" for name in members
                 )
                 raise ValueError(f"zipped parameters need equal lengths: {detail}")
-            zip_groups.append(names)
+            zip_groups.append(members)
 
+        labels = _short_names({} if names is None else names, order)
         factors: list[tuple[str, ...]] = []
         used: set[str] = set()
         emitted: set[int] = set()
@@ -229,12 +271,12 @@ class Scan(Sequence[Case]):
         base = case.to_dict()
         cases: list[Case] = []
         points: list[dict[str, Any]] = []
-        lengths = [len(name_values[names[0]]) for names in factors]
+        lengths = [len(name_values[paths[0]]) for paths in factors]
         for picks in itertools.product(*(range(length) for length in lengths)):
             data = deepcopy(base)
             chosen: dict[str, Any] = {}
-            for names, index in zip(factors, picks, strict=True):
-                for name in names:
+            for paths, index in zip(factors, picks, strict=True):
+                for name in paths:
                     value = name_values[name][index]
                     chosen[name] = value
                     _assign_path(data, name, value)
@@ -256,11 +298,16 @@ class Scan(Sequence[Case]):
                     f"invalid case of the scan ({detail}): {error}"
                 ) from error
             cases.append(expanded)
-            points.append({name: chosen[name] for name in order})
+            points.append({labels[name]: chosen[name] for name in order})
         self._cases = tuple(cases)
         self._points = tuple(points)
         self._values = name_values
-        self._factors = tuple(factors)
+        self._labels = labels
+        # the dimension of each factor: the first path with a short name, or the first path
+        self._dimensions = {
+            labels[next((p for p in paths if labels[p] != p), paths[0])]: paths
+            for paths in factors
+        }
 
     @property
     def cases(self) -> tuple[Case, ...]:
@@ -269,17 +316,20 @@ class Scan(Sequence[Case]):
 
     @property
     def points(self) -> tuple[dict[str, Any], ...]:
-        """Return the values of each case by their paths, as they were given."""
+        """Return the values of each case by the names of the parameters, as they were given."""
         return tuple(dict(point) for point in self._points)
 
     @property
     def sizes(self) -> dict[str, int]:
         """Return the dimensions of the scan and their lengths; the last one varies fastest.
 
-        A parameter is a dimension with its path as the name. A zipped group is one dimension,
-        named as the first of its parameters.
+        A parameter is a dimension with its short name or its path as the name. A zipped group is
+        one dimension, named as the first of its parameters with a short name, or the first one.
         """
-        return {names[0]: len(self._values[names[0]]) for names in self._factors}
+        return {
+            name: len(self._values[paths[0]])
+            for name, paths in self._dimensions.items()
+        }
 
     @property
     def coords(self) -> dict[str, tuple[str, np.ndarray, dict[str, str]]]:
@@ -287,18 +337,23 @@ class Scan(Sequence[Case]):
 
         It is what ``xarray.Dataset(coords=...)`` takes. Values with units are numbers in the unit
         of the first one, which is in the attributes as ``units``. Values that are not all single
-        numbers (names, lists, functions) are texts; `points` has them as they were given.
+        numbers (names, lists, functions) are texts; `points` has them as they were given. A
+        parameter with a short name has its path in the attributes as ``parameter``.
 
         Raises
         ------
         ValueError
             If only some of the values of a parameter have a unit.
         """
-        return {
-            name: (names[0], *_coordinate(name, self._values[name]))
-            for names in self._factors
-            for name in names
-        }
+        coords = {}
+        for dimension, paths in self._dimensions.items():
+            for path in paths:
+                values, attrs = _coordinate(path, self._values[path])
+                name = self._labels[path]
+                if name != path:
+                    attrs["parameter"] = path
+                coords[name] = (dimension, values, attrs)
+        return coords
 
     def __getitem__(self, index: int | slice) -> Any:
         """Return the case at ``index``, or a slice of the cases."""
