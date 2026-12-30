@@ -8483,8 +8483,816 @@
             "pattern": "\\S"
           },
           "shape": {
-            "type": "string",
-            "pattern": "\\S"
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": [
+                  "line",
+                  "rectangle",
+                  "circle",
+                  "triangle",
+                  "polygon",
+                  "aperture2d",
+                  "cuboid",
+                  "sphere",
+                  "aperture3d",
+                  "emitter_tip"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "line"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "type": "object",
+                  "title": "Line",
+                  "properties": {
+                    "type": {
+                      "const": "line"
+                    },
+                    "midpoint": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "x-unit": "m"
+                    },
+                    "side_lengths": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "x-unit": "m"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "An interval of a 1D domain.",
+                  "required": [
+                    "type",
+                    "midpoint",
+                    "side_lengths"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "rectangle"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "type": "object",
+                  "title": "Rectangle",
+                  "properties": {
+                    "type": {
+                      "const": "rectangle"
+                    },
+                    "midpoint": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "x-unit": "m"
+                    },
+                    "side_lengths": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "x-unit": "m"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "A rectangle along the axes of a 2D domain.",
+                  "required": [
+                    "type",
+                    "midpoint",
+                    "side_lengths"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "circle"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "type": "object",
+                  "title": "Circle",
+                  "properties": {
+                    "type": {
+                      "const": "circle"
+                    },
+                    "midpoint": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "x-unit": "m"
+                    },
+                    "radius": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "x-unit": "m"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "A disc in a 2D domain; in a cylindrical one a ring, or a sphere on the axis.",
+                  "required": [
+                    "type",
+                    "midpoint",
+                    "radius"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "triangle"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "type": "object",
+                  "title": "Triangle",
+                  "properties": {
+                    "type": {
+                      "const": "triangle"
+                    },
+                    "vertices": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "string"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ],
+                      "x-unit": "m"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "A triangle in a 2D domain.",
+                  "required": [
+                    "type",
+                    "vertices"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "polygon"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "type": "object",
+                  "title": "Polygon",
+                  "properties": {
+                    "type": {
+                      "const": "polygon"
+                    },
+                    "vertices": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "string"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ],
+                      "x-unit": "m"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "A polygon in a 2D domain.",
+                  "required": [
+                    "type",
+                    "vertices"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "aperture2d"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "type": "object",
+                  "title": "Aperture2D",
+                  "properties": {
+                    "type": {
+                      "const": "aperture2d"
+                    },
+                    "axis": {
+                      "enum": [
+                        "x",
+                        "y"
+                      ]
+                    },
+                    "position": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "x-unit": "m"
+                    },
+                    "vertices": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "string"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ],
+                      "x-unit": "m"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "Two plates with an opening between them, mirror images about a centre line, in 2D.",
+                  "required": [
+                    "type",
+                    "axis",
+                    "position",
+                    "vertices"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "cuboid"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "type": "object",
+                  "title": "Cuboid",
+                  "properties": {
+                    "type": {
+                      "const": "cuboid"
+                    },
+                    "midpoint": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "x-unit": "m"
+                    },
+                    "side_lengths": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "x-unit": "m"
+                    },
+                    "inverted": {
+                      "type": "boolean",
+                      "default": false
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "A box along the axes of a 3D domain.",
+                  "required": [
+                    "type",
+                    "midpoint",
+                    "side_lengths"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "sphere"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "type": "object",
+                  "title": "Sphere",
+                  "properties": {
+                    "type": {
+                      "const": "sphere"
+                    },
+                    "midpoint": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "x-unit": "m"
+                    },
+                    "radius": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "x-unit": "m"
+                    },
+                    "inverted": {
+                      "type": "boolean",
+                      "default": false
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "A ball in a 3D domain.",
+                  "required": [
+                    "type",
+                    "midpoint",
+                    "radius"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "aperture3d"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "type": "object",
+                  "title": "Aperture3D",
+                  "properties": {
+                    "type": {
+                      "const": "aperture3d"
+                    },
+                    "axis": {
+                      "enum": [
+                        "x",
+                        "y",
+                        "z"
+                      ]
+                    },
+                    "center_coords": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "x-unit": "m"
+                    },
+                    "vertices": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "string"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ],
+                      "x-unit": "m"
+                    },
+                    "lower_bound": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "x-unit": "m"
+                    },
+                    "upper_bound": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "x-unit": "m"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "A plate with a round opening in a 3D domain.",
+                  "required": [
+                    "type",
+                    "axis",
+                    "center_coords",
+                    "vertices",
+                    "lower_bound",
+                    "upper_bound"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "emitter_tip"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "type": "object",
+                  "title": "EmitterTip",
+                  "properties": {
+                    "type": {
+                      "const": "emitter_tip"
+                    },
+                    "base": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "x-unit": "m"
+                    },
+                    "apex": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "x-unit": "m"
+                    },
+                    "apex_radius": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "x-unit": "m"
+                    },
+                    "half_angle": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "x-unit": "deg"
+                    },
+                    "axis": {
+                      "enum": [
+                        "x",
+                        "y"
+                      ]
+                    },
+                    "position": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-unit": "m"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "A cone with a rounded (hyperbolic) apex, in 2D or 3D.",
+                  "required": [
+                    "type",
+                    "base",
+                    "apex",
+                    "apex_radius",
+                    "half_angle"
+                  ]
+                }
+              }
+            ]
           },
           "file": {
             "type": "string",

@@ -31,6 +31,7 @@ from plasma_params.boundary import (
 from plasma_params.boundary.values import SIDES
 from plasma_params.collisions import COLLISION_TYPES
 from plasma_params.external_field import EXTERNAL_FIELD_KINDS
+from plasma_params.shapes import SHAPE_TYPES
 from plasma_params.sources import SOURCE_KINDS
 
 if TYPE_CHECKING:
@@ -162,6 +163,8 @@ class Capabilities:
     objects : bool, optional
         Solids inside the domain, whose potential and particle condition are checked
         like those of a face.
+    shapes : tuple of str, optional
+        The shapes of the objects, names of `plasma_params.shapes.SHAPE_TYPES`.
     electrodes : bool, optional
         Electrodes, whose voltage is checked like the value of a face.
     circuits : bool, optional
@@ -195,6 +198,7 @@ class Capabilities:
     sources: tuple[str, ...] = SOURCE_KINDS
     source_pairs: bool = True
     objects: bool = True
+    shapes: tuple[str, ...] = SHAPE_TYPES
     electrodes: bool = True
     circuits: bool = True
     particle_bcs: tuple[str, ...] = field(
@@ -218,6 +222,7 @@ class Capabilities:
             "external_fields",
             "collisions",
             "sources",
+            "shapes",
         ):
             object.__setattr__(self, name, _names(getattr(self, name), name))
         particle_bcs = tuple(
@@ -231,6 +236,7 @@ class Capabilities:
             ("external_fields", EXTERNAL_FIELD_KINDS),
             ("collisions", COLLISION_TYPES),
             ("sources", SOURCE_KINDS),
+            ("shapes", SHAPE_TYPES),
         ):
             unknown = sorted(set(getattr(self, name)) - set(known))
             if unknown:
@@ -321,6 +327,8 @@ class Capabilities:
             if not self.objects:
                 problems.append(f"{who}: an object in the domain")
                 continue
+            if item.shape is not None and item.shape.kind not in self.shapes:
+                problems.append(f"{who}: the shape {item.shape.kind}")
             if item.field_bc is not None:
                 problems += self._field_value_problems(item.field_bc, who)
             if item.particle_bc.value not in self.particle_bcs:

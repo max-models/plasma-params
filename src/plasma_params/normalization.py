@@ -697,8 +697,15 @@ def _map_source(
 def _map_object(
     data: dict[str, Any], norm: Normalization, to_si: bool
 ) -> dict[str, Any]:
-    """Scale the potential of an object as that of a face."""
+    """Scale the lengths of the shape of an object, and its potential as that of a face."""
     out = dict(data)
+    if isinstance(out.get("shape"), dict):
+        out["shape"] = {
+            key: value
+            if key in ("type", "axis", "half_angle", "inverted")
+            else _map_quantity(value, norm.debye_length, "m", to_si)
+            for key, value in out["shape"].items()
+        }
     if out.get("field_bc") is not None:
         out["field_bc"] = _map_face(out["field_bc"], "dirichlet", norm, to_si)
     return out

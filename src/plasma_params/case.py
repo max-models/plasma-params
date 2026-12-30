@@ -302,6 +302,7 @@ class Case(Params):
     * each loading fits ``ndim`` and ``nvel``;
     * the expressions of ``external_field``, the profiles of ``backgrounds`` and the
       potentials of ``objects`` use only axes of the domain;
+    * the shape of an object has as many axes as the domain;
     * a collision names species of the case and one of its ``backgrounds``, and the
       names of the collisions of a species differ;
     * sources with the same ``pair`` are of different species, and have the same rate density

@@ -11,6 +11,7 @@ Each group of parameters is in a module of its own:
 * `plasma_params.timing`: the time axis (`Timing`),
 * `plasma_params.particles`: particles by name (`particle`: mass, charge, element),
 * `plasma_params.objects`: electrodes, walls and probes inside the domain (`CaseObject`),
+* `plasma_params.shapes`: the geometry of an object (`Circle`, `Rectangle`, `Sphere`, ...),
 * `plasma_params.collisions`: the collision processes of the species with a gas (`Collision`),
 * `plasma_params.sources`: particles added in a volume or through a face (`VolumeSource`, `SurfaceSource`),
 * `plasma_params.species`: the particle species (`Species`), also custom ones,
@@ -90,6 +91,7 @@ if TYPE_CHECKING:
     from plasma_params.rng import Generator, RandomParams
     from plasma_params.scan import Scan
     from plasma_params.schema import SCHEMA_VERSION, validate
+    from plasma_params.shapes import Shape
     from plasma_params.sources import Source, SurfaceSource, VolumeSource
     from plasma_params.species import Species
     from plasma_params.summary import CaseSummary
@@ -154,6 +156,7 @@ _MODULES = {
     "validate": "schema",
     "SCHEMA_VERSION": "schema",
     "Scan": "scan",
+    "Shape": "shapes",
     "Source": "sources",
     "SurfaceSource": "sources",
     "VolumeSource": "sources",
@@ -207,6 +210,7 @@ __all__ = [
     "Ramp",
     "SCHEMA_VERSION",
     "Scan",
+    "Shape",
     "Source",
     "SurfaceSource",
     "VolumeSource",

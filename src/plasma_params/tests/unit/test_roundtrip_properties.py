@@ -42,6 +42,18 @@ from plasma_params import (
     VolumeSource,
 )
 from plasma_params.collisions import COLLISION_TYPES, ENERGY_FRAMES
+from plasma_params.shapes import (
+    Aperture2D,
+    Aperture3D,
+    Circle,
+    Cuboid,
+    EmitterTip,
+    Line,
+    Polygon,
+    Rectangle,
+    Sphere,
+    Triangle,
+)
 from plasma_params.testing import assert_roundtrip
 
 pytestmark = pytest.mark.filterwarnings("ignore")
@@ -333,13 +345,70 @@ def sources(draw, domain, name, periodic=()):
     return VolumeSource(rate_density=draw(NONNEGATIVE), region=region, **common)
 
 
+def shapes(ndim=None):
+    """Return the shapes of a domain with ``ndim`` axes, or of any."""
+    x = st.floats(-1e6, 1e6)
+    size = st.floats(1e-9, 1e6)
+    angle = st.floats(1.0, 89.0)
+    corner = st.tuples(x, x)
+    solid = st.booleans()
+    triples = {"midpoint": st.tuples(x, x, x), "inverted": solid}
+    square = st.just([(0.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)])
+    kinds = {
+        1: [st.builds(Line, midpoint=st.tuples(x), side_lengths=st.tuples(size))],
+        2: [
+            st.builds(Circle, midpoint=corner, radius=size),
+            st.builds(Rectangle, midpoint=corner, side_lengths=st.tuples(size, size)),
+            st.builds(Triangle, vertices=square.map(lambda points: points[:3])),
+            st.builds(Polygon, vertices=square),
+            st.builds(
+                Aperture2D, axis=st.sampled_from("xy"), position=x, vertices=square
+            ),
+            st.builds(
+                EmitterTip,
+                base=st.floats(-1e6, 0.0),
+                apex=size,
+                apex_radius=size,
+                half_angle=angle,
+                axis=st.sampled_from("xy"),
+                position=x,
+            ),
+        ],
+        3: [
+            st.builds(Cuboid, side_lengths=st.tuples(size, size, size), **triples),
+            st.builds(Sphere, radius=size, **triples),
+            st.builds(
+                Aperture3D,
+                axis=st.sampled_from("xyz"),
+                center_coords=corner,
+                vertices=square.map(lambda points: points[:2]),
+                lower_bound=st.just((0.0, 0.0, 0.0)),
+                upper_bound=st.tuples(size, size, size),
+            ),
+            st.builds(
+                EmitterTip,
+                base=st.tuples(x, x, st.just(0.0)),
+                apex=st.tuples(x, x, size),
+                apex_radius=size,
+                half_angle=angle,
+            ),
+        ],
+    }
+    return st.one_of(*(s for n in kinds if ndim in (None, n) for s in kinds[n]))
+
+
 @st.composite
-def case_objects(draw, name="object"):
+def case_objects(draw, name="object", ndim=None):
     """Return an object given by a shape or a file, with or without a potential."""
     volts = st.floats(-1e6, 1e6)
     return CaseObject(
         name,
-        **draw(st.sampled_from([{"shape": "disk"}, {"file": "../a b/grid.stl"}])),
+        **draw(
+            st.one_of(
+                st.fixed_dictionaries({"shape": shapes(ndim)}),
+                st.just({"file": "../a b/grid.stl"}),
+            )
+        ),
         material=draw(st.sampled_from([None, "Mo", "stainless steel"])),
         field_bc=draw(
             st.one_of(
@@ -398,7 +467,7 @@ def cases(draw):
     periodic = [
         axis for axis in domain.axes if isinstance(field_bcs.pair(axis)[0], Periodic)
     ]
-    objects = [draw(case_objects(name)) for name in names[:2]]
+    objects = [draw(case_objects(name, domain.ndim)) for name in names[:2]]
     powered = []
     if objects and draw(st.booleans()):  # the first object is an electrode
         objects[0] = dataclasses.replace(objects[0], field_bc=None)

@@ -28,6 +28,7 @@ from plasma_params import (
 )
 from plasma_params.electrodes import same_voltage
 from plasma_params.schema import validation_errors
+from plasma_params.shapes import Line
 
 WAVE = RF(450.0, 13.56e6)
 CIRCUIT = Circuit(
@@ -36,7 +37,8 @@ CIRCUIT = Circuit(
 POWERED = Electrode("rf", face="x/min", voltage=WAVE, circuit=CIRCUIT)
 GROUND = Electrode("ground", face="x/max", voltage=0.0)
 PROBE = Electrode("probe", object="tip", voltage="20 V")
-TIP = CaseObject("tip", shape="cylinder_1")
+SLAB = Line(midpoint="5 mm", side_lengths="1 mm")
+TIP = CaseObject("tip", shape=SLAB)
 NORMALIZATION = Normalization(number_density="1e16 m^-3", temperature="2 eV")
 
 
@@ -179,7 +181,7 @@ def test_an_electrode_names_an_existing_face_or_object():
     with pytest.raises(ValueError, match=r"'a': face y/min is on axis y.*\['x'\]"):
         make_case(Electrode("a", face="y/min", voltage=1.0))
     with pytest.raises(ValueError, match=r"'probe': no object 'tip'.*\['wall'\]"):
-        make_case(PROBE, objects=[CaseObject("wall", shape="ring")])
+        make_case(PROBE, objects=[CaseObject("wall", shape=SLAB)])
 
 
 @pytest.mark.parametrize("value", [None, 5.0, DC(5.0), "5 V"])
@@ -210,9 +212,9 @@ def test_a_face_with_another_condition_is_a_problem(condition, message):
 
 def test_an_object_leaves_its_potential_out_or_repeats_it():
     make_case(PROBE, objects=[TIP])
-    make_case(PROBE, objects=[CaseObject("tip", shape="s", field_bc="20 V")])
+    make_case(PROBE, objects=[CaseObject("tip", shape=SLAB, field_bc="20 V")])
     with pytest.raises(ValueError, match="object 'tip' has the potential 5.0"):
-        make_case(PROBE, objects=[CaseObject("tip", shape="s", field_bc=5.0)])
+        make_case(PROBE, objects=[CaseObject("tip", shape=SLAB, field_bc=5.0)])
 
 
 def test_a_dirichlet_face_without_a_value_needs_an_electrode():

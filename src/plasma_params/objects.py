@@ -2,13 +2,14 @@
 
 ::
 
-    CaseObject("probe", shape="cylinder_1", field_bc="-20 V")
+    disk = Circle(midpoint=["5 mm", "5 mm"], radius="1 mm")
+    CaseObject("probe", shape=disk, field_bc="-20 V")
     CaseObject("grid", file="geometry/grid.stl", material="Mo", field_bc=RF(1000.0, 13.56e6))
-    CaseObject("sample", shape="disk", particle_bc="reflect")
+    CaseObject("sample", shape=disk, particle_bc="reflect")
 
-The geometry is only named here, by the id of a ``shape`` or the path of a ``file``; the code
-that runs the case makes or reads it. What the object does is stated: the potential it holds
-and what happens to a marker that reaches it.
+The geometry is one of `plasma_params.shapes`, or the path of a ``file``, which the code that runs
+the case reads. With it come the potential that the object holds and what happens to a marker that
+reaches it.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from plasma_params.boundary.values import (
     number_or_function,
     value_schema,
 )
+from plasma_params.shapes import Shape
 
 #: the particle conditions of an object: those of a face that need no opposite face or axis
 OBJECT_PARTICLE_BCS = tuple(
@@ -37,15 +39,15 @@ OBJECT_PARTICLE_BCS = tuple(
 class CaseObject(Params):
     """A solid inside the domain, named by ``name`` and given by a ``shape`` or a ``file``.
 
-    Give exactly one of ``shape`` and ``file``. Neither is looked up here, and a path is
+    Give exactly one of ``shape`` and ``file``. The file is not read here, and its path is
     kept as written.
 
     Parameters
     ----------
     name : str
         The name of the object, not empty.
-    shape : str, optional
-        The id of a shape the code knows.
+    shape : Shape or dict, optional
+        The geometry, one of `plasma_params.shapes`, such as a `Circle`.
     file : str or Path, optional
         The path of a geometry file.
     material : str, optional
@@ -62,7 +64,7 @@ class CaseObject(Params):
     group: ClassVar[str | None] = "object"
 
     name: str = ""
-    shape: str | None = None
+    shape: Shape | None = None
     file: str | None = None
     material: str | None = None
     field_bc: Any = None
@@ -122,9 +124,13 @@ class CaseObject(Params):
         return condition
 
     def normalize(self) -> None:
-        """Read the potential and the particle condition, and store the path as a string."""
+        """Read the shape, the potential and the particle condition; store the path as text."""
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError(f"object: name is a non-empty string, got {self.name!r}")
+        try:
+            self._set("shape", Shape.from_value(self.shape))
+        except (TypeError, ValueError) as error:
+            raise ValueError(f"{self._who}: shape: {error}") from error
         if isinstance(self.file, Path):
             self._set("file", str(self.file))
         if self.field_bc is not None:
@@ -133,7 +139,7 @@ class CaseObject(Params):
 
     def validate(self) -> None:
         """Check that the geometry is given once and that the texts are not empty."""
-        for key in ("shape", "file", "material"):
+        for key in ("file", "material"):
             text = getattr(self, key)
             if text is not None and (not isinstance(text, str) or not text.strip()):
                 raise ValueError(
@@ -151,7 +157,7 @@ class CaseObject(Params):
         return self.field_bc is not None and self.field_bc.is_time_dependent
 
     def problems(self, axes: tuple[str, ...]) -> list[str]:
-        """Return the coordinates of the potential that the domain ``axes`` do not have.
+        """Return what of the shape and the potential does not fit the domain ``axes``.
 
         Parameters
         ----------
@@ -161,20 +167,30 @@ class CaseObject(Params):
         Returns
         -------
         list of str
-            One sentence if a coordinate is missing, else empty.
+            One sentence for each, else empty.
         """
+        problems = []
+        if self.shape is not None and self.shape.ndim != len(axes):
+            problems.append(
+                f"{self._who}: a {self.shape.kind} in {self.shape.ndim}D, the domain has "
+                f"{list(axes)}"
+            )
         value = None if self.field_bc is None else self.field_bc.value
         if not isinstance(value, SpaceFunction):
-            return []
+            return problems
         missing = [name for name in value.coordinates if name not in axes]
-        if not missing:
-            return []
-        return [f"{self._who}: field_bc uses {missing}, the domain has {list(axes)}"]
+        if missing:
+            problems.append(
+                f"{self._who}: field_bc uses {missing}, the domain has {list(axes)}"
+            )
+        return problems
 
     def to_dict(self) -> dict[str, Any]:
         """Return the configuration-file form, without what is not given."""
         params: dict[str, Any] = {"name": self.name}
-        for key in ("shape", "file", "material"):
+        if self.shape is not None:
+            params["shape"] = self.shape.to_dict()
+        for key in ("file", "material"):
             if getattr(self, key) is not None:
                 params[key] = getattr(self, key)
         if self.field_bc is not None:
@@ -198,7 +214,8 @@ class CaseObject(Params):
         schema = dataclass_schema(
             cls,
             {
-                **{key: text for key in ("name", "shape", "file", "material")},
+                **{key: text for key in ("name", "file", "material")},
+                "shape": Shape.json_schema(),
                 "field_bc": potential,
                 "particle_bc": {"enum": list(OBJECT_PARTICLE_BCS)},
             },
