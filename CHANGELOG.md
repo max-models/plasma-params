@@ -7,6 +7,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Case.equations`: `electrostatic` (the default), `darwin`, `maxwell` or `poisson`. A code without the equations of a case refuses it: `Capabilities.equations` has those that a code knows, only `electrostatic` unless it names others. They were in the settings of one code, which the others left out, so a Darwin run was read as an electrostatic one.
 - `Case.replace` and `Scan` can change `timing.dt`, `timing.t_end` or `timing.num_steps` alone: the third follows, as in `Case.from_file(path, changes)`. It was an error.
 - `Scan(..., names={"density": "species.e.number_density"})`: short names for the parameters in `points`, `sizes` and `coords`, so that a result over the scan has `ds.density`. The coordinate has the path in its attribute `parameter`.
 - `Scan.points`, `Scan.sizes` and `Scan.coords`: the values that made each case, and the dimensions and coordinates of a result over the scan, as `xarray.Dataset(coords=scan.coords)` takes them.

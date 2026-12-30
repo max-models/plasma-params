@@ -39,6 +39,7 @@ from plasma_params.boundary.values import AXES, SIDES
 from plasma_params.collisions import Collision
 from plasma_params.domain import Domain, UniformGrid
 from plasma_params.electrodes import AREA_TOLERANCE, Electrode, same_voltage
+from plasma_params.equations import EQUATIONS
 from plasma_params.external_field import ExternalField
 from plasma_params.normalization import Normalization
 from plasma_params.objects import CaseObject
@@ -351,10 +352,14 @@ class Case(Params):
     normalization : Normalization or dict, optional
         The reference scales; with them, plain numbers in the mappings of the physical
         groups are in normalized units.
+    equations : str, optional
+        The equations of the run, one of `EQUATIONS`: ``electrostatic`` (the default),
+        ``darwin``, ``maxwell`` or ``poisson``. A code that does not have them refuses the case
+        (`Capabilities.equations`). How they are solved is each code's own.
     nvel : int, optional
         The number of velocity components, 1 to 3; default 3.
     codes : mapping of str to dict, optional
-        The settings that only one code has (its model, its solver), by the name of the
+        The settings that only one code has (its scheme, its solver), by the name of the
         code, as plain data. A code reads its own and leaves out those of the others, so
         what changes the physics belongs in the groups above. Plain numbers are never in
         normalized units here.
@@ -399,6 +404,7 @@ class Case(Params):
     random: RandomParams | None = None
     output: Output | None = None
     normalization: Normalization | None = None
+    equations: str = "electrostatic"
     nvel: int = 3
     codes: Mapping[str, dict[str, Any]] = field(default_factory=dict)
 
@@ -827,6 +833,10 @@ class Case(Params):
         axes = self.domain.axes
         if self.nvel not in (1, 2, 3):
             problems.append(f"nvel is 1, 2 or 3, got {self.nvel}")
+        if self.equations not in EQUATIONS:
+            problems.append(
+                f"equations is one of {list(EQUATIONS)}, got {self.equations!r}"
+            )
         for name in ("field_bcs", "particle_bcs"):
             bcs = getattr(self, name)
             if bcs is not None and bcs.axes != axes:
@@ -1174,6 +1184,11 @@ class Case(Params):
         properties["sources"] = {"type": "array", "items": Source.json_schema()}
         properties["objects"] = {"type": "array", "items": CaseObject.json_schema()}
         properties["electrodes"] = {"type": "array", "items": Electrode.json_schema()}
+        properties["equations"] = {
+            "enum": list(EQUATIONS),
+            "default": "electrostatic",
+            "description": "The equations of the run; a code without them refuses the case.",
+        }
         properties["nvel"] = {"enum": [1, 2, 3], "default": 3}
         properties["codes"] = {
             "type": "object",
@@ -1213,6 +1228,7 @@ class Case(Params):
             params["objects"] = [item.to_dict() for item in self.objects]
         if self.electrodes:
             params["electrodes"] = [item.to_dict() for item in self.electrodes]
+        params["equations"] = self.equations
         params["nvel"] = self.nvel
         if self.codes:
             params["codes"] = _own_settings(self.codes)

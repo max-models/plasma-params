@@ -8,6 +8,7 @@ import yaml
 from plasma_params import (
     SCHEMA_VERSION,
     Axis,
+    Capabilities,
     Case,
     DensityPerturbation,
     Dirichlet,
@@ -22,6 +23,7 @@ from plasma_params import (
     Species,
     Timing,
     UniformGrid,
+    UnsupportedError,
     read_case_file,
 )
 from plasma_params.scales import resolution_issues
@@ -56,6 +58,7 @@ def test_a_case_round_trips():
         "particle_bcs",
         "random",
         "species",
+        "equations",
         "nvel",
     ]
     assert data["schema_version"] == SCHEMA_VERSION
@@ -66,6 +69,7 @@ def test_a_case_round_trips():
     assert minimal.to_dict() == {
         "schema_version": SCHEMA_VERSION,
         "domain": Domain().to_dict(),
+        "equations": "electrostatic",
         "nvel": 3,
     }
     assert_roundtrip(minimal)
@@ -499,6 +503,32 @@ def test_a_case_keeps_the_settings_of_each_code(tmp_path):
     finer = case.replace("codes.two.level", 4)
     assert (case.codes["two"], finer.codes["two"]) == ({"level": 3}, {"level": 4})
     assert "codes" not in Case(domain=Domain(ndim=1)).to_dict()
+
+
+def test_a_case_names_its_equations(tmp_path):
+    plain = Case(domain=Domain(ndim=1))
+    assert plain.equations == "electrostatic"
+    path = tmp_path / "case.yaml"
+    path.write_text("schema_version: 1\ndomain: {ndim: 1}\n")
+    assert Case.from_file(path) == plain
+    darwin = plain.replace("equations", "darwin")
+    assert Case.from_file(darwin.to_file(path)) == darwin != plain
+    scaled = {**darwin.to_dict(), "normalization": {"length": "1 mm", "time": "1 ns"}}
+    assert Case.from_dict(scaled).to_dict()["equations"] == "darwin"
+    for wrong in ("Darwin", None, ["darwin"]):
+        with pytest.raises(ValueError, match="equations is one of .*'maxwell'"):
+            Case(domain=Domain(ndim=1), equations=wrong)
+
+
+def test_a_code_without_the_equations_refuses_the_case():
+    darwin = Case(domain=Domain(ndim=1), equations="darwin")
+    with pytest.raises(UnsupportedError, match="the darwin equations"):
+        darwin.check(Capabilities("a code that names none"))
+    darwin.check(Capabilities("b", equations=("electrostatic", "darwin")))
+    with pytest.raises(UnsupportedError, match="the electrostatic equations"):
+        Case(domain=Domain(ndim=1)).check(Capabilities("c", equations="darwin"))
+    with pytest.raises(ValueError, match="equations: unknown"):
+        Capabilities("d", equations="Darwin")
 
 
 def test_the_content_of_a_file_has_the_changes(tmp_path):
