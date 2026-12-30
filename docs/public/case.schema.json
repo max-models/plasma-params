@@ -8888,6 +8888,13 @@
         3
       ],
       "default": 3
+    },
+    "codes": {
+      "type": "object",
+      "description": "The settings that only one code has, by the name of the code.",
+      "additionalProperties": {
+        "type": "object"
+      }
     }
   },
   "required": [

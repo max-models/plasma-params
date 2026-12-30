@@ -7,6 +7,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Case.codes`: the settings that only one code has (its model, its solver), by the name of the code. Each code reads its own, so that one file runs in several codes. The keys next to it stay checked.
 - `InitialLoading.temperature_perturbations` (`TemperaturePerturbation`): cosine profiles of the temperature of a Maxwellian load, written as the density's `perturbations` are; `Capabilities.temperature_perturbations` tells whether a code takes them.
 - `Case.electrodes`: a list of `Electrode`, each a `face` of the domain or an `object` of the case at the `voltage` of its generator (a number or a waveform). An optional `Circuit` between the two has a blocking `capacitance`, a series `resistance`, the `area` of the electrode where the domain does not give it, and an `initial_bias`, the start value of the bias; the self-bias itself is a result of the run. A circuit is refused in a case with a normalization. Also `Capabilities.electrodes` and `Capabilities.circuits`.
 - `Dirichlet()` without a value: a face that takes its voltage from the electrode on it, `{type: dirichlet}` in a file. The value was 0 V before; write `Dirichlet(0.0)` for a grounded face.
