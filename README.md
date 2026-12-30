@@ -33,8 +33,8 @@ module of its own:
   `SurfaceSource`, particles added in a volume or through a face, with
   their total rate.
 - **Objects** (`plasma_params.objects`): `CaseObject`, an electrode, a
-  wall or a probe inside the domain, with its potential and what happens
-  to the markers that reach it.
+  wall or a probe inside the domain, with its shape, its potential and
+  what happens to the markers that reach it.
 - **Electrodes** (`plasma_params.electrodes`): `Electrode`, a face or an
   object at the voltage of a generator, and the `Circuit` between them,
   with a blocking capacitor and a resistance.

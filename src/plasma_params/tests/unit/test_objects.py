@@ -24,8 +24,10 @@ from plasma_params import (
     SpaceFunction,
 )
 from plasma_params.schema import validation_errors
+from plasma_params.shapes import Circle
 
-PROBE = CaseObject("probe", shape="cylinder_1", field_bc="-20 V")
+DISK = Circle(midpoint=["5 mm", "5 mm"], radius="1 mm")
+PROBE = CaseObject("probe", shape=DISK, field_bc="-20 V")
 GRID = CaseObject(
     "grid",
     file="../geometry/grid.stl",
@@ -45,12 +47,12 @@ def test_the_stored_form():
     assert not PROBE.is_time_dependent
     assert GRID.is_time_dependent
     assert GRID.particle_bc is ParticleBC.REFLECT
-    floating = CaseObject("wall", shape="ring")
+    floating = CaseObject("wall", shape=DISK)
     assert floating.field_bc is None
     assert not floating.is_time_dependent
     assert floating.to_dict() == {
         "name": "wall",
-        "shape": "ring",
+        "shape": DISK.to_dict(),
         "particle_bc": "kill",
     }
 
@@ -89,37 +91,37 @@ def test_a_path_is_kept_as_written_and_not_opened():
     ("given", "message"),
     [
         ({}, "'a': give either shape or file"),
-        ({"shape": "s", "file": "f"}, "'a': give either shape or file"),
-        ({"shape": ""}, "'a': shape is a non-empty string"),
-        ({"shape": 3}, "'a': shape is a non-empty string"),
+        ({"shape": DISK, "file": "f"}, "'a': give either shape or file"),
+        ({"shape": "disk"}, "'a': shape: object is|'a': shape: Shape is a"),
+        ({"shape": {"type": "cone"}}, "'a': shape: a shape has a type, one of"),
         ({"file": " "}, "'a': file is a non-empty string"),
-        ({"shape": "s", "material": ""}, "'a': material is a non-empty string"),
-        ({"shape": "s", "particle_bc": "periodic"}, "'a': particle_bc.*'periodic'"),
-        ({"shape": "s", "particle_bc": "axis"}, "'a': particle_bc.*'axis'"),
-        ({"shape": "s", "particle_bc": Axis()}, "'a': particle_bc.*'axis'"),
-        ({"shape": "s", "particle_bc": "absorb"}, "'a': particle_bc.*'absorb'"),
-        ({"shape": "s", "particle_bc": None}, "'a': particle_bc.*None"),
-        ({"shape": "s", "field_bc": Neumann(1.0)}, "'a': field_bc.*'neumann'"),
-        ({"shape": "s", "field_bc": Periodic()}, "'a': field_bc.*'periodic'"),
-        ({"shape": "s", "field_bc": Axis()}, "'a': field_bc.*'axis'"),
+        ({"shape": DISK, "material": ""}, "'a': material is a non-empty string"),
+        ({"shape": DISK, "particle_bc": "periodic"}, "'a': particle_bc.*'periodic'"),
+        ({"shape": DISK, "particle_bc": "axis"}, "'a': particle_bc.*'axis'"),
+        ({"shape": DISK, "particle_bc": Axis()}, "'a': particle_bc.*'axis'"),
+        ({"shape": DISK, "particle_bc": "absorb"}, "'a': particle_bc.*'absorb'"),
+        ({"shape": DISK, "particle_bc": None}, "'a': particle_bc.*None"),
+        ({"shape": DISK, "field_bc": Neumann(1.0)}, "'a': field_bc.*'neumann'"),
+        ({"shape": DISK, "field_bc": Periodic()}, "'a': field_bc.*'periodic'"),
+        ({"shape": DISK, "field_bc": Axis()}, "'a': field_bc.*'axis'"),
         (
-            {"shape": "s", "field_bc": {"type": "neumann", "value": 1.0}},
+            {"shape": DISK, "field_bc": {"type": "neumann", "value": 1.0}},
             "'a': field_bc.*'neumann'",
         ),
         (
-            {"shape": "s", "field_bc": {"type": "dirichlet"}},
+            {"shape": DISK, "field_bc": {"type": "dirichlet"}},
             "'a': field_bc: give the potential",
         ),
-        ({"shape": "s", "field_bc": Dirichlet()}, "'a': field_bc: give the potential"),
-        ({"shape": "s", "field_bc": "3 m"}, "'a': field_bc"),
-        ({"shape": "s", "field_bc": True}, "'a': field_bc"),
-        ({"shape": "s", "field_bc": float("nan")}, "'a': field_bc.*finite"),
+        ({"shape": DISK, "field_bc": Dirichlet()}, "'a': field_bc: give the potential"),
+        ({"shape": DISK, "field_bc": "3 m"}, "'a': field_bc"),
+        ({"shape": DISK, "field_bc": True}, "'a': field_bc"),
+        ({"shape": DISK, "field_bc": float("nan")}, "'a': field_bc.*finite"),
         (
-            {"shape": "s", "field_bc": SpaceFunction("x", unit="m")},
+            {"shape": DISK, "field_bc": SpaceFunction("x", unit="m")},
             "'a': field_bc.*units of V",
         ),
         (
-            {"shape": "s", "field_bc": FaceProfile("x", [0.0, 1.0], [0.0, 1.0])},
+            {"shape": DISK, "field_bc": FaceProfile("x", [0.0, 1.0], [0.0, 1.0])},
             "'a': field_bc: a profile",
         ),
     ],
@@ -132,12 +134,16 @@ def test_refusals_name_the_object(given, message):
 @pytest.mark.parametrize("name", ["", "  ", None, 3])
 def test_an_object_needs_a_name(name):
     with pytest.raises(ValueError, match="name is a non-empty string"):
-        CaseObject(name, shape="s")
+        CaseObject(name, shape=DISK)
 
 
 def test_a_field_condition_may_carry_its_type():
-    item = {"name": "a", "shape": "s", "field_bc": {"type": "dirichlet", "value": 5.0}}
-    assert CaseObject.from_dict(item) == CaseObject("a", shape="s", field_bc=5.0)
+    item = {
+        "name": "a",
+        "shape": DISK.to_dict(),
+        "field_bc": {"type": "dirichlet", "value": 5.0},
+    }
+    assert CaseObject.from_dict(item) == CaseObject("a", shape=DISK, field_bc=5.0)
     assert validation_errors(item, CaseObject) == []
 
 
@@ -147,12 +153,12 @@ def test_two_objects_of_one_name_are_refused():
 
 
 def test_an_expression_uses_only_axes_of_the_domain():
-    make_case(CaseObject("a", shape="s", field_bc="5 * x + y"))
+    make_case(CaseObject("a", shape=DISK, field_bc="5 * x + y"))
     with pytest.raises(ValueError, match=r"object 'a': field_bc uses \['z'\]"):
-        make_case(CaseObject("a", shape="s", field_bc="5 * z"))
+        make_case(CaseObject("a", shape=DISK, field_bc="5 * z"))
 
 
-@pytest.mark.parametrize("objects", [None, PROBE, {"name": "a", "shape": "s"}, [None]])
+@pytest.mark.parametrize("objects", [None, PROBE, {"name": "a", "shape": DISK}, [None]])
 def test_objects_is_a_list_of_objects(objects):
     with pytest.raises(TypeError, match="objects"):
         Case(domain=Domain(ndim=1, upper_bound=1.0), objects=objects)
@@ -169,9 +175,9 @@ NORMALIZATION = Normalization(number_density="1e16 m^-3", temperature="2 eV")
 
 def test_normalized_potentials_scale_as_on_a_face():
     case = make_case(
-        CaseObject.from_dict({"name": "a", "shape": "s", "field_bc": "10 V"}),
+        CaseObject.from_dict({"name": "a", "shape": DISK, "field_bc": "10 V"}),
         GRID,
-        CaseObject("floating", shape="t"),
+        CaseObject("floating", shape=DISK),
         normalization=NORMALIZATION,
     )
     data = yaml.safe_load(yaml.safe_dump(case.to_dict()))
@@ -190,8 +196,8 @@ def test_normalized_potentials_scale_as_on_a_face():
 
 def test_plain_numbers_of_a_normalized_mapping_are_scaled():
     case = make_case(
-        {"name": "a", "shape": "s", "field_bc": 5.0},
-        {"name": "b", "shape": "s", "field_bc": "5 V"},
+        {"name": "a", "shape": DISK, "field_bc": 5.0},
+        {"name": "b", "shape": DISK, "field_bc": "5 V"},
         normalization=NORMALIZATION,
     )
     assert case.object_named("a").field_bc.value == pytest.approx(10.0)
