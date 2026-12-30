@@ -175,6 +175,67 @@ def _apply_changes(data: dict[str, Any], changes: Mapping[str, Any]) -> None:
             del timing[name]
 
 
+def _in_file(path: str | Path, error: Exception) -> Exception:
+    """Return the error with the name of the file in front of its text."""
+    message = error.args[0] if isinstance(error, KeyError) else error
+    return type(error)(f"{path}: {message}")
+
+
+def read_case_file(
+    path: str | Path, changes: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """Return what a case file holds, with other values for some of its parameters.
+
+    Nothing is checked or filled in, so the result can be written to a file again.
+    :meth:`Case.from_file` makes the case of it.
+
+    Parameters
+    ----------
+    path : str or Path
+        The YAML file.
+    changes : mapping of str to object, optional
+        The other values, as in :meth:`Case.from_file`. Default: none.
+
+    Returns
+    -------
+    dict
+        The file form of the case.
+
+    Raises
+    ------
+    yaml.YAMLError
+        If the file is not valid YAML; the message names the file, as those below.
+    ValueError
+        If the file does not hold a mapping, or a path of a change is malformed.
+    KeyError
+        If a change names an item that a list does not have.
+    TypeError
+        If a change steps into a plain value.
+
+    Examples
+    --------
+    >>> from plasma_params.cases import case_file
+    >>> data = read_case_file(case_file("two_stream"), {"timing.num_steps": 5})
+    >>> data["timing"]
+    {'dt': '0.4 ns', 'num_steps': 5}
+    """
+    import yaml
+
+    path = Path(path)
+    try:
+        with path.open(encoding="utf-8") as file:
+            data = yaml.safe_load(file)
+    except yaml.YAMLError as error:
+        raise yaml.YAMLError(f"{path}: {error}") from error
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: a case file holds a mapping, got {data!r}")
+    try:
+        _apply_changes(data, changes or {})
+    except (KeyError, TypeError, ValueError) as error:
+        raise _in_file(path, error) from error
+    return data
+
+
 #: the required and optional keys of the provenance mapping written by `Case.to_file`
 PROVENANCE_REQUIRED = ("code", "code_version", "plasma_params_version", "git_hash")
 PROVENANCE_OPTIONAL = ("date",)
@@ -1330,19 +1391,8 @@ class Case(Params):
         TypeError
             If a group has the wrong type.
         """
-        import yaml
-
-        path = Path(path)
+        data = read_case_file(path, changes)
         try:
-            with path.open(encoding="utf-8") as file:
-                data = yaml.safe_load(file)
-        except yaml.YAMLError as error:
-            raise yaml.YAMLError(f"{path}: {error}") from error
-        if not isinstance(data, dict):
-            raise ValueError(f"{path}: a case file holds a mapping, got {data!r}")
-        try:
-            _apply_changes(data, changes or {})
             return cls.from_dict(data)
         except (AttributeError, KeyError, TypeError, ValueError) as error:
-            message = error.args[0] if isinstance(error, KeyError) else error
-            raise type(error)(f"{path}: {message}") from error
+            raise _in_file(path, error) from error

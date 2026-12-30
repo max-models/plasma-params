@@ -7,6 +7,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `read_case_file(path, changes)`: the content of a case file with other values for some of its parameters, to write it again.
 - `plasma_params.shapes`: the geometry of an object is in the case, `CaseObject("probe", shape=Circle(midpoint=[...], radius=...))`. There are `Line`, `Rectangle`, `Circle`, `Triangle`, `Polygon`, `Aperture2D`, `Cuboid`, `Sphere`, `Aperture3D` and `EmitterTip`; a file names one by its `type`. `Capabilities.shapes` has those that a code knows. A `shape` was the id of a geometry that each code kept elsewhere.
 - `Case.collisions`: a list of `Collision`, one process of a species with a gas of `backgrounds`: its `type`, its `cross_section` (a constant or a table of `energy` [eV] and `sigma` [m^2]), the `threshold`, the `energy_loss` and the species of its `products`. `Capabilities.collisions` has the types that a code knows.
 - `VolumeSource.pair`: a label. Sources with the same one add their particles at the same places, an electron with its ion. `Capabilities.source_pairs` tells whether a code does that.
