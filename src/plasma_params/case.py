@@ -93,11 +93,12 @@ def _check_gas_pair(path: str, tokens: list[str], gas: dict[str, Any]) -> None:
             )
 
 
-def _assign_path(data: Any, path: str, value: Any) -> None:
+def _assign_path(data: Any, path: str, value: Any, *, create: bool = False) -> None:
     """Replace the value at the dotted ``path`` of the file form ``data`` in place.
 
     A step into a mapping is a key; a step into a sequence is a non-negative index or the
     name of an item (its ``name``, else its ``particle``, or the ``species`` of a source).
+    With `create`, a mapping gets the keys that it lacks.
     """
     if not isinstance(path, str):
         raise TypeError(f"a replace path is a string, got {path!r}")
@@ -108,7 +109,9 @@ def _assign_path(data: Any, path: str, value: Any) -> None:
     for position, token in enumerate(tokens):
         last = position == len(tokens) - 1
         if isinstance(current, dict):
-            if token not in current:
+            if create and not last and current.get(token) is None:
+                current[token] = {}
+            if token not in current and not create:
                 _check_gas_pair(path, tokens, current)
                 known = sorted(str(key) for key in current)
                 raise KeyError(
@@ -154,6 +157,21 @@ def _assign_path(data: Any, path: str, value: Any) -> None:
                 f"path {path!r}: cannot step into {token!r} "
                 f"in a {type(current).__name__}"
             )
+
+
+def _apply_changes(data: dict[str, Any], changes: Mapping[str, Any]) -> None:
+    """Set the values of `changes`, by their dotted paths, in the file form ``data``."""
+    for path, value in changes.items():
+        _assign_path(data, path, value, create=True)
+    timing = data.get("timing")
+    if not isinstance(timing, dict):
+        return
+    # two of the three say the third: leave out one that was not changed
+    three = ("num_steps", "t_end", "dt")
+    changed = [name for name in three if f"timing.{name}" in changes]
+    if changed and all(timing.get(name) is not None for name in three):
+        for name in [name for name in three if name not in changed][:1]:
+            del timing[name]
 
 
 #: the required and optional keys of the provenance mapping written by `Case.to_file`
@@ -1212,13 +1230,22 @@ class Case(Params):
         return path
 
     @classmethod
-    def from_file(cls, path: str | Path) -> Case:
+    def from_file(
+        cls, path: str | Path, changes: Mapping[str, Any] | None = None
+    ) -> Case:
         """Read a case from the YAML file ``path`` (see :meth:`to_file`).
 
         Parameters
         ----------
         path : str or Path
             The YAML file.
+        changes : mapping of str to object, optional
+            Other values for parameters of the file, in their file form, by dotted paths as
+            in :meth:`replace`: ``{"timing.dt": "1 ps", "species.e-.weight": 1e5}``. They are
+            set together, before the case is checked, also where the file does not have the
+            parameter. When `dt`, `t_end` or `num_steps` changes and the file has the two
+            others, the number of steps follows from the times, or the end time from the
+            number of steps if that one changes. Default: none.
 
         Returns
         -------
@@ -1231,7 +1258,9 @@ class Case(Params):
             If the file is not valid YAML; the message names the file, as those below.
         ValueError
             If the file does not hold a mapping, a field is unknown or the case is
-            inconsistent.
+            inconsistent, also after the changes.
+        KeyError
+            If a change names an item that a list does not have.
         TypeError
             If a group has the wrong type.
         """
@@ -1246,6 +1275,8 @@ class Case(Params):
         if not isinstance(data, dict):
             raise ValueError(f"{path}: a case file holds a mapping, got {data!r}")
         try:
+            _apply_changes(data, changes or {})
             return cls.from_dict(data)
         except (AttributeError, KeyError, TypeError, ValueError) as error:
-            raise type(error)(f"{path}: {error}") from error
+            message = error.args[0] if isinstance(error, KeyError) else error
+            raise type(error)(f"{path}: {message}") from error

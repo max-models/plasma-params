@@ -500,6 +500,72 @@ def test_a_case_keeps_the_settings_of_each_code(tmp_path):
     assert "codes" not in Case(domain=Domain(ndim=1)).to_dict()
 
 
+def test_a_file_is_read_with_changes(tmp_path):
+    path = tmp_path / "case.yaml"
+    path.write_text(
+        "schema_version: 1\ndomain: {ndim: 1}\ntiming: {dt: 1 ns, num_steps: 100}\n"
+        "species:\n- {particle: e-, number_density: 1e15}\noutput:\n"
+    )
+    case = Case.from_file(
+        path,
+        {
+            "timing.dt": "2 ns",
+            "species.e-.temperature": "3 eV",
+            "output.every": 5,  # the file has an empty group
+            "codes.one.solver.tolerance": 1e-6,  # and lacks this one
+        },
+    )
+    assert (case.timing.dt, case.timing.num_steps) == (2e-9, 100)
+    assert case.species[0].temperature == Species("e-", temperature="3 eV").temperature
+    assert case.output.every == 5
+    assert case.codes == {"one": {"solver": {"tolerance": 1e-6}}}
+    assert Case.from_file(path, {}) == Case.from_file(path)
+
+
+@pytest.mark.parametrize(
+    ("written", "changes", "expected"),
+    [
+        ("dt: 1 ns, t_end: 100 ns", {"num_steps": 50}, (1e-9, 50e-9, 50)),
+        ("dt: 1 ns, num_steps: 100", {"t_end": "50 ns"}, (1e-9, 50e-9, 50)),
+        ("num_steps: 100, t_end: 100 ns", {"dt": "2 ns"}, (2e-9, 100e-9, 50)),
+        ("dt: 1 ns, t_end: 100 ns", {"dt": "2 ns"}, (2e-9, 100e-9, 50)),
+        (
+            "dt: 1 ns, t_end: 100 ns, num_steps: 100",
+            {"num_steps": 50, "t_end": "100 ns"},
+            (2e-9, 100e-9, 50),
+        ),
+    ],
+)
+def test_a_changed_time_replaces_one_of_the_others(
+    tmp_path, written, changes, expected
+):
+    path = tmp_path / "case.yaml"
+    path.write_text(f"schema_version: 1\ndomain: {{ndim: 1}}\ntiming: {{{written}}}\n")
+    timing = Case.from_file(path, {f"timing.{k}": v for k, v in changes.items()}).timing
+    assert (timing.dt, timing.t_end, timing.num_steps) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    ("changes", "error", "message"),
+    [
+        ({"timing.dtt": 1.0}, ValueError, "dtt"),
+        ({"timng.dt": 1.0}, ValueError, "timng"),
+        ({"species.H+.weight": 1.0}, KeyError, "no item 'H\\+'"),
+        ({"timing.dt.x": 1.0}, TypeError, "cannot step into 'x'"),
+        (
+            {"timing.dt": 1.0, "timing.t_end": 5.0, "timing.num_steps": 3},
+            ValueError,
+            "takes 5 steps",
+        ),
+    ],
+)
+def test_a_wrong_change_of_a_file_is_refused(tmp_path, changes, error, message):
+    path = _case().to_file(tmp_path / "case.yaml")
+    with pytest.raises(error, match=message) as caught:
+        Case.from_file(path, changes)
+    assert str(path) in str(caught.value)
+
+
 def test_the_settings_of_a_code_are_not_normalized():
     case = Case.from_dict(
         {
