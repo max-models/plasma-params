@@ -320,6 +320,60 @@ def test_values_that_are_not_numbers_are_texts():
     assert scan_module._label(ramp) == "ramp"
 
 
+def test_short_names_replace_the_paths_in_the_results():
+    values = {TEMPERATURE: ["2 eV", "4 eV"], "nvel": [2, 3]}
+    plain = Scan(_case(), values)
+    scan = Scan(_case(), values, names={"temperature": TEMPERATURE})
+    assert scan.sizes == {"temperature": 2, "nvel": 2}
+    assert scan.points[2] == {"temperature": "4 eV", "nvel": 2}
+    dim, found, attrs = scan.coords["temperature"]
+    assert dim == "temperature"
+    assert attrs == {"units": "eV", "parameter": TEMPERATURE}
+    np.testing.assert_array_equal(found, [2.0, 4.0])
+    assert scan.coords["nvel"][2] == {}
+    # the cases are those of the paths
+    assert [c.to_dict() for c in scan] == [c.to_dict() for c in plain]
+
+
+@pytest.mark.parametrize(
+    ("names", "dimension"),
+    [
+        ({}, DENSITY),
+        ({"n": DENSITY}, "n"),
+        ({"T": TEMPERATURE}, "T"),
+        ({"T": TEMPERATURE, "n": DENSITY}, "n"),
+    ],
+)
+def test_a_zipped_group_has_the_first_short_name(names, dimension):
+    scan = Scan(
+        _case(),
+        {DENSITY: ["1e15 m^-3", "2e15 m^-3"], TEMPERATURE: ["2 eV", "4 eV"]},
+        zipped=[[DENSITY, TEMPERATURE]],
+        names=names,
+    )
+    assert scan.sizes == {dimension: 2}
+    assert {c[0] for c in scan.coords.values()} == {dimension}
+    short = {path: name for name, path in names.items()}
+    assert list(scan.coords) == [short.get(p, p) for p in (DENSITY, TEMPERATURE)]
+    assert set(scan.points[0]) == set(scan.coords)
+
+
+@pytest.mark.parametrize(
+    ("names", "error", "match"),
+    [
+        ({"n": DENSITY}, KeyError, "unknown scan parameter"),
+        ({"a b": TEMPERATURE}, ValueError, "Python name"),
+        ({1: TEMPERATURE}, ValueError, "Python name"),
+        ({"T": TEMPERATURE, "Te": TEMPERATURE}, ValueError, "two names"),
+        ({"nvel": TEMPERATURE}, ValueError, "path of another"),
+        ([("T", TEMPERATURE)], TypeError, "mapping"),
+    ],
+)
+def test_bad_short_names_are_refused(names, error, match):
+    with pytest.raises(error, match=match):
+        Scan(_case(), {TEMPERATURE: ["2 eV"], "nvel": [2]}, names=names)
+
+
 def test_a_scan_without_parameters_has_no_dimensions():
     scan = Scan(_case())
     assert (len(scan), scan.points, scan.sizes, scan.coords) == (1, ({},), {}, {})
