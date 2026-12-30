@@ -66,6 +66,20 @@ GROUP_CLASSES: dict[str, type[Params]] = {
 }
 
 
+def _own_settings(codes: Any) -> dict[str, dict[str, Any]]:
+    """Return a copy of the ``codes`` of a case: a mapping of settings for each code."""
+    from copy import deepcopy
+
+    if not isinstance(codes, Mapping):
+        raise TypeError(f"codes is a mapping by the name of the code, got {codes!r}")
+    for name, settings in codes.items():
+        if not isinstance(name, str) or not name:
+            raise TypeError(f"codes: a key is the name of a code, got {name!r}")
+        if not isinstance(settings, Mapping):
+            raise TypeError(f"codes.{name} is a mapping of settings, got {settings!r}")
+    return {name: deepcopy(dict(settings)) for name, settings in codes.items()}
+
+
 def _check_gas_pair(path: str, tokens: list[str], gas: dict[str, Any]) -> None:
     """Raise if ``path`` sets the one of a gas's pressure and density that follows."""
     pair = {"pressure": "number_density", "number_density": "pressure"}
@@ -250,6 +264,11 @@ class Case(Params):
         groups are in normalized units.
     nvel : int, optional
         The number of velocity components, 1 to 3; default 3.
+    codes : mapping of str to dict, optional
+        The settings that only one code has (its model, its solver), by the name of the
+        code, as plain data. A code reads its own and leaves out those of the others, so
+        what changes the physics belongs in the groups above. Plain numbers are never in
+        normalized units here.
 
     Notes
     -----
@@ -286,6 +305,7 @@ class Case(Params):
     output: Output | None = None
     normalization: Normalization | None = None
     nvel: int = 3
+    codes: Mapping[str, dict[str, Any]] = field(default_factory=dict)
 
     def normalize(self) -> None:
         """Read each group from its mapping, and store the species as a tuple.
@@ -378,6 +398,7 @@ class Case(Params):
         if isinstance(self.nvel, bool) or int(self.nvel) != self.nvel:
             raise ValueError(f"nvel must be an integer, got {self.nvel!r}")
         self._set("nvel", int(self.nvel))
+        self._set("codes", _own_settings(self.codes))
 
     def validate(self) -> None:
         """Check the groups against each other; one error lists every problem."""
@@ -1004,6 +1025,11 @@ class Case(Params):
         properties["objects"] = {"type": "array", "items": CaseObject.json_schema()}
         properties["electrodes"] = {"type": "array", "items": Electrode.json_schema()}
         properties["nvel"] = {"enum": [1, 2, 3], "default": 3}
+        properties["codes"] = {
+            "type": "object",
+            "description": "The settings that only one code has, by the name of the code.",
+            "additionalProperties": {"type": "object"},
+        }
         return {
             "type": "object",
             "title": "Case",
@@ -1036,6 +1062,8 @@ class Case(Params):
         if self.electrodes:
             params["electrodes"] = [item.to_dict() for item in self.electrodes]
         params["nvel"] = self.nvel
+        if self.codes:
+            params["codes"] = _own_settings(self.codes)
         if self.normalization is not None:
             params = self.normalization.from_si_case(params)
         return params

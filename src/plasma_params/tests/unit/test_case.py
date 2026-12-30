@@ -487,3 +487,44 @@ def test_a_case_writes_its_schema_version(tmp_path):
     assert data["schema_version"] == SCHEMA_VERSION
     assert list(data)[0] == "schema_version"
     assert Case.from_file(path) == case
+
+
+def test_a_case_keeps_the_settings_of_each_code(tmp_path):
+    own = {"one": {"model": "A", "solver": {"tolerance": 1e-6}}, "two": {"level": 3}}
+    case = Case(domain=Domain(ndim=1), codes=own)
+    own["one"]["solver"]["tolerance"] = 1.0  # the case has a copy
+    assert case.codes["one"]["solver"] == {"tolerance": 1e-6}
+    assert Case.from_file(case.to_file(tmp_path / "case.yaml")) == case
+    finer = case.replace("codes.two.level", 4)
+    assert (case.codes["two"], finer.codes["two"]) == ({"level": 3}, {"level": 4})
+    assert "codes" not in Case(domain=Domain(ndim=1)).to_dict()
+
+
+def test_the_settings_of_a_code_are_not_normalized():
+    case = Case.from_dict(
+        {
+            **_case().to_dict(),
+            "normalization": {"length": "1 mm", "time": "1 ns"},
+            "codes": {"one": {"width": 2.0}},
+        }
+    )
+    assert case.codes["one"] == {"width": 2.0}
+    assert case.to_dict()["codes"] == {"one": {"width": 2.0}}
+
+
+@pytest.mark.parametrize(
+    ("codes", "match"),
+    [
+        (["one"], "codes is a mapping"),
+        ({1: {}}, "the name of a code"),
+        ({"": {}}, "the name of a code"),
+        ({"one": "A"}, "codes.one is a mapping"),
+        ({"one": None}, "codes.one is a mapping"),
+    ],
+)
+def test_the_settings_of_a_code_are_a_mapping(codes, match):
+    with pytest.raises(TypeError, match=match):
+        Case(domain=Domain(ndim=1), codes=codes)
+    # a misspelt group stays an error, also next to them
+    with pytest.raises(ValueError, match="onee"):
+        Case.from_dict({"schema_version": 1, "domain": {"ndim": 1}, "onee": {}})
