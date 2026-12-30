@@ -302,8 +302,8 @@ class Case(Params):
     * each loading fits ``ndim`` and ``nvel``;
     * the expressions of ``external_field``, the profiles of ``backgrounds`` and the
       potentials of ``objects`` use only axes of the domain;
-    * a collision names species of the case and one of its ``backgrounds``, and names of
-      collisions differ;
+    * a collision names species of the case and one of its ``backgrounds``, and the
+      names of the collisions of a species differ;
     * sources with the same ``pair`` are of different species, and have the same rate density
       and region;
     * the species of a source is one of the case, its region or face lies in the domain, and
@@ -589,10 +589,12 @@ class Case(Params):
                     f"collisions.{index}: no background {item.background!r}; the case has "
                     f"{gases}"
                 )
-        names = [item.name for item in self.collisions if item.name is not None]
-        repeated = sorted({n for n in names if names.count(n) > 1})
+        named = [(c.species, c.name) for c in self.collisions if c.name is not None]
+        repeated = sorted({pair for pair in named if named.count(pair) > 1})
         if repeated:
-            problems.append(f"collision names must differ, repeated: {repeated}")
+            problems.append(
+                f"the names of the collisions of a species must differ, repeated: {repeated}"
+            )
         return problems
 
     def _pair_problems(self) -> list[str]:

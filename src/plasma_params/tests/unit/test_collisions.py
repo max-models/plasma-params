@@ -120,12 +120,17 @@ def test_a_wrong_collision_is_an_error(changes, match):
         ([{**ELASTIC, "species": "p"}], r"no species \['p'\]"),
         ([{**IONIZATION, "products": {"ion": "p"}}], r"no species \['p'\]"),
         ([{**ELASTIC, "background": "He"}], "no background 'He'"),
-        ([IONIZATION, IONIZATION], "collision names must differ"),
+        ([IONIZATION, IONIZATION], "names of the collisions of a species must differ"),
     ],
 )
 def test_a_collision_that_does_not_fit_the_case_is_an_error(collisions, match):
     with pytest.raises(ValueError, match=match):
         case(collisions=collisions)
+
+
+def test_two_species_may_have_collisions_of_one_name():
+    named = {**ELASTIC, "name": "elastic"}
+    assert len(case(collisions=[named, {**named, "species": "i"}]).collisions) == 2
 
 
 def test_collisions_that_are_no_list_are_an_error():
