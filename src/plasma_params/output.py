@@ -3,8 +3,8 @@
 ::
 
     Output(every=100)                                  # every product, every 100 steps, in memory
-    Output(path="run", every=10, products=["potential", "number_density"])  # two, to files
-    Output(every=10, product_every={"number_density": 50})  # one product more sparsely
+    Output(path="run", every=10, products=["potential", "density"])  # two, to files
+    Output(every=10, product_every={"density": 50})  # one product more sparsely
 
 The products are named by the code that writes them (picnic's ``potential``, SAPIC's mesh or
 particle dumps); this group holds only what every code honours: an interval for all products

@@ -72,14 +72,14 @@ def test_a_case_holds_the_output_group():
 def test_every_product_has_its_own_interval_with_the_global_one_as_default():
     output = Output(
         every=10,
-        products=["potential", "number_density"],
-        product_every={"number_density": 4},
+        products=["potential", "density"],
+        product_every={"density": 4},
     )
     assert output.interval("potential") == 10
-    assert output.interval("number_density") == 4
+    assert output.interval("density") == 4
     assert output.interval() == 10
     assert [s for s in range(11) if output.records(s, 10, "potential")] == [0, 10]
-    assert [s for s in range(11) if output.records(s, 10, "number_density")] == [
+    assert [s for s in range(11) if output.records(s, 10, "density")] == [
         0,
         4,
         8,
@@ -88,8 +88,8 @@ def test_every_product_has_its_own_interval_with_the_global_one_as_default():
     assert [s for s in range(11) if output.records(s, 10)] == [0, 10]
     assert output.to_dict() == {
         "every": 10,
-        "products": ["potential", "number_density"],
-        "product_every": {"number_density": 4},
+        "products": ["potential", "density"],
+        "product_every": {"density": 4},
     }
     assert_roundtrip(output)
     # the mapping in the file form is read back as ints
