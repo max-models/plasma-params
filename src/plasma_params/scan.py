@@ -23,6 +23,14 @@ parameters whose values advance together (they need equal-length value lists)::
 
 The cases are the product of the zipped group with every other parameter; the base case is
 not changed and every expanded case is validated like a case read from a file.
+
+``points`` has the values of each case by their paths, and ``sizes`` and ``coords`` the shape of
+a result over the scan, in the form that ``xarray.Dataset(coords=scan.coords)`` takes::
+
+    scan.points[1]  # {"species.e.temperature": "2 eV", "species.e.number_density": "2e15 m^-3"}
+    scan.sizes  # {"species.e.temperature": 2, "species.e.number_density": 2}
+    scan.coords["species.e.temperature"]
+    # ("species.e.temperature", array([2., 4.]), {"units": "eV"})
 """
 
 from __future__ import annotations
@@ -32,14 +40,67 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from copy import deepcopy
 from typing import Any
 
-from plasma_params.case import Case, _assign_path
+import numpy as np
+
+from plasma_params.case import Case, _assign_path, _leave_out_third
+from plasma_params.units import is_quantity, parse_quantity, to_unit
+
+
+def _quantity(value: Any) -> Any:
+    """Return a text with a number as a quantity, and any other value as it is."""
+    if isinstance(value, str):
+        try:
+            return parse_quantity(value)
+        except ValueError:
+            return value
+    return value
+
+
+def _is_number(value: Any) -> bool:
+    """Return whether a value is one real number without a unit."""
+    return isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(
+        value, bool
+    )
+
+
+def _label(value: Any) -> str:
+    """Return the text of a value that is not a number."""
+    if value is None or isinstance(value, (str, bool, int, float)):
+        return str(value)
+    name = getattr(value, "__name__", None)
+    return str(value) if name is None else str(name)
+
+
+def _coordinate(path: str, values: Sequence[Any]) -> tuple[np.ndarray, dict[str, str]]:
+    """Return the values of a parameter as an array, and its attributes.
+
+    Numbers with units are in the unit of the first one. Values that are not all single numbers
+    are texts.
+    """
+    read = [_quantity(value) for value in values]
+    with_unit = [value for value in read if is_quantity(value) and value.unit != ""]
+    if any(not (_is_number(v) or (is_quantity(v) and v.isscalar)) for v in read):
+        return np.array([_label(value) for value in values]), {}
+    if not with_unit:
+        numbers = [v.value if is_quantity(v) else v for v in read]
+        return np.array(numbers), {}
+    if len(with_unit) < len(read):
+        raise ValueError(
+            f"scan parameter {path!r} has values with and without a unit: {list(values)}"
+        )
+    unit = with_unit[0].unit.to_string()
+    numbers = [
+        v.value if v.unit == with_unit[0].unit else to_unit(v, unit, path) for v in read
+    ]
+    return np.array(numbers, dtype=float), {"units": unit}
 
 
 class Scan(Sequence[Case]):
     """The cases of a parameter scan, a sequence of `Case`.
 
     The cases are the product over the parameters in their order, with each zipped group
-    as one factor. The base case is not changed, and every expanded case is validated.
+    as one factor. The base case is not changed, and every expanded case is validated. The
+    timing follows the rule of `Case.replace`: another time step keeps the end of the run.
 
     Parameters
     ----------
@@ -167,6 +228,7 @@ class Scan(Sequence[Case]):
 
         base = case.to_dict()
         cases: list[Case] = []
+        points: list[dict[str, Any]] = []
         lengths = [len(name_values[names[0]]) for names in factors]
         for picks in itertools.product(*(range(length) for length in lengths)):
             data = deepcopy(base)
@@ -176,6 +238,7 @@ class Scan(Sequence[Case]):
                     value = name_values[name][index]
                     chosen[name] = value
                     _assign_path(data, name, value)
+            _leave_out_third(data, chosen)
             try:
                 expanded = type(case).from_dict(data)
             except ValueError as error:
@@ -193,12 +256,49 @@ class Scan(Sequence[Case]):
                     f"invalid case of the scan ({detail}): {error}"
                 ) from error
             cases.append(expanded)
+            points.append({name: chosen[name] for name in order})
         self._cases = tuple(cases)
+        self._points = tuple(points)
+        self._values = name_values
+        self._factors = tuple(factors)
 
     @property
     def cases(self) -> tuple[Case, ...]:
         """Return the expanded cases, in product order."""
         return self._cases
+
+    @property
+    def points(self) -> tuple[dict[str, Any], ...]:
+        """Return the values of each case by their paths, as they were given."""
+        return tuple(dict(point) for point in self._points)
+
+    @property
+    def sizes(self) -> dict[str, int]:
+        """Return the dimensions of the scan and their lengths; the last one varies fastest.
+
+        A parameter is a dimension with its path as the name. A zipped group is one dimension,
+        named as the first of its parameters.
+        """
+        return {names[0]: len(self._values[names[0]]) for names in self._factors}
+
+    @property
+    def coords(self) -> dict[str, tuple[str, np.ndarray, dict[str, str]]]:
+        """Return the values of each parameter as ``(dimension, values, attributes)``.
+
+        It is what ``xarray.Dataset(coords=...)`` takes. Values with units are numbers in the unit
+        of the first one, which is in the attributes as ``units``. Values that are not all single
+        numbers (names, lists, functions) are texts; `points` has them as they were given.
+
+        Raises
+        ------
+        ValueError
+            If only some of the values of a parameter have a unit.
+        """
+        return {
+            name: (names[0], *_coordinate(name, self._values[name]))
+            for names in self._factors
+            for name in names
+        }
 
     def __getitem__(self, index: int | slice) -> Any:
         """Return the case at ``index``, or a slice of the cases."""

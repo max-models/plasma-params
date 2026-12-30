@@ -19,7 +19,7 @@ A code with its own groups (a `Domain` with a resolution) subclasses `Case` and 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -160,19 +160,26 @@ def _assign_path(data: Any, path: str, value: Any, *, create: bool = False) -> N
             )
 
 
+def _leave_out_third(data: dict[str, Any], changed_paths: Iterable[str]) -> None:
+    """Remove from the timing of ``data`` what the changed ones of its three values replace.
+
+    Two of the number of steps, the end and the time step say the third.
+    """
+    timing = data.get("timing")
+    if not isinstance(timing, dict):
+        return
+    three = ("num_steps", "t_end", "dt")
+    changed = [name for name in three if f"timing.{name}" in changed_paths]
+    if changed and all(timing.get(name) is not None for name in three):
+        for name in [name for name in three if name not in changed][:1]:
+            del timing[name]
+
+
 def _apply_changes(data: dict[str, Any], changes: Mapping[str, Any]) -> None:
     """Set the values of `changes`, by their dotted paths, in the file form ``data``."""
     for path, value in changes.items():
         _assign_path(data, path, value, create=True)
-    timing = data.get("timing")
-    if not isinstance(timing, dict):
-        return
-    # two of the three say the third: leave out one that was not changed
-    three = ("num_steps", "t_end", "dt")
-    changed = [name for name in three if f"timing.{name}" in changes]
-    if changed and all(timing.get(name) is not None for name in three):
-        for name in [name for name in three if name not in changed][:1]:
-            del timing[name]
+    _leave_out_third(data, changes)
 
 
 def _in_file(path: str | Path, error: Exception) -> Exception:
@@ -1254,7 +1261,8 @@ class Case(Params):
         """Return a new case with the parameter at the dotted ``path`` set to ``value``.
 
         The new case is validated like one read from a file; the original case is not
-        changed.
+        changed. Another time step or end keeps the other one of the two and sets the number of
+        steps; another number of steps sets the end.
 
         Parameters
         ----------
@@ -1285,6 +1293,7 @@ class Case(Params):
 
         data = deepcopy(self.to_dict())
         _assign_path(data, path, value)
+        _leave_out_third(data, [path])
         try:
             return type(self).from_dict(data)
         except ValueError as error:

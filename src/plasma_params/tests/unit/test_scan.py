@@ -1,6 +1,7 @@
 """Changing a case by path and expanding parameter scans."""
 
 import astropy.units as u
+import numpy as np
 import pytest
 
 from plasma_params import (
@@ -10,10 +11,12 @@ from plasma_params import (
     FieldBCs,
     ParticleBCs,
     Periodic,
+    RandomParams,
     Scan,
     Species,
     Timing,
 )
+from plasma_params import scan as scan_module
 from plasma_params.testing import assert_roundtrip
 
 EV = 1.602176634e-19
@@ -228,3 +231,111 @@ def test_scan_validates_every_expanded_case_and_names_its_paths():
         )
     with pytest.raises(KeyError, match=r"timing\.nope"):
         Scan(case, {"timing.nope": [100]})
+
+
+TEMPERATURE, DENSITY = "species.e.temperature", "species.e.number_density"
+
+
+def test_the_points_and_the_shape_of_a_product():
+    scan = Scan(
+        _case(random=RandomParams(seed=3)),
+        {TEMPERATURE: ["2 eV", "4 eV"], "random": [{"seed": 1}, {"seed": 2}, None]},
+    )
+    assert scan.sizes == {TEMPERATURE: 2, "random": 3}
+    assert scan.points[1] == {TEMPERATURE: "2 eV", "random": {"seed": 2}}
+    assert scan.points[3] == {TEMPERATURE: "4 eV", "random": {"seed": 1}}
+    assert len(scan.points) == len(scan)
+    dim, values, attrs = scan.coords[TEMPERATURE]
+    assert (dim, attrs) == (TEMPERATURE, {"units": "eV"})
+    np.testing.assert_array_equal(values, [2.0, 4.0])
+    assert scan.coords["random"][1].tolist() == ["{'seed': 1}", "{'seed': 2}", "None"]
+    scan.points[0].clear()
+    assert scan.points[0]
+
+
+def test_a_zipped_group_is_one_dimension_with_a_coordinate_each():
+    scan = Scan(
+        _case(),
+        {
+            TEMPERATURE: ["2 eV", "4 eV"],
+            "nvel": [2, 3],
+            DENSITY: ["1e15 m^-3", "2e15 m^-3"],
+        },
+        zipped=[[DENSITY, TEMPERATURE]],
+    )
+    assert scan.sizes == {DENSITY: 2, "nvel": 2}
+    assert {name: c[0] for name, c in scan.coords.items()} == {
+        DENSITY: DENSITY,
+        TEMPERATURE: DENSITY,
+        "nvel": "nvel",
+    }
+    # the cases are in the order of the dimensions
+    values = {name: c[1] for name, c in scan.coords.items()}
+    for number, case in enumerate(scan):
+        i, j = np.unravel_index(number, tuple(scan.sizes.values()))
+        electrons = case.species_named("e")
+        assert electrons.temperature == pytest.approx(values[TEMPERATURE][i] * EV)
+        assert electrons.number_density == pytest.approx(values[DENSITY][i])
+        assert case.nvel == values["nvel"][j]
+
+
+@pytest.mark.parametrize(
+    ("values", "expected", "units"),
+    [
+        (["1 eV", "11604.518121550082 K"], [1.0, 1.0], "eV"),
+        ([2 * u.eV, "3000 meV"], [2.0, 3.0], "eV"),
+        ([1e-19, 2e-19], [1e-19, 2e-19], None),
+        (["1e-19", 2e-19], [1e-19, 2e-19], None),
+        (["1 eV", "1 eV"], [1.0, 1.0], "eV"),
+    ],
+)
+def test_the_coordinate_has_one_unit(values, expected, units):
+    _, found, attrs = Scan(_case(), {TEMPERATURE: values}).coords[TEMPERATURE]
+    np.testing.assert_allclose(found, expected)
+    assert attrs.get("units") == units
+
+
+def test_values_with_and_without_a_unit_have_no_coordinate():
+    scan = Scan(_case(), {TEMPERATURE: ["1 eV", 2e-19]})
+    with pytest.raises(ValueError, match=rf"{TEMPERATURE}.*with and without a unit"):
+        _ = scan.coords
+
+
+def test_values_that_are_not_numbers_are_texts():
+    def ramp(t):
+        return t
+
+    path = "field_bcs.x.min"
+    scan = Scan(
+        _case(), {path: [Dirichlet("1 kV").to_dict(), Dirichlet(0.0).to_dict()]}
+    )
+    assert all(isinstance(text, str) for text in scan.coords[path][1].tolist())
+    scan = Scan(_case(), {"domain.upper_bound": [["1 cm", "1 cm"], ["2 cm", "1 cm"]]})
+    assert scan.coords["domain.upper_bound"][1].tolist() == [
+        "['1 cm', '1 cm']",
+        "['2 cm', '1 cm']",
+    ]
+    scan = Scan(_case(), {"particle_bcs.x": ["kill", "reflect"]})
+    assert scan.coords["particle_bcs.x"][1].tolist() == ["kill", "reflect"]
+    assert scan_module._label(ramp) == "ramp"
+
+
+def test_a_scan_without_parameters_has_no_dimensions():
+    scan = Scan(_case())
+    assert (len(scan), scan.points, scan.sizes, scan.coords) == (1, ({},), {}, {})
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "steps", "end"),
+    [
+        # a new step or end keeps the other one, a new number of steps the time step
+        ("timing.dt", "5 ps", 200, 1e-9),
+        ("timing.t_end", "2 ns", 200, 2e-9),
+        ("timing.num_steps", 50, 50, 5e-10),
+    ],
+)
+def test_a_change_of_the_timing_sets_the_third(path, value, steps, end):
+    case = _case()
+    for changed in (case.replace(path, value), Scan(case, {path: [value]})[0]):
+        assert changed.timing.num_steps == steps
+        assert changed.timing.t_end == pytest.approx(end)
