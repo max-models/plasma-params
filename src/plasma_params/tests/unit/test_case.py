@@ -22,6 +22,7 @@ from plasma_params import (
     Species,
     Timing,
     UniformGrid,
+    read_case_file,
 )
 from plasma_params.scales import resolution_issues
 from plasma_params.testing import assert_roundtrip
@@ -498,6 +499,22 @@ def test_a_case_keeps_the_settings_of_each_code(tmp_path):
     finer = case.replace("codes.two.level", 4)
     assert (case.codes["two"], finer.codes["two"]) == ({"level": 3}, {"level": 4})
     assert "codes" not in Case(domain=Domain(ndim=1)).to_dict()
+
+
+def test_the_content_of_a_file_has_the_changes(tmp_path):
+    path = tmp_path / "case.yaml"
+    path.write_text(
+        "schema_version: 1\ndomain: {ndim: 1}\ntiming: {dt: 1 ns, t_end: 5 ns}"
+    )
+    changes = {"timing.num_steps": 3, "random.seed": 7}
+    data = read_case_file(path, changes)
+    assert data == {
+        "schema_version": 1,
+        "domain": {"ndim": 1},
+        "timing": {"dt": "1 ns", "num_steps": 3},
+        "random": {"seed": 7},
+    }
+    assert Case.from_dict(data) == Case.from_file(path, changes)
 
 
 def test_a_file_is_read_with_changes(tmp_path):
