@@ -333,6 +333,7 @@ def _external_field_errors(data: Any, cls: type[Any]) -> list[str]:
 def _item_errors(data: Any, cls: type[Any]) -> list[str]:
     """Return what the readers of the parts of a case refuse, by path."""
     from plasma_params.background import BackgroundGas
+    from plasma_params.collisions import Collision
     from plasma_params.electrodes import Circuit, Electrode
     from plasma_params.normalization import Normalization
     from plasma_params.objects import CaseObject
@@ -340,13 +341,16 @@ def _item_errors(data: Any, cls: type[Any]) -> list[str]:
 
     if not isinstance(data, dict):
         return []
-    if issubclass(cls, (BackgroundGas, Source, CaseObject, Electrode, Circuit)):
+    if issubclass(
+        cls, (BackgroundGas, Collision, Source, CaseObject, Electrode, Circuit)
+    ):
         items: list[tuple[str, Any, str, type[Any]]] = [("", data, "", cls)]
     elif hasattr(cls, "group_classes"):
         items = [
             (f"{key}.{i}: ", item, key, reader)
             for key, reader in (
                 ("backgrounds", BackgroundGas),
+                ("collisions", Collision),
                 ("sources", Source),
                 ("objects", CaseObject),
                 ("electrodes", Electrode),
@@ -367,7 +371,8 @@ def _item_errors(data: Any, cls: type[Any]) -> list[str]:
         if not isinstance(item, dict):
             continue  # reported by the schema
         try:
-            if normalization is not None:
+            # those of a collision are always in eV and m^2
+            if normalization is not None and key != "collisions":
                 # numbers are in the units of the normalization, strings may be in SI
                 to_si = {
                     "backgrounds": normalization.to_si_background,

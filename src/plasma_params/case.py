@@ -36,6 +36,7 @@ from plasma_params.boundary import (
     Periodic,
 )
 from plasma_params.boundary.values import AXES, SIDES
+from plasma_params.collisions import Collision
 from plasma_params.domain import Domain, UniformGrid
 from plasma_params.electrodes import AREA_TOLERANCE, Electrode, same_voltage
 from plasma_params.external_field import ExternalField
@@ -45,7 +46,7 @@ from plasma_params.output import Output
 from plasma_params.rng import RandomParams
 from plasma_params.scales import ResolutionIssue, ResolutionResult
 from plasma_params.schema import SCHEMA_VERSION, YAML_SCHEMA_HEADER
-from plasma_params.sources import Source, SurfaceSource
+from plasma_params.sources import Source, SurfaceSource, VolumeSource
 from plasma_params.species import Species
 from plasma_params.timing import Timing
 
@@ -266,6 +267,8 @@ class Case(Params):
     backgrounds : sequence of BackgroundGas or dict, optional
         The background gases, with distinct names; a gas may have the name of a species
         (its tracked atoms).
+    collisions : sequence of Collision or dict, optional
+        The collision processes of the species with the background gases.
     sources : sequence of Source or dict, optional
         The particle sources, `VolumeSource` and `SurfaceSource`; those of the same
         species add.
@@ -299,6 +302,10 @@ class Case(Params):
     * each loading fits ``ndim`` and ``nvel``;
     * the expressions of ``external_field``, the profiles of ``backgrounds`` and the
       potentials of ``objects`` use only axes of the domain;
+    * a collision names species of the case and one of its ``backgrounds``, and names of
+      collisions differ;
+    * sources with the same ``pair`` are of different species, and have the same rate density
+      and region;
     * the species of a source is one of the case, its region or face lies in the domain, and
       its face is not periodic or the axis r = 0;
     * the face of an electrode is not periodic or the axis r = 0, and what the face or the
@@ -316,6 +323,7 @@ class Case(Params):
     particle_bcs: ParticleBCs | None = None
     external_field: ExternalField | None = None
     backgrounds: Sequence[BackgroundGas] = field(default_factory=tuple)
+    collisions: Sequence[Collision] = field(default_factory=tuple)
     sources: Sequence[Source] = field(default_factory=tuple)
     objects: Sequence[CaseObject] = field(default_factory=tuple)
     electrodes: Sequence[Electrode] = field(default_factory=tuple)
@@ -374,6 +382,14 @@ class Case(Params):
                 gas = normalization.to_si_background(gas)
             gases.append(BackgroundGas.from_value(gas))
         self._set("backgrounds", tuple(gases))
+        if not isinstance(self.collisions, (list, tuple)):
+            raise TypeError(
+                "collisions is a list of Collision or their mappings, got "
+                f"{self.collisions!r}"
+            )
+        if any(item is None for item in self.collisions):
+            raise TypeError("collisions: an entry is a Collision, got None")
+        self._set("collisions", tuple(Collision.from_value(c) for c in self.collisions))
         given = self.sources
         if not isinstance(given, (list, tuple)):
             raise TypeError(
@@ -552,6 +568,48 @@ class Case(Params):
             and radial_axis == AXES.index(axis)
             and self.domain.lower_bound[radial_axis] == 0.0
         )
+
+    def _collision_problems(self) -> list[str]:
+        """Return the collisions of species or gases that are not there, or with one name."""
+        problems = []
+        species = [s.name for s in self.species]
+        gases = [gas.name for gas in self.backgrounds]
+        for index, item in enumerate(self.collisions):
+            unknown = [
+                name
+                for name in dict.fromkeys((item.species, *item.products.values()))
+                if name not in species
+            ]
+            if unknown:
+                problems.append(
+                    f"collisions.{index}: no species {unknown}; the case has {species}"
+                )
+            if item.background not in gases:
+                problems.append(
+                    f"collisions.{index}: no background {item.background!r}; the case has "
+                    f"{gases}"
+                )
+        names = [item.name for item in self.collisions if item.name is not None]
+        repeated = sorted({n for n in names if names.count(n) > 1})
+        if repeated:
+            problems.append(f"collision names must differ, repeated: {repeated}")
+        return problems
+
+    def _pair_problems(self) -> list[str]:
+        """Return why sources with one ``pair`` label cannot make their particles together."""
+        pairs: dict[str, list[VolumeSource]] = {}
+        for source in self.sources:
+            if isinstance(source, VolumeSource) and source.pair is not None:
+                pairs.setdefault(source.pair, []).append(source)
+        problems = []
+        for label, members in pairs.items():
+            names = [source.species for source in members]
+            who = f"sources: the pair {label!r}"
+            if len(members) < 2 or len(set(names)) < len(names):
+                problems.append(f"{who} needs two or more species, got {names}")
+            elif len({(source.rate_density, source.region) for source in members}) > 1:
+                problems.append(f"{who} needs one rate_density and one region")
+        return problems
 
     def _source_problems(self, source: Source) -> list[str]:
         """Return why ``source`` does not fit the species, the domain and its faces."""
@@ -741,6 +799,8 @@ class Case(Params):
             problems.append(f"background names must differ, repeated: {repeated}")
         for gas in self.backgrounds:
             problems += gas.problems(axes)
+        problems += self._collision_problems()
+        problems += self._pair_problems()
         for index, source in enumerate(self.sources):
             problems += [f"sources.{index}: {p}" for p in self._source_problems(source)]
         names = [item.name for item in self.objects]
@@ -1039,6 +1099,7 @@ class Case(Params):
             "type": "array",
             "items": BackgroundGas.json_schema(),
         }
+        properties["collisions"] = {"type": "array", "items": Collision.json_schema()}
         properties["sources"] = {"type": "array", "items": Source.json_schema()}
         properties["objects"] = {"type": "array", "items": CaseObject.json_schema()}
         properties["electrodes"] = {"type": "array", "items": Electrode.json_schema()}
@@ -1073,6 +1134,8 @@ class Case(Params):
             params["species"] = [s.to_dict() for s in self.species]
         if self.backgrounds:
             params["backgrounds"] = [gas.to_dict() for gas in self.backgrounds]
+        if self.collisions:
+            params["collisions"] = [item.to_dict() for item in self.collisions]
         if self.sources:
             params["sources"] = [source.to_dict() for source in self.sources]
         if self.objects:

@@ -29,6 +29,7 @@ from plasma_params.boundary import (
     Waveform,
 )
 from plasma_params.boundary.values import SIDES
+from plasma_params.collisions import COLLISION_TYPES
 from plasma_params.external_field import EXTERNAL_FIELD_KINDS
 from plasma_params.sources import SOURCE_KINDS
 
@@ -152,8 +153,12 @@ class Capabilities:
         A background gas.
     background_profiles : bool, optional
         A density profile of a background gas.
+    collisions : tuple of str, optional
+        The types of `Collision` with a background gas, names of `COLLISION_TYPES`.
     sources : tuple of str, optional
         The kinds of particle source: ``volume``, ``surface``.
+    source_pairs : bool, optional
+        Sources that add their particles at the same places.
     objects : bool, optional
         Solids inside the domain, whose potential and particle condition are checked
         like those of a face.
@@ -186,7 +191,9 @@ class Capabilities:
     external_fields: tuple[str, ...] = EXTERNAL_FIELD_KINDS
     backgrounds: bool = True
     background_profiles: bool = True
+    collisions: tuple[str, ...] = COLLISION_TYPES
     sources: tuple[str, ...] = SOURCE_KINDS
+    source_pairs: bool = True
     objects: bool = True
     electrodes: bool = True
     circuits: bool = True
@@ -209,6 +216,7 @@ class Capabilities:
             "field_values",
             "waveforms",
             "external_fields",
+            "collisions",
             "sources",
         ):
             object.__setattr__(self, name, _names(getattr(self, name), name))
@@ -221,6 +229,7 @@ class Capabilities:
             ("field_values", FIELD_VALUE_KINDS),
             ("waveforms", WAVEFORM_KINDS),
             ("external_fields", EXTERNAL_FIELD_KINDS),
+            ("collisions", COLLISION_TYPES),
             ("sources", SOURCE_KINDS),
         ):
             unknown = sorted(set(getattr(self, name)) - set(known))
@@ -297,9 +306,16 @@ class Capabilities:
                 problems.append(f"background {gas.name!r}: a background gas")
             elif gas.profile is not None and not self.background_profiles:
                 problems.append(f"background {gas.name!r}: a density profile")
+        for item in case.collisions:
+            if item.type not in self.collisions:
+                problems.append(
+                    f"species {item.species!r}: {item.type} collisions with {item.background!r}"
+                )
         for source in case.sources:
             if source.kind not in self.sources:
                 problems.append(f"species {source.species!r}: a {source.kind} source")
+            elif getattr(source, "pair", None) is not None and not self.source_pairs:
+                problems.append(f"species {source.species!r}: a source in a pair")
         for item in case.objects:
             who = f"object {item.name!r}"
             if not self.objects:

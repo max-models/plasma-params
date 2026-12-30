@@ -11,6 +11,7 @@ Each group of parameters is in a module of its own:
 * `plasma_params.timing`: the time axis (`Timing`),
 * `plasma_params.particles`: particles by name (`particle`: mass, charge, element),
 * `plasma_params.objects`: electrodes, walls and probes inside the domain (`CaseObject`),
+* `plasma_params.collisions`: the collision processes of the species with a gas (`Collision`),
 * `plasma_params.sources`: particles added in a volume or through a face (`VolumeSource`, `SurfaceSource`),
 * `plasma_params.species`: the particle species (`Species`), also custom ones,
 * `plasma_params.loading`: how markers are placed at the start (`InitialLoading`),
@@ -59,6 +60,7 @@ if TYPE_CHECKING:
     )
     from plasma_params.capabilities import Capabilities, UnsupportedError
     from plasma_params.case import Case
+    from plasma_params.collisions import Collision, CrossSectionTable
     from plasma_params.distributions import (
         Beam,
         Distribution,
@@ -124,6 +126,8 @@ _MODULES = {
     "CaseObject": "objects",
     "CaseSummary": "summary",
     "Circuit": "electrodes",
+    "Collision": "collisions",
+    "CrossSectionTable": "collisions",
     "Electrode": "electrodes",
     "UnsupportedError": "capabilities",
     "Distribution": "distributions",
@@ -167,6 +171,8 @@ __all__ = [
     "CaseObject",
     "CaseSummary",
     "Circuit",
+    "Collision",
+    "CrossSectionTable",
     "DCRF",
     "DC",
     "DensityPerturbation",

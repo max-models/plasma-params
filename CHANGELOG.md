@@ -7,6 +7,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Case.collisions`: a list of `Collision`, one process of a species with a gas of `backgrounds`: its `type`, its `cross_section` (a constant or a table of `energy` [eV] and `sigma` [m^2]), the `threshold`, the `energy_loss` and the species of its `products`. `Capabilities.collisions` has the types that a code knows.
+- `VolumeSource.pair`: a label. Sources with the same one add their particles at the same places, an electron with its ion. `Capabilities.source_pairs` tells whether a code does that.
 - `Case.from_file(path, changes)`: read a file with other values for some of its parameters, by their dotted paths, e.g. `{"timing.dt": "1 ps"}`. They are set together and may be parameters that the file does not have.
 - `Case.codes`: the settings that only one code has (its model, its solver), by the name of the code. Each code reads its own, so that one file runs in several codes. The keys next to it stay checked.
 - `InitialLoading.temperature_perturbations` (`TemperaturePerturbation`): cosine profiles of the temperature of a Maxwellian load, written as the density's `perturbations` are; `Capabilities.temperature_perturbations` tells whether a code takes them.

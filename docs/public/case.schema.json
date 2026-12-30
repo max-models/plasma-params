@@ -7325,6 +7325,187 @@
         ]
       }
     },
+    "collisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "title": "collision",
+        "properties": {
+          "species": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "enum": [
+              "elastic",
+              "backscatter",
+              "excitation",
+              "superelastic",
+              "ionization",
+              "attachment",
+              "detachment",
+              "charge_transfer",
+              "dissociation",
+              "dissociative_attachment",
+              "dissociative_ionization",
+              "beam_ionization"
+            ]
+          },
+          "background": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cross_section": {
+            "type": "object",
+            "title": "cross_section",
+            "properties": {
+              "constant": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "x-unit": "m^2",
+                "default": null
+              },
+              "energy": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "minItems": 2,
+                "x-unit": "eV"
+              },
+              "sigma": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "minItems": 2,
+                "x-unit": "m^2"
+              }
+            },
+            "additionalProperties": false,
+            "description": "A cross section by energy: one ``constant``, or a table linear between its points.",
+            "oneOf": [
+              {
+                "required": [
+                  "constant"
+                ]
+              },
+              {
+                "required": [
+                  "energy",
+                  "sigma"
+                ]
+              }
+            ]
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "x-unit": "eV"
+          },
+          "energy_loss": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-unit": "eV",
+            "default": null
+          },
+          "products": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "energy_frame": {
+            "enum": [
+              "center_of_mass",
+              "lab"
+            ],
+            "default": "center_of_mass"
+          },
+          "scattering": {
+            "type": "string",
+            "default": "isotropic"
+          },
+          "energy_sharing": {
+            "type": "string",
+            "default": "equal"
+          },
+          "sharing_energy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-unit": "eV",
+            "default": null
+          }
+        },
+        "additionalProperties": false,
+        "description": "One collision process of a species with a background gas.",
+        "required": [
+          "species",
+          "type",
+          "background",
+          "cross_section"
+        ]
+      }
+    },
     "sources": {
       "type": "array",
       "items": {
@@ -7825,6 +8006,13 @@
                   }
                 ],
                 "x-unit": "J"
+              },
+              "pair": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1
               }
             },
             "additionalProperties": false,
