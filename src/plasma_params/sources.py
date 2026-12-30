@@ -357,6 +357,10 @@ class VolumeSource(Source):
     temperature : float or quantity, optional
         The temperature [J, or eV and K] where the distribution has none; by default
         that of the species.
+    pair : str, optional
+        A label. The sources of a case with the same label add their particles at the same
+        places, one of each: an electron with its ion. They have the same `rate_density`
+        and `region`.
     """
 
     kind: ClassVar[str] = "volume"
@@ -367,6 +371,7 @@ class VolumeSource(Source):
     region: LoadingRegion = field(default_factory=LoadingRegion)
     loading: InitialLoading | None = None
     temperature: float | None = unit_field("J", None)
+    pair: str | None = None
 
     def normalize(self) -> None:
         """Read the region and the loading from their mappings."""
@@ -376,6 +381,8 @@ class VolumeSource(Source):
     def validate(self) -> None:
         """Check the numbers and that the region has a thickness along every axis."""
         super().validate()
+        if self.pair is not None and (not isinstance(self.pair, str) or not self.pair):
+            raise ValueError(f"{self._who}: pair is a label, got {self.pair!r}")
         if self.region.is_whole_domain:
             return
         for axis, lo, hi in zip(
@@ -423,15 +430,21 @@ class VolumeSource(Source):
         return box.volume(radial_axis=radial_axis)
 
     def _place(self) -> dict[str, Any]:
-        """Return the region, unless it is the whole domain."""
-        if self.region.is_whole_domain:
-            return {}
-        return {"region": self.region.to_dict()}
+        """Return the region, unless it is the whole domain, and the label of the pair."""
+        params: dict[str, Any] = {}
+        if not self.region.is_whole_domain:
+            params["region"] = self.region.to_dict()
+        if self.pair is not None:
+            params["pair"] = self.pair
+        return params
 
     @classmethod
     def _place_schema(cls) -> dict[str, dict[str, Any]]:
-        """Return the schema of the region."""
-        return {"region": {"anyOf": [LoadingRegion.json_schema(), {"type": "null"}]}}
+        """Return the schemas of the region and the label."""
+        return {
+            "region": {"anyOf": [LoadingRegion.json_schema(), {"type": "null"}]},
+            "pair": {"type": ["string", "null"], "minLength": 1},
+        }
 
 
 @dataclass(frozen=True)

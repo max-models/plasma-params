@@ -14,6 +14,8 @@ from plasma_params import (
     Case,
     CaseObject,
     Circuit,
+    Collision,
+    CrossSectionTable,
     DensityPerturbation,
     Dirichlet,
     Domain,
@@ -39,6 +41,7 @@ from plasma_params import (
     UniformGrid,
     VolumeSource,
 )
+from plasma_params.collisions import COLLISION_TYPES, ENERGY_FRAMES
 from plasma_params.testing import assert_roundtrip
 
 pytestmark = pytest.mark.filterwarnings("ignore")
@@ -285,6 +288,29 @@ def background_gases(draw, name=None):
 
 
 @st.composite
+def collisions(draw, species, gas):
+    """Return a collision of ``species`` with ``gas``."""
+    sigma = st.floats(0.0, 1e-15)
+    energy = sorted(
+        draw(st.lists(st.floats(0.0, 1e5), min_size=2, max_size=4, unique=True))
+    )
+    table = CrossSectionTable(
+        energy=energy, sigma=[draw(sigma) for _ in range(len(energy))]
+    )
+    return Collision(
+        species,
+        draw(st.sampled_from(COLLISION_TYPES)),
+        gas,
+        draw(st.one_of(sigma.map(CrossSectionTable), st.just(table))),
+        threshold=draw(NONNEGATIVE),
+        energy_loss=draw(POSITIVE),
+        products=draw(st.sampled_from([{}, {"ion": species}])),
+        energy_frame=draw(st.sampled_from(ENERGY_FRAMES)),
+        sharing_energy=draw(st.one_of(st.none(), POSITIVE)),
+    )
+
+
+@st.composite
 def sources(draw, domain, name, periodic=()):
     """Return a source of the species ``name`` in ``domain``, off its ``periodic`` axes."""
     drift = draw(st.lists(st.floats(-1e8, 1e8), max_size=3))
@@ -387,6 +413,7 @@ def cases(draw):
         particle_bcs=draw(st.one_of(st.none(), st.just(particle_bcs))),
         external_field=draw(st.one_of(st.none(), external_fields)),
         backgrounds=[draw(background_gases(name)) for name in names[:2]],
+        collisions=[draw(collisions(name, name)) for name in names[:2]],
         objects=objects,
         random=draw(
             st.one_of(
@@ -406,6 +433,12 @@ def cases(draw):
 @given(background_gases())
 def test_background_gas(gas):
     assert_file_roundtrip(gas)
+
+
+@SETTINGS
+@given(collisions("e", "Ar"))
+def test_collision(collision):
+    assert_file_roundtrip(collision)
 
 
 @SETTINGS
