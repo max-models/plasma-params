@@ -45,6 +45,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The library cases ask for the product `density`, the name that a run's dataset has for it, instead of `number_density`. `Species.number_density` keeps its name.
 - `plasma_params.boundary` imports astropy only for a value or a unit that needs a conversion.
 - The docstrings follow the NumPy format, with the parameters, return values and errors of the public API; the API reference shows them as tables.
 - CI: a pull request into `devel` runs the tests not marked `slow` on Python 3.13, and only the notebooks it changes. All of

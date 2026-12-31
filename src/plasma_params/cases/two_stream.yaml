@@ -50,5 +50,5 @@ random:
   seed: 42
 output:
   every: 50
-  products: [potential, number_density]
+  products: [potential, density]
 nvel: 2

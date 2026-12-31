@@ -36,7 +36,7 @@ output:
   every: 25
   products:
   - potential
-  - number_density
+  - density
 species:
 - particle: e-
   name: electrons
