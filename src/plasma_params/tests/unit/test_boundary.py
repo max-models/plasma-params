@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from plasma_params import (
+    Absorbing,
     Axis,
     Dirichlet,
     FaceProfile,
@@ -175,7 +176,9 @@ def test_the_value_forms_of_a_mapping():
 def test_a_periodic_face_needs_a_periodic_partner_and_has_no_value():
     with pytest.raises(ValueError, match="periodic on both faces"):
         FieldBCs(x=(Periodic(), Dirichlet()))
-    with pytest.raises(TypeError, match="Dirichlet, Neumann, Periodic or Axis"):
+    with pytest.raises(
+        TypeError, match="Dirichlet, Neumann, Periodic, Axis or Absorbing"
+    ):
         FieldBCs(x="dirichlet")
     with pytest.raises(ValueError, match="needs a y"):
         FieldBCs(x=Dirichlet(), z=Dirichlet())
@@ -252,14 +255,14 @@ def test_field_file_form_with_mixed_faces_values_and_profiles():
         (
             {"x": {"type": "robin", "min": 0, "max": 1}},
             ValueError,
-            "dirichlet, neumann, periodic or axis",
+            "dirichlet, neumann, periodic, absorbing or axis",
         ),
         ({"x": {"type": "dirichlet", "min": 0}}, ValueError, r"needs \['max'\]"),
         ({"w": {"type": "periodic"}}, ValueError, "along x, y and z"),
         (
             {"x": {"type": "dirichlet", "min": {"type": "periodic"}, "max": 0}},
             ValueError,
-            "dirichlet, neumann or axis",
+            "dirichlet, neumann, absorbing or axis",
         ),
         (
             {"x": {"type": "dirichlet", "min": {"value": 1, "unit": "V"}, "max": 0}},
@@ -423,3 +426,52 @@ def test_an_axis_particle_face_is_only_a_lower_face():
         ParticleBCs(x=("axis", "kill"), y=("axis", "kill"))
     with pytest.raises(ValueError, match="unknown particle boundary"):
         ParticleBCs(x="wall")
+
+
+@pytest.mark.parametrize(
+    ("pair", "form"),
+    [
+        ((Absorbing(), Absorbing()), {"type": "absorbing"}),
+        (
+            (Dirichlet(0.0), Absorbing()),
+            {"type": "dirichlet", "min": "0 V", "max": {"type": "absorbing"}},
+        ),
+        (
+            (Absorbing(), Neumann("1 V/m")),
+            {"type": "neumann", "min": {"type": "absorbing"}, "max": "1 V/m"},
+        ),
+        (
+            (Axis(), Absorbing()),
+            {"type": "axis", "min": {"type": "axis"}, "max": {"type": "absorbing"}},
+        ),
+    ],
+)
+def test_an_absorbing_face_has_no_value(pair, form):
+    bcs = FieldBCs(x=pair)
+    assert bcs.to_dict() == {"x": form}
+    assert FieldBCs.from_dict({"x": form}) == bcs
+    assert_roundtrip(bcs)
+    assert not bcs.is_time_dependent
+    assert bcs.periodic_axes == (False,)
+    with pytest.raises(ValueError, match="absorbing boundary condition has no value"):
+        Absorbing().evaluate(x=0.0)
+
+
+def test_the_type_of_an_absorbing_face_is_not_that_of_the_axis():
+    faces = {"min": {"type": "absorbing"}, "max": {"type": "dirichlet", "value": "5 V"}}
+    expected = FieldBCs(x=(Absorbing(), Dirichlet(5.0)))
+    assert FieldBCs.from_dict({"x": faces}) == expected
+    both = {"min": {"type": "absorbing"}, "max": {"type": "absorbing"}}
+    assert FieldBCs.from_dict({"x": both}) == FieldBCs(x=Absorbing())
+    with pytest.raises(ValueError, match="for one absorbing face"):
+        FieldBCs.from_dict({"x": {"type": "absorbing", "min": "0 V"}})
+    with pytest.raises(ValueError, match="x/max.*absorbing face has no value"):
+        FieldBCs.from_dict(
+            {
+                "x": {
+                    "type": "dirichlet",
+                    "min": "0 V",
+                    "max": {"type": "absorbing", "value": "0 V"},
+                }
+            }
+        )

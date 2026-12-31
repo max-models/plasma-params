@@ -28,6 +28,7 @@ from plasma_params._types import ConfigDict
 from plasma_params.background import BackgroundGas
 from plasma_params.base import Params
 from plasma_params.boundary import (
+    Absorbing,
     Axis,
     Dirichlet,
     FieldBCs,
@@ -369,6 +370,7 @@ class Case(Params):
     The checks (`problems`):
 
     * the boundary conditions are along exactly the axes of the domain;
+    * an absorbing field face needs the ``maxwell`` equations;
     * a periodic field axis has periodic particle faces on both sides, and two periodic
       particle faces a periodic field axis (one periodic particle face opposite another kind
       stays allowed);
@@ -847,6 +849,14 @@ class Case(Params):
             problems.append(
                 f"particle_bcs leave faces unset: {self.particle_bcs.unset_faces}"
             )
+        if self.field_bcs is not None and self.equations != "maxwell":
+            problems += [
+                f"field boundary {axis}/{side}: absorbing needs the maxwell equations, "
+                f"the case has the {self.equations} ones"
+                for axis in self.field_bcs.axes
+                for side, bc in zip(SIDES, self.field_bcs.pair(axis), strict=True)
+                if isinstance(bc, Absorbing)
+            ]
         problems += self._periodicity_problems(self.particle_bcs, "the particles")
         for s in self.species:
             own = s.particle_bcs

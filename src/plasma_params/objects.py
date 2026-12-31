@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from plasma_params.base import Params
-from plasma_params.boundary.field import Axis, Dirichlet, Neumann, Periodic
+from plasma_params.boundary.field import Absorbing, Axis, Dirichlet, Neumann, Periodic
 from plasma_params.boundary.particle import ParticleBC
 from plasma_params.boundary.values import (
     FaceProfile,
@@ -80,7 +80,7 @@ class CaseObject(Params):
         who = f"{self._who}: field_bc"
         kind: Any = None
         value: Any = given
-        if isinstance(given, (Neumann, Periodic, Axis)):
+        if isinstance(given, (Neumann, Periodic, Axis, Absorbing)):
             kind = given.bc_type
         elif isinstance(given, dict) and "type" in given:
             value = dict(given)

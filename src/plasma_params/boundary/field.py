@@ -1,4 +1,9 @@
-"""Conditions on the potential at the faces of the box: `Dirichlet`, `Neumann`, `Periodic`, `Axis`."""
+"""Conditions on the field at the faces of the box.
+
+`Dirichlet` and `Neumann` give the potential, `Periodic` and `Axis` say what the face is, and
+`Absorbing` lets the light waves of a run with Maxwell's equations out. There, a face at a
+constant potential (``Dirichlet(0.0)``) is a perfect conductor, which reflects them.
+"""
 
 from __future__ import annotations
 
@@ -21,7 +26,7 @@ from plasma_params.boundary.values import (
     value_to_dict,
 )
 
-BCTypeField = Literal["dirichlet", "neumann", "periodic", "axis"]
+BCTypeField = Literal["dirichlet", "neumann", "periodic", "axis", "absorbing"]
 
 #: the schema of a Dirichlet face that takes its voltage from an electrode
 _NO_VALUE_SCHEMA: ConfigDict = {
@@ -247,7 +252,30 @@ class Axis(Params):
         raise ValueError("an axis boundary condition has no value")
 
 
-FieldCondition = Dirichlet | Neumann | Periodic | Axis
+@dataclass(frozen=True)
+class Absorbing(Params):
+    """A face that light waves leave through, as if free space went on behind it.
+
+    Only for Maxwell's equations (``equations: maxwell`` in a case). A code has an approximate
+    condition for it, such as the first-order one of Silver and Mueller, which absorbs waves at
+    normal incidence and reflects a part of the oblique ones. It has no value.
+    """
+
+    bc_type: ClassVar[BCTypeField] = "absorbing"
+
+    @property
+    def is_time_dependent(self) -> bool:
+        """Return ``False``."""
+        return False
+
+    def evaluate(self, **_: Any) -> Any:
+        """Raise: an absorbing face has no value."""
+        raise ValueError("an absorbing boundary condition has no value")
+
+
+FieldCondition = Dirichlet | Neumann | Periodic | Axis | Absorbing
+#: an absorbing face in a configuration file
+_ABSORBING: ConfigDict = {"type": "absorbing"}
 _SIDE_TYPES: dict[str, type[FieldBoundaryCondition]] = {
     "dirichlet": Dirichlet,
     "neumann": Neumann,
@@ -272,10 +300,16 @@ def _side_from_dict(axis: str, side: str, axis_type: str, item: ConfigValue) -> 
                 f"field boundary '{axis}/{side}': an axis face has no value"
             )
         return Axis()
+    if side_type == "absorbing":
+        if item:
+            raise ValueError(
+                f"field boundary '{axis}/{side}': an absorbing face has no value"
+            )
+        return Absorbing()
     if side_type not in _SIDE_TYPES:
         raise ValueError(
             f"field boundary '{axis}/{side}': a face of a {axis_type} axis is "
-            f"dirichlet, neumann or axis, got {side_type!r}"
+            f"dirichlet, neumann, absorbing or axis, got {side_type!r}"
         )
     if "unit" in item:
         raise ValueError(
@@ -300,8 +334,8 @@ class FieldBCs(AxisConditions):
     Parameters
     ----------
     x : condition or pair
-        The condition along x: a `Dirichlet`, `Neumann`, `Periodic` or `Axis` for both
-        faces, or a ``(lower, upper)`` pair of them.
+        The condition along x: a `Dirichlet`, `Neumann`, `Periodic`, `Axis` or `Absorbing`
+        for both faces, or a ``(lower, upper)`` pair of them.
     y : condition or pair, optional
         The condition along y.
     z : condition or pair, optional
@@ -309,10 +343,11 @@ class FieldBCs(AxisConditions):
     """
 
     def _condition(self, axis: str, condition: Any) -> Any:
-        if not isinstance(condition, (FieldBoundaryCondition, Periodic, Axis)):
+        known = (FieldBoundaryCondition, Periodic, Axis, Absorbing)
+        if not isinstance(condition, known):
             raise TypeError(
-                f"a field condition at {axis} is Dirichlet, Neumann, Periodic or Axis, "
-                f"got {condition!r}"
+                f"a field condition at {axis} is Dirichlet, Neumann, Periodic, Axis or "
+                f"Absorbing, got {condition!r}"
             )
         return condition
 
@@ -346,7 +381,7 @@ class FieldBCs(AxisConditions):
 
         Returns
         -------
-        Dirichlet, Neumann, Periodic or Axis
+        Dirichlet, Neumann, Periodic, Axis or Absorbing
             The condition.
 
         Raises
@@ -414,11 +449,21 @@ class FieldBCs(AxisConditions):
             if isinstance(lower, Periodic):
                 params[axis] = {"type": "periodic"}
                 continue
-            base = upper if isinstance(lower, Axis) else lower
+            # the type of the axis is that of its first face with a value
+            base = next(
+                (bc for bc in (lower, upper) if isinstance(bc, FieldBoundaryCondition)),
+                lower,
+            )
+            if isinstance(base, Absorbing):
+                params[axis] = dict(_ABSORBING)
+                continue
             entry: ConfigDict = {"type": base.bc_type}
             for key, bc in zip(SIDES, (lower, upper), strict=True):
                 if isinstance(bc, Axis):
                     entry[key] = {"type": "axis"}
+                    continue
+                if isinstance(bc, Absorbing):
+                    entry[key] = dict(_ABSORBING)
                     continue
                 side = bc.to_dict()
                 if bc.bc_type != base.bc_type:
@@ -440,12 +485,17 @@ class FieldBCs(AxisConditions):
             "required": ["type"],
             "additionalProperties": False,
         }
+        absorbing_face = {
+            **axis_face,
+            "properties": {"type": {"const": "absorbing"}},
+        }
 
         def face(allow_axis: bool) -> ConfigDict:
             options = [
                 value_schema("V", side_types=("dirichlet", "neumann")),
                 value_schema("V/m", side_types=("dirichlet", "neumann")),
                 _NO_VALUE_SCHEMA,
+                absorbing_face,
             ]
             if allow_axis:
                 options.append(axis_face)
@@ -460,13 +510,14 @@ class FieldBCs(AxisConditions):
                     "V/m", side_types=("dirichlet", "neumann"), require_type=True
                 ),
                 _NO_VALUE_SCHEMA,
+                absorbing_face,
             ]
         }
         axis = {
             "oneOf": [
                 {
                     "type": "object",
-                    "properties": {"type": {"enum": ["periodic"]}},
+                    "properties": {"type": {"enum": ["periodic", "absorbing"]}},
                     "required": ["type"],
                     "additionalProperties": False,
                 },
@@ -495,7 +546,7 @@ class FieldBCs(AxisConditions):
         return {
             "type": "object",
             "title": "FieldBCs",
-            "description": "The condition on the potential at each face, per axis.",
+            "description": "The condition on the field at each face, per axis.",
             "properties": {name: axis for name in AXES},
             "additionalProperties": False,
         }
@@ -507,11 +558,14 @@ class FieldBCs(AxisConditions):
         Per axis a ``type`` and the ``min`` and ``max`` faces, each a value (``5 kV``, or a number
         in V, V/m for Neumann), ``{value: ..., type: ...}`` for a face of another type,
         ``{type: dirichlet}`` for the voltage of an electrode of the case,
+        ``{type: absorbing}`` for a face that light leaves through,
         ``{func: {source, unit, length_unit}}`` for a typed function of x, y, z and t, or
         ``{profile: {coordinate, points, values, unit}}`` for a tabulated value::
 
             x: {type: dirichlet, min: 0 V, max: 5 kV}
             y: {type: periodic}
+
+        An axis with two absorbing faces is ``{type: absorbing}``.
 
         Parameters
         ----------
@@ -554,18 +608,26 @@ class FieldBCs(AxisConditions):
             # Neumann plasma face opposite a Dirichlet extraction face).
             axis_type = item.get("type")
             if axis_type is None:
-                axis_type = next(
-                    (
-                        item[key]["type"]
-                        for key in SIDES
-                        if isinstance(item.get(key), dict) and "type" in item[key]
-                    ),
-                    None,
-                )
+                types = [
+                    item[key]["type"]
+                    for key in SIDES
+                    if isinstance(item.get(key), dict) and "type" in item[key]
+                ]
+                # an absorbing face says nothing about the opposite one
+                types.sort(key=lambda kind: kind == "absorbing")
+                axis_type = types[0] if types else None
             if axis_type is None:
                 raise ValueError(f"field boundary '{axis}' needs a type")
             if axis_type == "periodic":
                 axes[axis] = (Periodic(), Periodic())
+                continue
+            if axis_type == "absorbing":
+                if any(item.get(key, _ABSORBING) != _ABSORBING for key in SIDES):
+                    raise ValueError(
+                        f"field boundary '{axis}': the faces of an absorbing axis have no "
+                        "value; for one absorbing face give the axis the type of the other"
+                    )
+                axes[axis] = (Absorbing(), Absorbing())
                 continue
             if axis_type == "axis":
                 if "max" not in item:
@@ -580,7 +642,7 @@ class FieldBCs(AxisConditions):
                 if not isinstance(upper_item, dict) or "type" not in upper_item:
                     raise ValueError(
                         f"field boundary '{axis}/max': the upper face of an axis "
-                        "needs its type (dirichlet or neumann)"
+                        "needs its type (dirichlet, neumann or absorbing)"
                     )
                 upper = _side_from_dict(axis, "max", upper_item["type"], upper_item)
                 if isinstance(upper, Axis):
@@ -592,7 +654,7 @@ class FieldBCs(AxisConditions):
             if axis_type not in _SIDE_TYPES:
                 raise ValueError(
                     f"field boundary '{axis}': the type is dirichlet, neumann, "
-                    f"periodic or axis, got {axis_type!r}"
+                    f"periodic, absorbing or axis, got {axis_type!r}"
                 )
             missing = [key for key in SIDES if key not in item]
             if missing:

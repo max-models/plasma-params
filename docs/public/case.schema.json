@@ -322,7 +322,7 @@
     "field_bcs": {
       "type": "object",
       "title": "FieldBCs",
-      "description": "The condition on the potential at each face, per axis.",
+      "description": "The condition on the field at each face, per axis.",
       "properties": {
         "x": {
           "oneOf": [
@@ -331,7 +331,8 @@
               "properties": {
                 "type": {
                   "enum": [
-                    "periodic"
+                    "periodic",
+                    "absorbing"
                   ]
                 }
               },
@@ -951,6 +952,18 @@
                       "type": "object",
                       "properties": {
                         "type": {
+                          "const": "absorbing"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
                           "const": "axis"
                         }
                       },
@@ -1552,6 +1565,18 @@
                       "properties": {
                         "type": {
                           "const": "dirichlet"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "absorbing"
                         }
                       },
                       "required": [
@@ -2164,6 +2189,18 @@
                       "properties": {
                         "type": {
                           "const": "dirichlet"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "absorbing"
                         }
                       },
                       "required": [
@@ -2189,7 +2226,8 @@
               "properties": {
                 "type": {
                   "enum": [
-                    "periodic"
+                    "periodic",
+                    "absorbing"
                   ]
                 }
               },
@@ -2809,6 +2847,18 @@
                       "type": "object",
                       "properties": {
                         "type": {
+                          "const": "absorbing"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
                           "const": "axis"
                         }
                       },
@@ -3410,6 +3460,18 @@
                       "properties": {
                         "type": {
                           "const": "dirichlet"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "absorbing"
                         }
                       },
                       "required": [
@@ -4022,6 +4084,18 @@
                       "properties": {
                         "type": {
                           "const": "dirichlet"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "absorbing"
                         }
                       },
                       "required": [
@@ -4047,7 +4121,8 @@
               "properties": {
                 "type": {
                   "enum": [
-                    "periodic"
+                    "periodic",
+                    "absorbing"
                   ]
                 }
               },
@@ -4667,6 +4742,18 @@
                       "type": "object",
                       "properties": {
                         "type": {
+                          "const": "absorbing"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
                           "const": "axis"
                         }
                       },
@@ -5268,6 +5355,18 @@
                       "properties": {
                         "type": {
                           "const": "dirichlet"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "absorbing"
                         }
                       },
                       "required": [
@@ -5880,6 +5979,18 @@
                       "properties": {
                         "type": {
                           "const": "dirichlet"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "absorbing"
                         }
                       },
                       "required": [

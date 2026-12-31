@@ -7,6 +7,7 @@ import yaml
 
 from plasma_params import (
     SCHEMA_VERSION,
+    Absorbing,
     Axis,
     Capabilities,
     Case,
@@ -641,3 +642,20 @@ def test_the_settings_of_a_code_are_a_mapping(codes, match):
     # a misspelt group stays an error, also next to them
     with pytest.raises(ValueError, match="onee"):
         Case.from_dict({"schema_version": 1, "domain": {"ndim": 1}, "onee": {}})
+
+
+def test_an_absorbing_face_needs_the_maxwell_equations():
+    faces = FieldBCs(x=(Dirichlet(0.0), Absorbing()))
+    with pytest.raises(ValueError, match="x/max: absorbing needs the maxwell"):
+        Case(domain=Domain(ndim=1), field_bcs=faces)
+    case = Case(domain=Domain(ndim=1), field_bcs=faces, equations="maxwell")
+    assert Case.from_dict(case.to_dict()) == case
+    scaled = {**case.to_dict(), "normalization": {"length": "1 mm", "time": "1 ns"}}
+    absorbing = Case.from_dict(scaled).field_bcs.get_bc("x", "max")
+    assert absorbing == Absorbing()
+    unaware = Capabilities("unaware", equations=("maxwell",))
+    assert unaware.problems(case) == ["field boundary x/max: absorbing"]
+    aware = Capabilities(
+        "aware", equations=("maxwell",), field_bcs=("dirichlet", "absorbing")
+    )
+    aware.check(case)

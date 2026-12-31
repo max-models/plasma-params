@@ -44,6 +44,7 @@ if TYPE_CHECKING:
         DC,
         DCRF,
         RF,
+        Absorbing,
         Axis,
         Dirichlet,
         FaceProfile,
@@ -105,6 +106,7 @@ except PackageNotFoundError:  # not installed, e.g. run from a source tree
 #: the module of each class
 _MODULES = {
     "BackgroundGas": "background",
+    "Absorbing": "boundary",
     "Axis": "boundary",
     "DCRF": "boundary",
     "DC": "boundary",
@@ -169,6 +171,7 @@ __all__ = [
     "BackgroundGas",
     "Params",
     "Beam",
+    "Absorbing",
     "Axis",
     "Capabilities",
     "Case",
