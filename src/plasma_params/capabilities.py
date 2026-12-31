@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 #: the entry-point group where a code package registers its `Capabilities` profile
 CODES_GROUP = "plasma_params.capabilities"
 
-FIELD_BC_TYPES = ("dirichlet", "neumann", "periodic", "axis")
+FIELD_BC_TYPES = ("dirichlet", "neumann", "periodic", "axis", "absorbing")
 FIELD_VALUE_KINDS = ("constant", "expression", "profile", "waveform")
 
 
@@ -143,7 +143,8 @@ class Capabilities:
     coordinates : tuple of str, optional
         The coordinates: ``cartesian``, ``cylindrical``.
     field_bcs : tuple of str, optional
-        The field conditions: ``dirichlet``, ``neumann``, ``periodic``, ``axis``.
+        The field conditions: ``dirichlet``, ``neumann``, ``periodic``, ``axis`` (the
+        default) and ``absorbing``, for a code with the ``maxwell`` equations.
     field_values : tuple of str, optional
         How a boundary value may be given: ``constant``, ``expression``, ``profile``,
         ``waveform``.
@@ -194,7 +195,7 @@ class Capabilities:
     ndim: tuple[int, ...] = (1, 2, 3)
     nvel: tuple[int, ...] = (1, 2, 3)
     coordinates: tuple[str, ...] = ("cartesian", "cylindrical")
-    field_bcs: tuple[str, ...] = FIELD_BC_TYPES
+    field_bcs: tuple[str, ...] = ("dirichlet", "neumann", "periodic", "axis")
     field_values: tuple[str, ...] = FIELD_VALUE_KINDS
     waveforms: tuple[str, ...] = WAVEFORM_KINDS
     time_dependent_fields: bool = True
@@ -311,7 +312,7 @@ class Capabilities:
                     if bc.bc_type not in self.field_bcs:
                         problems.append(f"{face}: {bc.bc_type}")
                         continue
-                    if bc.bc_type in ("periodic", "axis"):
+                    if bc.bc_type in ("periodic", "axis", "absorbing"):
                         continue
                     problems += self._field_value_problems(bc, face)
         problems += self._particle_bc_problems(case.particle_bcs, "")

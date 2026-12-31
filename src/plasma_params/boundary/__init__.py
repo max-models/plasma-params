@@ -1,7 +1,8 @@
-"""Boundary conditions: of the potential (`FieldBCs`) and of the markers (`ParticleBCs`)."""
+"""Boundary conditions: of the field (`FieldBCs`) and of the markers (`ParticleBCs`)."""
 
 from plasma_params.boundary.axes import AxisConditions
 from plasma_params.boundary.field import (
+    Absorbing,
     Axis,
     Dirichlet,
     FieldBCs,
@@ -29,6 +30,7 @@ from plasma_params.boundary.waveforms import (
 )
 
 __all__ = [
+    "Absorbing",
     "Axis",
     "AxisConditions",
     "BoundaryValue",

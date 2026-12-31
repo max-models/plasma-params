@@ -10,6 +10,7 @@ import yaml
 from plasma_params import (
     DC,
     RF,
+    Absorbing,
     Axis,
     Capabilities,
     Case,
@@ -104,6 +105,7 @@ def test_a_path_is_kept_as_written_and_not_opened():
         ({"shape": DISK, "field_bc": Neumann(1.0)}, "'a': field_bc.*'neumann'"),
         ({"shape": DISK, "field_bc": Periodic()}, "'a': field_bc.*'periodic'"),
         ({"shape": DISK, "field_bc": Axis()}, "'a': field_bc.*'axis'"),
+        ({"shape": DISK, "field_bc": Absorbing()}, "'a': field_bc.*'absorbing'"),
         (
             {"shape": DISK, "field_bc": {"type": "neumann", "value": 1.0}},
             "'a': field_bc.*'neumann'",
