@@ -30,6 +30,7 @@ from plasma_params.boundary import (
 )
 from plasma_params.boundary.values import SIDES
 from plasma_params.collisions import COLLISION_TYPES
+from plasma_params.equations import EQUATIONS
 from plasma_params.external_field import EXTERNAL_FIELD_KINDS
 from plasma_params.shapes import SHAPE_TYPES
 from plasma_params.sources import SOURCE_KINDS
@@ -128,6 +129,9 @@ def _integers(value: Any, name: str) -> tuple[int, ...]:
 class Capabilities:
     """The parameters a code supports; by default everything plasma-params describes.
 
+    Only the ``equations`` are ``electrostatic`` by default: a code has to name the others, so
+    that it never solves other equations than those of the case unnoticed.
+
     Parameters
     ----------
     code : str
@@ -181,6 +185,9 @@ class Capabilities:
         Random displacements of the loaded positions.
     custom_species : bool, optional
         A species without a particle.
+    equations : tuple of str, optional
+        The equations, names of `plasma_params.equations.EQUATIONS`. Default:
+        ``electrostatic`` alone.
     """
 
     code: str
@@ -209,6 +216,7 @@ class Capabilities:
     temperature_perturbations: bool = True
     jitter: bool = True
     custom_species: bool = True
+    equations: tuple[str, ...] = ("electrostatic",)
 
     def __post_init__(self) -> None:
         """Store the lists as tuples and check the names."""
@@ -223,6 +231,7 @@ class Capabilities:
             "collisions",
             "sources",
             "shapes",
+            "equations",
         ):
             object.__setattr__(self, name, _names(getattr(self, name), name))
         particle_bcs = tuple(
@@ -237,6 +246,7 @@ class Capabilities:
             ("collisions", COLLISION_TYPES),
             ("sources", SOURCE_KINDS),
             ("shapes", SHAPE_TYPES),
+            ("equations", EQUATIONS),
         ):
             unknown = sorted(set(getattr(self, name)) - set(known))
             if unknown:
@@ -281,6 +291,10 @@ class Capabilities:
             One sentence per unsupported feature.
         """
         problems: list[str] = []
+        if case.equations not in self.equations:
+            problems.append(
+                f"the {case.equations} equations (supported: {list(self.equations)})"
+            )
         domain = case.domain
         if domain.ndim not in self.ndim:
             problems.append(f"{domain.ndim} axes (supported: {list(self.ndim)})")

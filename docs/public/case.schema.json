@@ -9877,6 +9877,16 @@
         ]
       }
     },
+    "equations": {
+      "enum": [
+        "electrostatic",
+        "darwin",
+        "maxwell",
+        "poisson"
+      ],
+      "default": "electrostatic",
+      "description": "The equations of the run; a code without them refuses the case."
+    },
     "nvel": {
       "enum": [
         1,
