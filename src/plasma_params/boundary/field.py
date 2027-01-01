@@ -45,8 +45,8 @@ class FieldBoundaryCondition(Params):
     ----------
     value : float, Quantity, str, function, SpaceFunction, Waveform or FaceProfile, optional
         The value: a number in the unit of the class, a Quantity or a string such as
-        ``"5 kV"`` (stored in the class unit), a typed Python function ``def f(x, y, z,
-        t) -> float`` with its constants inside, an expression of ``x``, ``y``, ``z``
+        ``"5 kV"`` (stored in the class unit), a Python function such as
+        ``def f(x, y, z)`` with its constants inside, an expression of ``x``, ``y``, ``z``
         and ``t`` [s], a `SpaceFunction`, a `Waveform` (`DC`, `RF`, `DCRF`,
         `MultiFrequency`, `Pulse`, `Ramp`) or a `FaceProfile`. The default is 0.
     unit : str, optional
@@ -580,7 +580,7 @@ class FieldBCs(AxisConditions):
         in V, V/m for Neumann), ``{value: ..., type: ...}`` for a face of another type,
         ``{type: dirichlet}`` for the voltage of an electrode of the case,
         ``{type: absorbing}`` for a face that light leaves through,
-        ``{func: {source, unit, length_unit}}`` for a typed function of x, y, z and t, or
+        ``{func: {source, unit, length_unit}}`` for a function of x, y, z and t, or
         ``{profile: {coordinate, points, values, unit}}`` for a tabulated value::
 
             x: {type: dirichlet, min: 0 V, max: 5 kV}

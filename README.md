@@ -20,7 +20,7 @@ module of its own:
   plain floats in the unit a code declares.
 - **Boundary conditions** (`plasma_params.boundary`): `FieldBCs` and
   `ParticleBCs` (with `Dirichlet`, `Neumann`, `Periodic`, `ParticleBC`)
-  for each face of a box, with values that are numbers, typed Python
+  for each face of a box, with values that are numbers, Python
   functions of x, y, z and t (`SpaceFunction`), one-line expressions, or
   tabulated profiles (`FaceProfile`).
 - **External fields** (`plasma_params.external_field`): `ExternalField`,
