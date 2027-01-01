@@ -17,6 +17,9 @@ to_unit(2 * u.keV, "eV")  # 2000.0
 to_unit(1e-10, "s")  # a bare number is already in the declared unit
 ```
 
+A temperature needs its unit, `temperature="3 eV"` or `3 * u.eV`: a bare `3` would be 3 J and is
+refused.
+
 ## Boundary conditions
 
 ```python

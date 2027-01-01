@@ -26,7 +26,7 @@ import numpy as np
 
 from plasma_params._types import Array, ConfigDict
 from plasma_params.base import Params
-from plasma_params.units import to_unit, with_unit, with_unit_exact
+from plasma_params.units import to_temperature, to_unit, with_unit, with_unit_exact
 
 #: the velocity distribution kinds in the file form
 DISTRIBUTION_KINDS = ("maxwellian", "kappa", "beam", "loss_cone", "tabulated")
@@ -50,7 +50,7 @@ def _temperatures(value: Any) -> tuple[float, ...] | None:
         hasattr(value, "isscalar") and value.isscalar
     ):
         value = [value]
-    return tuple(float(to_unit(item, "J", "temperatures")) for item in value)
+    return tuple(float(to_temperature(item, name="temperatures")) for item in value)
 
 
 def _number(value: Any, name: str) -> float:
@@ -1015,7 +1015,7 @@ class LossCone(Distribution):
     def normalize(self) -> None:
         """Convert the drift, temperature and angle to SI floats."""
         self._set("drift", _speeds(self.drift))
-        self._set("temperature", float(to_unit(self.temperature, "J", "temperature")))
+        self._set("temperature", float(to_temperature(self.temperature)))
         self._set("loss_angle", _number(self.loss_angle, "loss_angle"))
 
     def validate(self) -> None:

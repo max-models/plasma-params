@@ -27,7 +27,13 @@ from plasma_params.boundary.values import AXES, SIDES
 from plasma_params.distributions import Distribution, Kappa, Maxwellian
 from plasma_params.domain import Domain
 from plasma_params.loading import InitialLoading, LoadingRegion
-from plasma_params.units import convert_units, unit_field, with_unit, with_unit_exact
+from plasma_params.units import (
+    convert_units,
+    temperature_field,
+    unit_field,
+    with_unit,
+    with_unit_exact,
+)
 
 if TYPE_CHECKING:
     from plasma_params.species import Species
@@ -370,7 +376,7 @@ class VolumeSource(Source):
     rate_density: float = unit_field("m^-3 s^-1", None)
     region: LoadingRegion = field(default_factory=LoadingRegion)
     loading: InitialLoading | None = None
-    temperature: float | None = unit_field("J", None)
+    temperature: float | None = temperature_field(None)
     pair: str | None = None
 
     def normalize(self) -> None:
@@ -475,7 +481,7 @@ class SurfaceSource(Source):
     face: str = ""
     flux: float = unit_field("m^-2 s^-1", None)
     loading: InitialLoading | None = None
-    temperature: float | None = unit_field("J", None)
+    temperature: float | None = temperature_field(None)
 
     def validate(self) -> None:
         """Check the numbers and the name of the face."""

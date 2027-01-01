@@ -147,10 +147,12 @@ def test_temperatures_per_velocity_component():
         hot.temperatures(2)
 
 
-@pytest.mark.parametrize("temperature", [25.0, 1971139359808563.0, 213876637858041.0])
+@pytest.mark.parametrize(
+    "temperature", ["25 J", "1971139359808563 J", "213876637858041 J"]
+)
 def test_a_temperature_in_eV_reads_back_exactly(temperature):
     # found by the property-based round trips: J -> eV -> J moved these by an ulp
     species = Species(name="a", mass=1.0, charge_number=1, temperature=temperature)
-    assert Species.from_dict(species.to_dict()).temperature == temperature
-    loading = InitialLoading(temperatures=[0.0, temperature, 1.0])
+    assert Species.from_dict(species.to_dict()).temperature == species.temperature
+    loading = InitialLoading(temperatures=[0.0, "2.5 eV", "1e-9 J"])
     assert InitialLoading.from_dict(loading.to_dict()) == loading

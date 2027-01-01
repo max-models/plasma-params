@@ -263,18 +263,34 @@ def _leaf_errors(error: Any) -> Any:
         yield error
 
 
+def _reference(data: Any) -> Any:
+    """Return the normalization of a case mapping, ``None`` without one; raises if it is bad."""
+    from plasma_params.normalization import Normalization
+
+    if isinstance(data, dict) and isinstance(data.get("normalization"), dict):
+        return Normalization.from_dict(data["normalization"])
+    return None
+
+
 def _distribution_errors(data: Any) -> list[str]:
     """Return constructor errors of every ``distribution`` mapping in ``data``."""
     from plasma_params.distributions import Distribution
 
     problems: list[str] = []
+    try:
+        normalization = _reference(data)
+    except (TypeError, ValueError):
+        return []  # reported by `_normalization_errors`
 
     def walk(value: Any, path: str) -> None:
         if isinstance(value, dict):
             if "distribution" in value and isinstance(value["distribution"], dict):
                 where = f"{path}.distribution" if path else "distribution"
                 try:
-                    Distribution.from_dict(value["distribution"])
+                    distribution = value["distribution"]
+                    if normalization is not None:
+                        distribution = normalization.to_si_distribution(distribution)
+                    Distribution.from_dict(distribution)
                 except (TypeError, ValueError) as error:
                     problems.append(f"{where}: {error}")
             for key, item in value.items():
@@ -335,9 +351,9 @@ def _item_errors(data: Any, cls: type[Any]) -> list[str]:
     from plasma_params.background import BackgroundGas
     from plasma_params.collisions import Collision
     from plasma_params.electrodes import Circuit, Electrode
-    from plasma_params.normalization import Normalization
     from plasma_params.objects import CaseObject
     from plasma_params.sources import Source
+    from plasma_params.species import Species
 
     if not isinstance(data, dict):
         return []
@@ -349,6 +365,7 @@ def _item_errors(data: Any, cls: type[Any]) -> list[str]:
         items = [
             (f"{key}.{i}: ", item, key, reader)
             for key, reader in (
+                ("species", Species),
                 ("backgrounds", BackgroundGas),
                 ("collisions", Collision),
                 ("sources", Source),
@@ -360,12 +377,10 @@ def _item_errors(data: Any, cls: type[Any]) -> list[str]:
         ]
     else:
         return []
-    normalization = None
-    if isinstance(data.get("normalization"), dict):
-        try:
-            normalization = Normalization.from_dict(data["normalization"])
-        except (TypeError, ValueError):
-            return []  # reported by `_normalization_errors`
+    try:
+        normalization = _reference(data)
+    except (TypeError, ValueError):
+        return []  # reported by `_normalization_errors`
     problems = []
     for path, item, key, reader in items:
         if not isinstance(item, dict):
@@ -375,6 +390,7 @@ def _item_errors(data: Any, cls: type[Any]) -> list[str]:
             if normalization is not None and key != "collisions":
                 # numbers are in the units of the normalization, strings may be in SI
                 to_si = {
+                    "species": normalization.to_si_species,
                     "backgrounds": normalization.to_si_background,
                     "sources": normalization.to_si_source,
                     "objects": normalization.to_si_object,

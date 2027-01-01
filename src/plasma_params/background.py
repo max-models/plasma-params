@@ -28,7 +28,13 @@ from plasma_params.boundary.values import (
     number_or_function,
 )
 from plasma_params.particles import Particle, particle
-from plasma_params.units import convert_units, unit_field, with_unit, with_unit_exact
+from plasma_params.units import (
+    convert_units,
+    temperature_field,
+    unit_field,
+    with_unit,
+    with_unit_exact,
+)
 
 if TYPE_CHECKING:
     from plasma_params.boundary import FieldBCs
@@ -70,7 +76,7 @@ class BackgroundGas(Params):
     group: ClassVar[str | None] = "background"
 
     particle: str = ""
-    temperature: float = unit_field("J", None)
+    temperature: float = temperature_field(None)
     pressure: float | None = unit_field("Pa", None)
     number_density: float | None = unit_field("m^-3", None)
     name: str = ""

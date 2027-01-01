@@ -5,7 +5,8 @@ energies and temperatures as kT). It may be given as
 
 - an astropy Quantity, ``0.1 * u.ns`` (also an array, or a list of them);
 - a string an astropy Quantity parses, ``"0.1 ns"``, as in a configuration file;
-- a bare number, which is already in the declared unit.
+- a bare number, which is already in the declared unit. A temperature of 1 or 3 is refused
+  (:func:`to_temperature`): that is a number of eV without its unit, not of joules.
 
 and is stored as a float (or a tuple of floats) in the declared unit, so the
 models and their arrays never see a Quantity. A value of the wrong dimension
@@ -34,6 +35,12 @@ from typing import Any
 
 import numpy as np
 
+from plasma_params.constants import ELEMENTARY_CHARGE
+
+#: the largest temperature kT [J] that is taken as meant, about 6 GeV: a number of eV, keV
+#: or K without its unit is far above it, every temperature of a plasma far below
+MAX_TEMPERATURE = 1e-9
+
 __all__ = [
     "convert_units",
     "dataclass_to_dict",
@@ -41,7 +48,9 @@ __all__ = [
     "is_quantity",
     "parse_quantity",
     "rate_to_si",
+    "temperature_field",
     "to_array",
+    "to_temperature",
     "to_unit",
     "unit_field",
     "unit_metadata",
@@ -146,6 +155,25 @@ def unit_field(
     return dataclasses.field(
         default=default, metadata=unit_metadata(unit, array=array), **kwargs
     )
+
+
+def temperature_field(default: Any = dataclasses.MISSING, **kwargs: Any) -> Any:
+    """Return a dataclass field for a temperature kT, kept in J (:func:`to_temperature`).
+
+    Parameters
+    ----------
+    default : float or None, optional
+        The default value [J].
+    **kwargs : object
+        Further arguments of ``dataclasses.field``.
+
+    Returns
+    -------
+    dataclasses.Field
+        The field.
+    """
+    metadata = unit_metadata("J") | {"temperature": True}
+    return dataclasses.field(default=default, metadata=metadata, **kwargs)
 
 
 def parse_quantity(value: str) -> Any:
@@ -278,6 +306,74 @@ def to_unit(value: Any, unit: str, name: str = "value") -> Any:
     raise TypeError(f"{name} must be a number or a quantity, got {value!r}")
 
 
+def _number(value: float) -> str:
+    """Return the shortest text that reads back as exactly ``value``."""
+    value = float(value)
+    if math.isinf(value):
+        return "inf" if value > 0 else "-inf"
+    short = format(value, ".15g")
+    return short if float(short) == value else repr(value)
+
+
+def _check_temperature(value: Any, name: str) -> None:
+    """Refuse the numbers without a unit that are too large to be a temperature in J."""
+    if isinstance(value, str):
+        value = parse_quantity(value)
+    if is_quantity(value):
+        if value.unit != _astropy_units().dimensionless_unscaled:
+            return
+        value = value.value
+    if isinstance(value, (tuple, list, np.ndarray)) and np.ndim(value) > 0:
+        for item in value:
+            _check_temperature(item, name)
+    elif (
+        isinstance(value, (int, float, np.number, np.ndarray))
+        and MAX_TEMPERATURE < value < math.inf
+    ):
+        joules = float(value)
+        number = _number(joules)
+        raise ValueError(
+            f"{name}={number} is {number} J, {joules / ELEMENTARY_CHARGE:.0e} eV: give the unit, e.g. '{number} eV'"
+        )
+
+
+def to_temperature(value: Any, unit: str = "J", name: str = "temperature") -> Any:
+    """Return a temperature kT as plain numbers in J, and refuse one without its unit.
+
+    Like :func:`to_unit`, but a bare number above `MAX_TEMPERATURE` raises: ``temperature=3`` would
+    be 3 J, 2e19 eV, where 3 eV was meant. A bare number that can be in J is taken as it is.
+
+    Parameters
+    ----------
+    value : float, Quantity, str, sequence or None
+        The temperature.
+    unit : str, optional
+        The unit of the result, always J.
+    name : str, optional
+        What the errors call the value.
+
+    Returns
+    -------
+    float, tuple or None
+        The temperature [J].
+
+    Raises
+    ------
+    ValueError
+        If a bare number is too large to be a temperature in J, or as in :func:`to_unit`.
+
+    Examples
+    --------
+    >>> to_temperature("2 J"), to_temperature(1e-19)
+    (2.0, 1e-19)
+    """
+    if unit != "J":
+        raise ValueError(f"a temperature is kept in J, not in {unit}")
+    converted = to_unit(value, unit, name)  # first: it refuses what is no number
+    _check_temperature(value, name)
+    return converted
+
+
 def _has_quantities(value: Any) -> bool:
     """Return whether a (nested) list holds a string or a Quantity anywhere."""
     if isinstance(value, str) or is_quantity(value):
@@ -379,7 +475,11 @@ def _unit_fields(cls: Any) -> tuple[tuple[str, str, Any], ...]:
         (
             entry.name,
             entry.metadata["unit"],
-            to_array if entry.metadata.get("array") else to_unit,
+            to_temperature
+            if entry.metadata.get("temperature")
+            else to_array
+            if entry.metadata.get("array")
+            else to_unit,
         )
         for entry in dataclasses.fields(cls)
         if "unit" in entry.metadata
@@ -408,17 +508,8 @@ def convert_units(obj: Any) -> None:
     for name, unit, convert in _unit_fields(type(obj)):
         value = getattr(obj, name)
         # the common case, a number already in its unit, costs one type check
-        if type(value) is not float:
+        if type(value) is not float or convert is to_temperature:
             object.__setattr__(obj, name, convert(value, unit, name))
-
-
-def _number(value: float) -> str:
-    """Return the shortest text that reads back as exactly ``value``."""
-    value = float(value)
-    if math.isinf(value):
-        return "inf" if value > 0 else "-inf"
-    short = format(value, ".15g")
-    return short if float(short) == value else repr(value)
 
 
 def with_unit(value: Any, unit: str) -> Any:

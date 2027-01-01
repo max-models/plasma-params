@@ -33,6 +33,7 @@ from plasma_params.scales import debye_length, plasma_frequency
 from plasma_params.units import (
     is_quantity,
     parse_quantity,
+    temperature_field,
     to_unit,
     unit_field,
     with_unit,
@@ -63,7 +64,7 @@ class Normalization(Params):
     """
 
     number_density: float | None = unit_field("m^-3", None)
-    temperature: float | None = unit_field("J", None)
+    temperature: float | None = temperature_field(None)
     length: float | None = unit_field("m", None)
     time: float | None = unit_field("s", None)
 
@@ -311,6 +312,22 @@ class Normalization(Params):
             A copy with the plain numbers in SI units.
         """
         return _map_species(data, self, True)
+
+    def to_si_distribution(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Return a normalized mapping of one velocity distribution in SI units.
+
+        Parameters
+        ----------
+        data : dict
+            The file form; plain numbers are in normalized units, quantities and strings
+            with a unit in SI.
+
+        Returns
+        -------
+        dict
+            A copy with the plain numbers in SI units.
+        """
+        return _map_distribution(data, self, True)
 
     def to_si_background(self, data: dict[str, Any]) -> dict[str, Any]:
         """Return a normalized mapping of one background gas in SI units.

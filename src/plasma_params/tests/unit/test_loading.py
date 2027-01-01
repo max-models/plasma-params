@@ -65,7 +65,7 @@ def test_the_loading_must_fit_the_model():
     with pytest.raises(ValueError, match="drift has 2 components"):
         InitialLoading(drift=[1.0, 2.0]).check("e", ndim=1, nvel=1)
     with pytest.raises(ValueError, match="temperatures has 1 components"):
-        InitialLoading(temperatures=[1.0]).check("e", ndim=1, nvel=3)
+        InitialLoading(temperatures=["1 eV"]).check("e", ndim=1, nvel=3)
     with pytest.raises(ValueError, match="perturbation along axis 1"):
         InitialLoading(perturbations=[{"amplitude": 0.1, "axis": 1}]).check("e", 1, 1)
     with pytest.raises(ValueError, match="add up to"):
