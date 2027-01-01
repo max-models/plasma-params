@@ -4,6 +4,7 @@
 
     ExternalField(magnetic={"z": "20 mT"})                          # uniform
     ExternalField(magnetic={"x": "0.01 * exp(-(y**2) / 1e-4)"})     # an expression, in T and m
+    ExternalField(magnetic=MagneticField(z=f))                      # def f(x, y, z), in T and m
     ExternalField(magnetic={"file": "magnets.nc"})                  # a field map
     ExternalField(magnetic={"z": "20 mT"}, electric={"x": "1 kV/m"})
 
@@ -48,12 +49,13 @@ class VectorField(Params):
 
     Parameters
     ----------
-    x : float, quantity, str or SpaceFunction, optional
-        The component along x: a number in `unit`, a quantity such as ``"20 mT"``, or an
-        expression of x, y, z [m] and t [s]. An omitted component is zero.
-    y : float, quantity, str or SpaceFunction, optional
+    x : float, quantity, str, function or SpaceFunction, optional
+        The component along x: a number in `unit`, a quantity such as ``"20 mT"``, an
+        expression of x, y, z [m] and t [s], or a function such as ``def f(x, y, z)``.
+        An omitted component is zero.
+    y : float, quantity, str, function or SpaceFunction, optional
         The component along y.
-    z : float, quantity, str or SpaceFunction, optional
+    z : float, quantity, str, function or SpaceFunction, optional
         The component along z.
     file : str or Path, optional
         The path of a field map, in place of the components.
@@ -240,12 +242,13 @@ class MagneticField(VectorField):
 
     Parameters
     ----------
-    x : float, quantity, str or SpaceFunction, optional
-        The component along x: a number in `unit`, a quantity such as ``"20 mT"``, or an
-        expression of x, y, z [m] and t [s]. An omitted component is zero.
-    y : float, quantity, str or SpaceFunction, optional
+    x : float, quantity, str, function or SpaceFunction, optional
+        The component along x: a number in `unit`, a quantity such as ``"20 mT"``, an
+        expression of x, y, z [m] and t [s], or a function such as ``def f(x, y, z)``.
+        An omitted component is zero.
+    y : float, quantity, str, function or SpaceFunction, optional
         The component along y.
-    z : float, quantity, str or SpaceFunction, optional
+    z : float, quantity, str, function or SpaceFunction, optional
         The component along z.
     file : str or Path, optional
         The path of a field map, in place of the components.
@@ -261,12 +264,13 @@ class ElectricField(VectorField):
 
     Parameters
     ----------
-    x : float, quantity, str or SpaceFunction, optional
-        The component along x: a number in `unit`, a quantity such as ``"20 mT"``, or an
-        expression of x, y, z [m] and t [s]. An omitted component is zero.
-    y : float, quantity, str or SpaceFunction, optional
+    x : float, quantity, str, function or SpaceFunction, optional
+        The component along x: a number in `unit`, a quantity such as ``"20 mT"``, an
+        expression of x, y, z [m] and t [s], or a function such as ``def f(x, y, z)``.
+        An omitted component is zero.
+    y : float, quantity, str, function or SpaceFunction, optional
         The component along y.
-    z : float, quantity, str or SpaceFunction, optional
+    z : float, quantity, str, function or SpaceFunction, optional
         The component along z.
     file : str or Path, optional
         The path of a field map, in place of the components.

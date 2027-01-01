@@ -4,8 +4,8 @@ A condition stores its value in one of four forms:
 
 * a ``float``, in the unit of the condition (V for `Dirichlet`, V/m for `Neumann`); a Quantity
   or a string such as ``"5 kV"`` is converted to it;
-* a `SpaceFunction`, a typed ``def f(x: float, y: float, z: float, t: float) -> float`` (or a
-  one-line expression string such as ``"450 * sin(2 * pi * 13.56e6 * t)"`` wrapped into one);
+* a `SpaceFunction`, made from a Python function such as ``def f(x, y, z)`` (or from a
+  one-line expression string such as ``"450 * sin(2 * pi * 13.56e6 * t)"``);
 * a `Waveform` (`DC`, `RF`, `DCRF`, `MultiFrequency`, `Pulse`, `Ramp`), typed parameters of a
   time-dependent drive in the unit of the condition;
 * a `FaceProfile`, values tabulated along one coordinate of the face, which a run may update.
@@ -94,8 +94,12 @@ def _normalize_source(source: str) -> str:
 
 def _function_parts(
     source: str, name: str = "a boundary function"
-) -> tuple[str, set[str], Any, set[str]]:
-    """Validate a typed ``def f(x, y, z, t) -> float``; return name, uses, AST, outside names."""
+) -> tuple[Any, set[str], set[str]]:
+    """Validate the source of a function of x, y, z, t; return its AST, uses, outside names.
+
+    The annotations are removed from the AST: they are free, and may name what the function
+    cannot see when it is rebuilt from a file.
+    """
     import ast
 
     source = _normalize_source(source)
@@ -104,42 +108,30 @@ def _function_parts(
     except SyntaxError as error:
         raise ValueError(f"{name}: invalid Python function source: {error}") from error
     if len(tree.body) != 1 or not isinstance(tree.body[0], ast.FunctionDef):
-        raise ValueError(f"{name}: the source is one typed function definition")
+        raise ValueError(f"{name}: the source is one function definition")
     node = tree.body[0]
     if node.decorator_list:
         raise ValueError(f"{name}: a boundary function is not decorated")
-    if node.name == "<lambda>":
-        raise ValueError(f"{name}: give a named def f(x, y, z, t), not a lambda")
     arguments = node.args
-    parameters = arguments.args
+    parameters = [parameter.arg for parameter in arguments.args]
     if (
-        len(parameters) != 4
+        not parameters
+        or not set(parameters) <= {"x", "y", "z", "t"}
+        or arguments.posonlyargs
         or arguments.vararg is not None
         or arguments.kwarg is not None
         or arguments.kwonlyargs
         or arguments.defaults
-        or arguments.kw_defaults
     ):
         raise ValueError(
-            f"{name}: the signature is def f(x: float, y: float, z: float, t: float) -> float"
+            f"{name}: the parameters are some of x, y, z and t, without defaults, as in "
+            f"def f(x, y, z), got def {node.name}({ast.unparse(arguments)})"
         )
-    if [parameter.arg for parameter in parameters] != ["x", "y", "z", "t"]:
-        raise ValueError(
-            f"{name}: the parameters are x, y, z, t, got "
-            f"{[parameter.arg for parameter in parameters]}"
-        )
-    if any(
-        not (
-            isinstance(parameter.annotation, ast.Name)
-            and parameter.annotation.id == "float"
-        )
-        for parameter in parameters
-    ) or not (isinstance(node.returns, ast.Name) and node.returns.id == "float"):
-        raise ValueError(
-            f"{name}: the signature is def f(x: float, y: float, z: float, t: float) -> float"
-        )
+    node.returns = None
+    for parameter in arguments.args:
+        parameter.annotation = None
     # names bound inside the body are local; everything else must be in the allowed namespace
-    local = {"x", "y", "z", "t"}
+    local = set(parameters)
     for child in ast.walk(node):
         if isinstance(child, ast.Name) and isinstance(child.ctx, (ast.Store, ast.Del)):
             local.add(child.id)
@@ -161,7 +153,7 @@ def _function_parts(
         for child in ast.walk(node)
         if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load)
     }
-    uses = {coordinate for coordinate in ("x", "y", "z", "t") if coordinate in used}
+    uses = used & set(parameters)
     outside_names = used - local
     outside = sorted(outside_names - allowed)
     if outside:
@@ -169,7 +161,14 @@ def _function_parts(
             f"{name}: the function uses outside name(s) {outside}; put constants inside the "
             "function (math and numpy functions are available)"
         )
-    return node.name, uses, node, outside_names
+    return tree, uses, outside_names
+
+
+def _compiled(tree: Any) -> Callable[..., Any]:
+    """Return the function of a validated AST, called with its own parameters."""
+    namespace = _namespace()
+    exec(compile(tree, "<boundary function>", "exec"), namespace)
+    return cast("Callable[..., Any]", namespace[tree.body[0].name])
 
 
 def _unit_factor(unit: str | None) -> float:
@@ -179,8 +178,17 @@ def _unit_factor(unit: str | None) -> float:
     return float(_astropy_units().Quantity(1.0, unit).si.value)
 
 
+def _parameters(tree: Any) -> tuple[int, ...]:
+    """Return the places in (x, y, z, t) of the function's parameters, in their order."""
+    return tuple("xyzt".index(item.arg) for item in tree.body[0].args.args)
+
+
 class SpaceFunction:
-    """A boundary value given as a typed Python function, or an expression of x, y, z, t.
+    """A value given as a Python function, or an expression, of x, y, z and t.
+
+    A setting takes the function or the string itself and makes this class from it, in the
+    unit of the setting. Write it out only for another unit:
+    ``SpaceFunction(f, unit="mT", length_unit="mm")``.
 
     A function is self-contained: its constants are defined inside, or are math or numpy
     functions and constants; reading a module variable is refused. Its source
@@ -188,14 +196,14 @@ class SpaceFunction:
     file rebuilds the same function.
 
     An expression string such as ``"450 * sin(2 * pi * 13.56e6 * t)"`` is wrapped into
-    the same typed function form. Two functions are equal when their source, unit and
+    a function too. Two functions are equal when their source, unit and
     length unit are.
 
     Parameters
     ----------
     expression : function, str or float
-        A typed ``def f(x: float, y: float, z: float, t: float) -> float``, an
-        expression of ``x``, ``y``, ``z`` and ``t`` [s], or a number.
+        A function such as ``def f(x, y, z)``, whose parameters are some of ``x``,
+        ``y``, ``z`` and ``t`` [s]; an expression of them, or a number.
     unit : str, optional
         The unit of the returned value; ``None`` for SI units.
     length_unit : str, optional
@@ -222,8 +230,9 @@ class SpaceFunction:
 
             if not inspect.isfunction(expression) or expression.__name__ == "<lambda>":
                 raise ValueError(
-                    "a boundary function is a named def f(x: float, y: float, z: float, "
-                    "t: float) -> float, not a lambda or another callable"
+                    "a boundary function is a named function such as def f(x, y, z), not "
+                    "a lambda or another callable, because its source is written to the "
+                    'configuration file; a short one can be a string, "0.02 * x"'
                 )
             try:
                 source = inspect.getsource(expression)
@@ -232,7 +241,7 @@ class SpaceFunction:
                     "a boundary function needs source: define it at module level in a file"
                 ) from error
             source = _normalize_source(source)
-            name, uses, _, outside_names = _function_parts(source)
+            tree, uses, outside_names = _function_parts(source)
             closure = inspect.getclosurevars(expression)
             if closure.nonlocals:
                 raise ValueError(
@@ -300,17 +309,15 @@ class SpaceFunction:
                 "def f(x: float, y: float, z: float, t: float) -> float:\n"
                 f"    return {body}"
             )
-            name, uses, _, _ = _function_parts(source)
-        namespace = _namespace()
-        exec(compile(source, "<boundary function>", "exec"), namespace)
-        function = namespace[name]
+            tree, uses, _ = _function_parts(source)
         self.source = source
         self.unit = unit
         self.length_unit = length_unit
         self._factor = _unit_factor(unit)
         self._length_factor = 1.0 / _unit_factor(length_unit)
         self._uses = uses
-        self._function = function
+        self._function = _compiled(tree)
+        self._parameters = _parameters(tree)
 
     @classmethod
     def _from_parts(
@@ -319,16 +326,15 @@ class SpaceFunction:
         """Build from source without re-reading a Python object."""
         instance = cls.__new__(cls)
         source = _normalize_source(source)
-        name, uses, _, _ = _function_parts(source)
-        namespace = _namespace()
-        exec(compile(source, "<boundary function>", "exec"), namespace)
+        tree, uses, _ = _function_parts(source)
         instance.source = source
         instance.unit = unit
         instance.length_unit = length_unit
         instance._factor = _unit_factor(unit)
         instance._length_factor = 1.0 / _unit_factor(length_unit)
         instance._uses = uses
-        instance._function = namespace[name]
+        instance._function = _compiled(tree)
+        instance._parameters = _parameters(tree)
         return instance
 
     @property
@@ -389,8 +395,11 @@ class SpaceFunction:
         args.append(np.asarray(0.0 if t is None else t, dtype=float))
         shape = np.broadcast_shapes(*(arg.shape for arg in args))
         if shape == ():
-            return float(self._function(*(float(arg) for arg in args))) * self._factor
-        broadcast = [np.broadcast_to(arg, shape) for arg in args]
+            return (
+                float(self._function(*(float(args[i]) for i in self._parameters)))
+                * self._factor
+            )
+        broadcast = [np.broadcast_to(args[i], shape) for i in self._parameters]
         try:
             result = np.asarray(self._function(*broadcast), dtype=float)
             if result.shape in ((), shape):
@@ -628,7 +637,7 @@ class FaceProfile:
 
 BoundaryValue = float | SpaceFunction | FaceProfile | Waveform
 
-#: the schema of ``{"func": {...}}``, a typed function of x, y, z and t
+#: the schema of ``{"func": {...}}``, a function of x, y, z and t
 FUNC_SCHEMA: ConfigDict = {
     "type": "object",
     "properties": {

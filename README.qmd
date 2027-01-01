@@ -22,7 +22,7 @@ run with the same classes. Each group is a module of its own:
   `"0.1 ns"` or bare numbers, stored as plain floats in the unit a code declares.
 - **Boundary conditions** (`plasma_params.boundary`): `FieldBCs` and `ParticleBCs` (with `Dirichlet`,
   `Neumann`, `Periodic`, `ParticleBC`) for each face of a box, with values that are numbers,
-  typed Python functions of x, y, z and t (`SpaceFunction`), one-line expressions, or tabulated profiles (`FaceProfile`).
+  Python functions of x, y, z and t (`SpaceFunction`), one-line expressions, or tabulated profiles (`FaceProfile`).
 - **External fields** (`plasma_params.external_field`): `ExternalField`, a magnetic and an electric field
   given by numbers, expressions or the file of a field map.
 - **Background gases** (`plasma_params.background`): `BackgroundGas`, a neutral gas the species collide with,

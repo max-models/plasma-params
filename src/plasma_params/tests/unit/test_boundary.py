@@ -74,15 +74,7 @@ def _reads_module_variable(x: float, y: float, z: float, t: float) -> float:
     return _OUTSIDE * x
 
 
-def _untyped(x, y, z, t):
-    return x
-
-
 def _wrong_names(x: float, y: float, z: float, time: float) -> float:
-    return x
-
-
-def _wrong_return_annotation(x: float, y: float, z: float, t: float):
     return x
 
 
@@ -114,23 +106,53 @@ def test_a_python_function_is_stored_by_its_source():
     assert "SpaceFunction(" in repr(Dirichlet(_rf_voltage))
 
 
-def test_a_function_must_be_self_contained_and_typed():
+def test_a_function_must_be_self_contained_and_named():
     with pytest.raises(ValueError, match=r"outside name\(s\) \['_OUTSIDE'\]"):
         Dirichlet(_reads_module_variable)
-    with pytest.raises(ValueError, match="signature is def f"):
-        Dirichlet(_untyped)
-    with pytest.raises(ValueError, match="parameters are x, y, z, t"):
+    with pytest.raises(ValueError, match="parameters are some of x, y, z and t"):
         Dirichlet(_wrong_names)
-    with pytest.raises(ValueError, match="signature is def f"):
-        Dirichlet(_wrong_return_annotation)
     with pytest.raises(ValueError, match="not a lambda"):
         Dirichlet(lambda x, y, z, t: x)
-    with pytest.raises(ValueError, match="signature is def f"):
-        SpaceFunction.from_dict(
-            {"source": "def f(x: float, y: float) -> float:\n    return x"}
-        )
-    with pytest.raises(ValueError, match="one typed function"):
+    for signature in ("", "x, r", "x, y=0.0", "*x", "*, x", "x, /", "**x"):
+        with pytest.raises(ValueError, match="parameters are some of x, y, z and t"):
+            SpaceFunction.from_dict({"source": f"def f({signature}):\n    return 1.0"})
+    with pytest.raises(ValueError, match="one function definition"):
         SpaceFunction.from_dict({"source": "x = 1"})
+
+
+def _plain(x, y, z):
+    return x + 2.0 * y + 3.0 * z
+
+
+def _swapped(t, x: np.ndarray) -> "Anything":  # noqa: F821
+    return x - t
+
+
+def _branches(x):
+    return 1.0 if x > 0.5 else 0.0
+
+
+def test_a_function_takes_the_coordinates_it_needs_in_any_order():
+    plain = Dirichlet(_plain)
+    assert plain.evaluate(x=1.0, y=1.0, z=1.0) == 6.0
+    np.testing.assert_array_equal(
+        plain.evaluate(x=np.array([0.0, 1.0]), y=0.0, z=1.0), [3.0, 4.0]
+    )
+    swapped = SpaceFunction(_swapped, unit="kV", length_unit="mm")
+    assert swapped.is_time_dependent and swapped.coordinates == ("x",)
+    assert swapped.evaluate(x=0.005, t=2.0) == pytest.approx(3000.0)
+    # a function of one number, which does not take arrays
+    np.testing.assert_array_equal(
+        SpaceFunction(_branches).evaluate(x=np.array([[0.0], [1.0]])), [[0.0], [1.0]]
+    )
+    with pytest.raises(ValueError, match=r"needs the coordinate\(s\) \['z'\]"):
+        plain.evaluate(x=1.0, y=1.0)
+    for function in (plain.value, swapped):
+        again = SpaceFunction.from_dict(function.to_dict()["func"])
+        assert again == function
+        assert again.evaluate(x=1.0, y=2.0, z=3.0, t=4.0) == function.evaluate(
+            x=1.0, y=2.0, z=3.0, t=4.0
+        )
 
 
 def test_an_expression_needs_its_coordinates_and_known_symbols():
