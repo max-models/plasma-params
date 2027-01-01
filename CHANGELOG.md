@@ -7,6 +7,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `units.to_temperature` and `units.temperature_field`, which refuse a temperature without its unit (below).
 - A case file may be JSON: `Case.from_file`, `read_case_file` and `Case.to_file` take the format from the name, `.json` or YAML.
 - `Absorbing`: a field face that light waves leave through, `{type: absorbing}` in a file, for a case with the `maxwell` equations. A code refuses it unless its `Capabilities.field_bcs` name it. With Maxwell's equations a face at a constant potential is a perfect conductor.
 - `Case.equations`: `electrostatic` (the default), `darwin`, `maxwell` or `poisson`. A code without the equations of a case refuses it: `Capabilities.equations` has those that a code knows, only `electrostatic` unless it names others. They were in the settings of one code, which the others left out, so a Darwin run was read as an electrostatic one.
@@ -48,6 +49,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- A temperature given as a bare number above 1e-9 J is refused: `temperature=3` was 3 J (2e19 eV) where 3 eV was meant. Write `"3 eV"` or `3 * u.eV`; a number of joules such as `4.8e-19` is taken as before, and so are the plain numbers of a case with a `normalization`.
 - The library cases ask for the product `density`, the name that a run's dataset has for it, instead of `number_density`. `Species.number_density` keeps its name.
 - `plasma_params.boundary` imports astropy only for a value or a unit that needs a conversion.
 - The docstrings follow the NumPy format, with the parameters, return values and errors of the public API; the API reference shows them as tables.

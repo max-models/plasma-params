@@ -66,6 +66,8 @@ SETTINGS = settings(
 POSITIVE = st.floats(min_value=1e-30, max_value=1e30)
 SIGNED = st.one_of(POSITIVE, POSITIVE.map(lambda v: -v), st.just(0.0))
 NONNEGATIVE = st.one_of(st.just(0.0), POSITIVE)
+#: kT [J]; a larger bare number is refused as one without its unit
+TEMPERATURES = st.floats(min_value=1e-30, max_value=1e-9)
 PARTICLES = ["e-", "e+", "p+", "D+", "Ar+", "Ar 2+", "He-4 2+", "Ar", "H-"]
 
 
@@ -125,7 +127,10 @@ def loadings(draw, ndim=3):
     return InitialLoading(
         drift=draw(st.lists(st.floats(-1e8, 1e8), max_size=3)),
         temperatures=draw(
-            st.one_of(st.none(), st.lists(NONNEGATIVE, min_size=3, max_size=3))
+            st.one_of(
+                st.none(),
+                st.lists(st.one_of(st.just(0.0), TEMPERATURES), min_size=3, max_size=3),
+            )
         ),
         quiet=quiet,
         velocity_bases=draw(
@@ -162,7 +167,7 @@ def own_particle_bcs(draw):
 def species(draw, ndim=3, name=None, own_bcs=True):
     common = {
         "number_density": draw(NONNEGATIVE),
-        "temperature": draw(NONNEGATIVE),
+        "temperature": draw(st.one_of(st.just(0.0), TEMPERATURES)),
         "weight": draw(st.one_of(st.none(), POSITIVE)),
         "particles_per_cell": draw(st.one_of(st.none(), st.integers(1, 10**6))),
         "loading": draw(st.one_of(st.none(), loadings(ndim))),
@@ -511,7 +516,7 @@ def test_collision(collision):
 
 
 @SETTINGS
-@given(domains().flatmap(lambda domain: sources(domain, "e")), POSITIVE)
+@given(domains().flatmap(lambda domain: sources(domain, "e")), TEMPERATURES)
 def test_source(source, temperature):
     assert_file_roundtrip(source)
     assert_file_roundtrip(dataclasses.replace(source, temperature=temperature))

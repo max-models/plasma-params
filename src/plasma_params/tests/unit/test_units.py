@@ -13,6 +13,15 @@ import astropy.units as u
 import numpy as np
 import pytest
 
+from plasma_params import (
+    BackgroundGas,
+    Case,
+    InitialLoading,
+    Normalization,
+    Species,
+)
+from plasma_params.distributions import LossCone, Maxwellian
+from plasma_params.schema import validation_errors
 from plasma_params.units import (
     convert_units,
     dataclass_to_dict,
@@ -271,3 +280,55 @@ def test_with_unit_exact():
     assert to_unit(with_unit_exact(25.0, "eV", "J"), "J") == 25.0
     assert with_unit_exact(1e-9, "ns", "s") == "1 ns"
     assert with_unit_exact(to_unit("0.03 eV", "J"), "eV", "J") == "0.03 eV"
+
+
+@pytest.mark.parametrize("value", [3, 3.0, 1e-3, "3", np.float64(300), 1e-8])
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda t: Species("e-", temperature=t),
+        lambda t: BackgroundGas("Ar", temperature=t, pressure="1 Pa"),
+        lambda t: InitialLoading(temperatures=[t]),
+        lambda t: Maxwellian(temperatures=["1 eV", t]),
+        lambda t: LossCone(temperature=t, loss_angle=0.5),
+        lambda t: Normalization(number_density=1e18, temperature=t),
+    ],
+)
+def test_a_temperature_without_its_unit_is_refused(make, value):
+    with pytest.raises(
+        ValueError, match=r"temperatures?=.* J, .* eV: give the unit, e.g. '"
+    ):
+        make(value)
+
+
+@pytest.mark.parametrize(
+    "value", ["3 eV", "1 GeV", "300 K", 2 * u.keV, 4.8e-19, 0.0, 0]
+)
+def test_a_temperature_with_its_unit_or_in_joules_is_kept(value):
+    species = Species("e-", temperature=value)
+    assert species.temperature == to_unit(value, "J")
+    # a copy passes the stored joules
+    assert dataclasses.replace(species, name="copy").temperature == species.temperature
+
+
+def test_a_case_file_with_a_bare_temperature_is_refused(tmp_path):
+    path = tmp_path / "case.yaml"
+    path.write_text(
+        "domain: {ndim: 1, num_gridpoints: 8, upper_bound: 1 mm}\n"
+        "species: [{particle: e-, temperature: 3}]\n"
+    )
+    with pytest.raises(ValueError, match="give the unit, e.g. '3 eV'"):
+        Case.from_file(path)
+    data = {"domain": {"ndim": 1}, "species": [{"particle": "e-", "temperature": 3}]}
+    assert [e for e in validation_errors(data, Case) if "give the unit" in e]
+
+
+def test_the_temperatures_of_a_normalized_case_are_plain_numbers():
+    case = Case.from_dict(
+        {
+            "normalization": {"number_density": "1e18 m^-3", "temperature": "2 eV"},
+            "domain": {"ndim": 1, "upper_bound": 10},
+            "species": [{"particle": "e-", "number_density": 1, "temperature": 3}],
+        }
+    )
+    assert case.species[0].temperature == pytest.approx(6 * ELEMENTARY_CHARGE, abs=0.0)

@@ -22,7 +22,12 @@ from plasma_params.boundary.particle import ParticleBCs
 from plasma_params.constants import ELEMENTARY_CHARGE
 from plasma_params.loading import InitialLoading
 from plasma_params.particles import Particle, particle
-from plasma_params.units import unit_field, with_unit, with_unit_exact
+from plasma_params.units import (
+    temperature_field,
+    unit_field,
+    with_unit,
+    with_unit_exact,
+)
 
 
 @dataclass
@@ -72,7 +77,7 @@ class Species(Params):
     charge: float | None = unit_field("C", None)
     charge_number: float | None = None
     number_density: float = unit_field("m^-3", 0.0)
-    temperature: float = unit_field("J", 0.0)
+    temperature: float = temperature_field(0.0)
     weight: float | None = None
     particles_per_cell: int | None = None
     loading: InitialLoading | None = None
