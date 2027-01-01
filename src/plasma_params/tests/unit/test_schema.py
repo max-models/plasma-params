@@ -396,11 +396,11 @@ def test_the_published_case_schema_matches_case_json_schema():
         json.dumps({"$schema": DIALECT, **Case.json_schema()})
     )
     assert published["properties"]["schema_version"] == {"const": SCHEMA_VERSION}
-    assert "schema_version" in published["required"]
-    assert validation_errors({"domain": {"ndim": 1}})  # missing schema_version
+    assert published["required"] == ["domain"]
+    assert validation_errors({"domain": {"ndim": 1}}) == []  # the latest version
 
 
-def test_validate_refuses_a_missing_or_unknown_schema_version():
+def test_validate_refuses_an_unknown_schema_version():
     from plasma_params.schema import SchemaError, validate, validation_errors
 
     assert validation_errors({"schema_version": SCHEMA_VERSION, "domain": {}}) == []

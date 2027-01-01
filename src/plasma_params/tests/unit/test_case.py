@@ -453,14 +453,17 @@ def test_a_resolution_check_of_a_cylinder_with_an_angle_is_refused():
         ).check_resolution(dx=1e-3, dt=1e-12, radial_axis=1)
 
 
-def test_a_case_file_needs_a_known_schema_version(tmp_path):
+def test_a_case_file_without_a_schema_version_is_of_the_latest(tmp_path):
     path = tmp_path / "case.yaml"
     base = {"domain": {"ndim": 1}, "nvel": 3}
     path.write_text(yaml.safe_dump(base, sort_keys=False), encoding="utf-8")
-    with pytest.raises(
-        ValueError, match=r"case\.yaml.*missing schema_version.*expected 1"
-    ):
-        Case.from_file(path)
+    latest = Case.from_dict({**base, "schema_version": SCHEMA_VERSION})
+    assert Case.from_file(path) == Case.from_dict(base) == latest
+
+
+def test_a_case_file_refuses_an_unknown_schema_version(tmp_path):
+    path = tmp_path / "case.yaml"
+    base = {"domain": {"ndim": 1}, "nvel": 3}
     path.write_text(
         yaml.safe_dump({**base, "schema_version": 99}, sort_keys=False),
         encoding="utf-8",
@@ -480,8 +483,6 @@ def test_a_case_file_needs_a_known_schema_version(tmp_path):
         encoding="utf-8",
     )
     assert Case.from_file(path) == Case(domain=Domain(ndim=1))
-    with pytest.raises(ValueError, match="missing schema_version"):
-        Case.from_dict(base)
     with pytest.raises(ValueError, match=r"unknown schema_version.*99"):
         Case.from_dict({**base, "schema_version": 99})
 
