@@ -6,8 +6,8 @@
         domain=Domain(ndim=1, upper_bound="2 cm"),
         timing=Timing(dt="10 ps", t_end="100 ns"),
         species=[Species("e-", number_density="1e15 m^-3", temperature="3 eV")],
-        field_bcs=FieldBCs.grounded(1),
-        particle_bcs=ParticleBCs.absorbing(1),
+        field_bcs=Dirichlet(0.0),
+        particle_bcs=Kill(),
     )
     case.check(capabilities)        # what the code supports (`Capabilities`)
     case.check_resolution(dx=1e-4)  # the plasma scales against the grid and the time step
@@ -30,6 +30,7 @@ from plasma_params.base import Params
 from plasma_params.boundary import (
     Absorbing,
     Axis,
+    AxisConditions,
     Dirichlet,
     FieldBCs,
     ParticleBC,
@@ -338,10 +339,10 @@ class Case(Params):
         The time axis.
     species : sequence of Species or dict, optional
         The species, with distinct names.
-    field_bcs : FieldBCs or dict, optional
-        The conditions on the potential at the faces.
-    particle_bcs : ParticleBCs or dict, optional
-        What markers do at the faces.
+    field_bcs : FieldBCs, dict, condition or str, optional
+        The conditions on the potential at the faces; one, ``Periodic()``, holds on every face.
+    particle_bcs : ParticleBCs, dict, condition or str, optional
+        What markers do at the faces; one, ``Kill()``, holds on every face.
     external_field : ExternalField or dict, optional
         The fields imposed from outside.
     backgrounds : sequence of BackgroundGas or dict, optional
@@ -443,7 +444,11 @@ class Case(Params):
                 value = normalization.to_si_group(name, value)
             if cls is Domain and isinstance(value, dict) and "num_gridpoints" in value:
                 cls = UniformGrid  # a domain with nodes, as a UniformGrid writes it
-            self._set(name, cls.from_value(value))
+            if issubclass(cls, AxisConditions) and self.domain is not None:
+                # one condition holds on every face, and the domain knows the axes
+                self._set(name, cls.for_box(value, self.domain.ndim))
+            else:
+                self._set(name, cls.from_value(value))
         if self.domain is None:
             raise ValueError("a case needs a domain")
         species = self.species
@@ -1195,6 +1200,9 @@ class Case(Params):
             properties["domain"] = {
                 "anyOf": [Domain.json_schema(), UniformGrid.json_schema()]
             }
+        for name, group in cls.group_classes.items():
+            if issubclass(group, AxisConditions):
+                properties[name] = group.box_schema()
         properties["species"] = {"type": "array", "items": Species.json_schema()}
         properties["backgrounds"] = {
             "type": "array",

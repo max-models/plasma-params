@@ -11,7 +11,14 @@ from plasma_params.boundary.field import (
     Neumann,
     Periodic,
 )
-from plasma_params.boundary.particle import ParticleBC, ParticleBCs
+from plasma_params.boundary.particle import (
+    Kill,
+    ParticleBC,
+    ParticleBCs,
+    ParticleCondition,
+    Reflect,
+    Reinject,
+)
 from plasma_params.boundary.values import (
     BoundaryValue,
     FaceProfile,
@@ -41,14 +48,18 @@ __all__ = [
     "FieldBCs",
     "FieldBoundaryCondition",
     "FieldCondition",
+    "Kill",
     "MultiFrequency",
     "Neumann",
     "ParticleBC",
     "ParticleBCs",
+    "ParticleCondition",
     "Periodic",
     "Pulse",
     "RF",
     "Ramp",
+    "Reflect",
+    "Reinject",
     "SpaceFunction",
     "WAVEFORM_KINDS",
     "Waveform",

@@ -6,6 +6,7 @@ import dataclasses
 from dataclasses import dataclass
 from typing import Any
 
+from plasma_params._types import ConfigDict
 from plasma_params.base import Params
 from plasma_params.boundary.values import AXES, SIDES
 
@@ -181,6 +182,44 @@ class AxisConditions(Params):
         """
         upper = lower if upper is None else upper
         return cls(*[(lower, upper)] * ndim)
+
+    @classmethod
+    def for_box(cls, value: Any, ndim: int) -> Any:
+        """Return the conditions of a box with `ndim` axes, from whatever a user gives.
+
+        Parameters
+        ----------
+        value : AxisConditions, condition, str, dict or None
+            One condition, or its name, holds on every face. Conditions per axis and the
+            mapping of a file are read as they are, ``None`` stays ``None``.
+        ndim : int
+            The number of axes of the box.
+
+        Returns
+        -------
+        AxisConditions or None
+            The conditions, of the class it is called on.
+
+        Raises
+        ------
+        TypeError
+            If `value` is a pair, which does not say its axis, or no condition.
+        ValueError
+            If the condition is unknown or cannot be on every face.
+        """
+        if value is None or isinstance(value, (cls, dict)):
+            return cls.from_value(value)
+        if isinstance(value, (tuple, list, AxisConditions)):
+            raise TypeError(
+                f"give one condition for every face or {cls.__name__}(x=(lower, upper), ...), "
+                f"got {value!r}"
+            )
+        return cls(*[value] * ndim)
+
+    @classmethod
+    def box_schema(cls) -> ConfigDict:
+        """Return the schema of a case: that per axis, or one name for every face."""
+        return cls.json_schema()
 
     def __repr__(self) -> str:
         """Return the conditions per axis."""
