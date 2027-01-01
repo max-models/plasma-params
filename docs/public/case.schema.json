@@ -10015,7 +10015,6 @@
     }
   },
   "required": [
-    "schema_version",
     "domain"
   ],
   "additionalProperties": false

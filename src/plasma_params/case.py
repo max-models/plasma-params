@@ -1210,7 +1210,7 @@ class Case(Params):
             "title": "Case",
             "description": "The parameter groups of a run.",
             "properties": properties,
-            "required": ["schema_version", "domain"],
+            "required": ["domain"],
             "additionalProperties": False,
         }
 
@@ -1253,7 +1253,7 @@ class Case(Params):
         Parameters
         ----------
         params : dict
-            The file form, with its ``schema_version``.
+            The file form. Without a ``schema_version`` it is the latest version.
 
         Returns
         -------
@@ -1263,7 +1263,7 @@ class Case(Params):
         Raises
         ------
         ValueError
-            If ``schema_version`` is missing or unknown (the message names the version
+            If ``schema_version`` is unknown (the message names the version
             found and the expected one), a key is unknown, or the case is inconsistent.
         TypeError
             If `params` is not a mapping or a group has the wrong type.
@@ -1271,12 +1271,7 @@ class Case(Params):
         if not isinstance(params, Mapping):
             raise TypeError(f"Case needs a mapping, got {params!r}")
         data = dict(params)
-        missing = object()
-        found = data.pop("schema_version", missing)
-        if found is missing:
-            raise ValueError(
-                f"missing schema_version: found missing, expected {SCHEMA_VERSION!r}"
-            )
+        found = data.pop("schema_version", SCHEMA_VERSION)
         if isinstance(found, bool) or found != SCHEMA_VERSION:
             raise ValueError(
                 f"unknown schema_version: found {found!r}, expected {SCHEMA_VERSION!r}"
