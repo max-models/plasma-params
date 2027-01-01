@@ -129,7 +129,11 @@ class Params:
         ValueError
             If `params` has an unknown key or a value the group refuses.
         """
-        names = {entry.name for entry in dataclasses.fields(cls)}  # type: ignore[arg-type]
+        names = {
+            entry.name
+            for entry in dataclasses.fields(cls)  # type: ignore[arg-type]
+            if entry.init and not entry.name.startswith("_")
+        }
         unknown = sorted(set(params) - names)
         if unknown:
             raise ValueError(

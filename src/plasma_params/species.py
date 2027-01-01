@@ -328,7 +328,4 @@ class Species(Params):
         ValueError
             If a key is unknown or a value is refused.
         """
-        params = dict(params)
-        if "_derived" in params:
-            raise ValueError("unknown parameter(s) ['_derived']")
         return super().from_dict(params)

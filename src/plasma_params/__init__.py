@@ -64,7 +64,7 @@ if TYPE_CHECKING:
         Waveform,
     )
     from plasma_params.capabilities import Capabilities, UnsupportedError
-    from plasma_params.case import Case, read_case_file
+    from plasma_params.case import Case, in_file, read_case_file
     from plasma_params.collisions import Collision, CrossSectionTable
     from plasma_params.distributions import (
         Beam,
@@ -133,6 +133,7 @@ _MODULES = {
     "Beam": "distributions",
     "Capabilities": "capabilities",
     "Case": "case",
+    "in_file": "case",
     "read_case_file": "case",
     "CaseObject": "objects",
     "CaseSummary": "summary",
@@ -237,6 +238,7 @@ __all__ = [
     "Waveform",
     "particle",
     "validate",
+    "in_file",
     "read_case_file",
 ]
 
