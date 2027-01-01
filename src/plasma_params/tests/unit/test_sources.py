@@ -189,6 +189,10 @@ REFUSED = {
         {**SURFACE, "loading": {"jitter": 0.01}},
         r"\['jitter'\].*initial state",
     ),
+    "a region in the loading": (
+        {**VOLUME, "loading": {"region": {"lower_bound": 0.0, "upper_bound": 0.01}}},
+        r"\['region'\].*initial state",
+    ),
     "two temperatures": (
         {**SURFACE, "loading": {"temperatures": "1 eV"}, "temperature": "1 eV"},
         "temperature of its own",

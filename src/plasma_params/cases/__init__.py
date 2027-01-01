@@ -12,7 +12,7 @@ result in the leading comments of a file:
 * ``landau_damping``: Landau damping of a Langmuir wave at ``k lambda_D = 0.5`` (1D).
 * ``ion_acoustic_wave``: a current-driven ion-acoustic instability (1D, reduced ion mass).
 * ``buneman``: the cold Buneman instability of drifting electrons over protons (1D).
-* ``diocotron``: a non-neutral electron layer in a magnetic field (2D, guiding centres).
+* ``diocotron``: a non-neutral electron layer in a magnetic field (2D).
 * ``collisionless_sheath``: a hydrogen sheath at grounded absorbing walls (1D).
 * ``turner_ccp``: the Turner et al. (2013) helium capacitive-discharge benchmark, case 1
   (1D with an RF-driven electrode).

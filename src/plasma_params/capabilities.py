@@ -184,6 +184,8 @@ class Capabilities:
         Temperature perturbations of the loading.
     jitter : bool, optional
         Random displacements of the loaded positions.
+    loading_region : bool, optional
+        A species that is placed in a part of the domain.
     custom_species : bool, optional
         A species without a particle.
     equations : tuple of str, optional
@@ -216,6 +218,7 @@ class Capabilities:
     perturbations: bool = True
     temperature_perturbations: bool = True
     jitter: bool = True
+    loading_region: bool = True
     custom_species: bool = True
     equations: tuple[str, ...] = ("electrostatic",)
 
@@ -372,6 +375,8 @@ class Capabilities:
                 problems.append(f"{who}: temperature perturbations")
             if loading.jitter and not self.jitter:
                 problems.append(f"{who}: jitter")
+            if loading.region is not None and not self.loading_region:
+                problems.append(f"{who}: a loading region")
         return problems
 
     def check(self, case: Case) -> None:

@@ -7,6 +7,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `InitialLoading(region=LoadingRegion(...))`: the box in which the markers of a species are placed, such as a layer. The density of the species is that in the box. `Case` refuses a region that leaves the domain, a source refuses one in its loading, and a code without it sets `Capabilities(loading_region=False)`.
+- The case `diocotron` has its magnetic field, its layer and a density ripple of 1 %, which were in its comments only, and the time step of full orbits.
 - `Case.summary` shows the cell, the time step and the simulated time in Debye lengths and plasma periods, with the largest cell and step that no criterion refuses (`CaseSummary.largest_dx`, `largest_dt`), and for each species the way in one step, the markers per cell and the least ones that pass. `summary.summarize_species` makes it for a code that has the species without a `Case`. A value that fails is printed with enough digits to differ from its limit, and the messages of criteria that hold say `<=`, where they said `>`.
 - The criterion `debye_markers` also holds for a species with a `weight` and a density, whose markers per cell follow (`scales.markers_per_cell`). It was skipped without `particles_per_cell`.
 - One boundary condition for every face of a case: `Case(..., field_bcs=Periodic(), particle_bcs=Periodic())`, in a file `particle_bcs: periodic`. The number of axes comes from the domain. `FieldBCs.for_box(value, ndim)` and `ParticleBCs.for_box(value, ndim)` do the same for a code.

@@ -47,6 +47,7 @@ _INITIAL_ONLY = (
     "perturbations",
     "temperature_perturbations",
     "jitter",
+    "region",
 )
 
 
@@ -314,6 +315,7 @@ class Source(Params):
             perturbations={"type": "array", "maxItems": 0},
             temperature_perturbations={"type": "array", "maxItems": 0},
             jitter={"const": 0},
+            region={"type": "null"},
         )
 
         def nonnegative(unit: str) -> dict[str, Any]:

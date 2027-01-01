@@ -651,6 +651,8 @@ def _map_loading(
         )
     if isinstance(out.get("distribution"), dict):
         out["distribution"] = _map_distribution(out["distribution"], norm, to_si)
+    if isinstance(out.get("region"), dict):
+        out["region"] = _map_domain(out["region"], norm, to_si)
     return out
 
 
