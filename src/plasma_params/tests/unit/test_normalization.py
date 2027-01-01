@@ -15,6 +15,7 @@ from plasma_params import (
     FaceProfile,
     FieldBCs,
     InitialLoading,
+    Kill,
     LossCone,
     MultiFrequency,
     Neumann,
@@ -322,7 +323,7 @@ def test_fields_frequencies_and_waveforms_convert_consistently():
                 Neumann(Pulse(amplitude=2000.0, t_start=2e-9, t_end=6e-9)),
             )
         ),
-        particle_bcs=ParticleBCs.absorbing(1),
+        particle_bcs=ParticleBCs(x=Kill()),
     )
     normalized_case = dataclasses.replace(case, normalization=norm)
     data = normalized_case.to_dict()
@@ -368,7 +369,7 @@ def test_scalar_face_values_and_ramp_and_dc_convert():
                 Dirichlet(Ramp(start=1.0, end=3.0, t_start=0.0, t_end=2e-8)),
             )
         ),
-        particle_bcs=ParticleBCs.absorbing(1),
+        particle_bcs=ParticleBCs(x=Kill()),
     )
     data = dataclasses.replace(case, normalization=norm).to_dict()
     assert data["field_bcs"]["x"]["min"] == pytest.approx(
@@ -449,7 +450,7 @@ def test_the_other_distributions_round_trip_in_normalized_units():
             domain=Domain(ndim=1, upper_bound="1 cm"),
             timing=Timing(dt="1 ns", num_steps=10),
             species=[species],
-            particle_bcs=ParticleBCs.absorbing(1),
+            particle_bcs=ParticleBCs(x=Kill()),
         )
         data = dataclasses.replace(case, normalization=norm).to_dict()
         assert validation_errors(data, Case) == []
@@ -555,7 +556,7 @@ def test_face_profiles_convert_in_normalized_units():
         domain=Domain(ndim=1, upper_bound="1 cm"),
         timing=Timing(dt="1 ns", num_steps=10),
         field_bcs=FieldBCs(x=(Dirichlet(dirichlet), Neumann(neumann))),
-        particle_bcs=ParticleBCs.absorbing(1),
+        particle_bcs=ParticleBCs(x=Kill()),
     )
     data = dataclasses.replace(case, normalization=norm).to_dict()
     assert validation_errors(data, Case) == []

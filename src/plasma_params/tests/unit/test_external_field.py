@@ -287,7 +287,10 @@ def test_a_static_expression_uses_the_largest_magnitude_on_the_nodes():
 
 def test_a_periodic_axis_leaves_out_its_upper_bound():
     grid = UniformGrid(ndim=1, upper_bound=1.0, num_gridpoints=4)
-    bcs = {"field_bcs": FieldBCs(x=Periodic()), "particle_bcs": ParticleBCs.periodic(1)}
+    bcs = {
+        "field_bcs": FieldBCs(x=Periodic()),
+        "particle_bcs": ParticleBCs(x=Periodic()),
+    }
     assert _case({"z": "x"}, domain=grid).max_magnetic_field() == 1.0
     assert _case({"z": "x"}, domain=grid, **bcs).max_magnetic_field() == 0.75
     (nodes,) = grid.node_positions(FieldBCs(x=Periodic()))

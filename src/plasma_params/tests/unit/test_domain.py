@@ -96,7 +96,9 @@ def test_a_uniform_grid_spaces_its_nodes_by_the_periodic_axes():
 def test_a_scalar_node_count_applies_to_every_axis():
     grid = UniformGrid(ndim=3, lower_bound=-1.0, num_gridpoints=5)
     assert grid.num_gridpoints == (5, 5, 5)
-    assert grid.node_spacing(FieldBCs.periodic(3)) == pytest.approx((0.4, 0.4, 0.4))
+    assert grid.node_spacing(
+        FieldBCs(x=Periodic(), y=Periodic(), z=Periodic())
+    ) == pytest.approx((0.4, 0.4, 0.4))
 
 
 @pytest.mark.parametrize(
@@ -117,7 +119,7 @@ def test_a_uniform_grid_refuses_degenerate_or_mismatched_counts(counts, match):
 def test_periodic_flags_must_match_the_axes():
     grid = UniformGrid(ndim=2)
     with pytest.raises(ValueError, match="2 axes, the periodic flags 1"):
-        grid.node_spacing(FieldBCs.periodic(1))
+        grid.node_spacing(FieldBCs(x=Periodic()))
     with pytest.raises(ValueError, match="2 axes, the periodic flags 3"):
         grid.num_cells([True, True, False])
 
@@ -125,4 +127,4 @@ def test_periodic_flags_must_match_the_axes():
 def test_field_conditions_name_their_periodic_axes():
     walls = FieldBCs(x=(Dirichlet(0.0), Dirichlet("1 kV")), y=Periodic(), z=Periodic())
     assert walls.periodic_axes == (False, True, True)
-    assert FieldBCs.grounded(2).periodic_axes == (False, False)
+    assert FieldBCs(x=Dirichlet(0.0), y=Dirichlet(0.0)).periodic_axes == (False, False)

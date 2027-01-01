@@ -17,6 +17,7 @@ from plasma_params import (
     Domain,
     FieldBCs,
     InitialLoading,
+    Kill,
     LoadingRegion,
     ParticleBC,
     ParticleBCs,
@@ -103,7 +104,7 @@ def test_groups_from_mappings():
             r"field_bcs are along \['x'\], the domain has \['x', 'y'\]",
         ),
         (
-            {"particle_bcs": ParticleBCs.absorbing(3)},
+            {"particle_bcs": ParticleBCs(x=Kill(), y=Kill(), z=Kill())},
             r"particle_bcs are along \['x', 'y', 'z'\]",
         ),
         (
@@ -112,7 +113,7 @@ def test_groups_from_mappings():
         ),
         (
             {
-                "field_bcs": FieldBCs.grounded(2),
+                "field_bcs": FieldBCs(x=Dirichlet(0.0), y=Dirichlet(0.0)),
                 "particle_bcs": ParticleBCs(x="kill", y="periodic"),
             },
             "axis y: the field is not periodic, the particles are periodic",
@@ -182,7 +183,9 @@ def test_the_particle_boundaries_of_a_species():
 
 def test_a_half_periodic_particle_axis_is_allowed():
     bcs = ParticleBCs(x="kill", y=(ParticleBC.REFLECT, ParticleBC.PERIODIC))
-    case = _case(field_bcs=FieldBCs.grounded(2), particle_bcs=bcs)
+    case = _case(
+        field_bcs=FieldBCs(x=Dirichlet(0.0), y=Dirichlet(0.0)), particle_bcs=bcs
+    )
     assert case.particle_bcs == bcs
 
 
@@ -437,8 +440,8 @@ def test_a_cylindrical_resolution_check_validates_the_dx_length():
             upper_bound=["1 cm", "1 cm"],
             coordinates="cylindrical",
         ),
-        field_bcs=FieldBCs.grounded(2),
-        particle_bcs=ParticleBCs.absorbing(2),
+        field_bcs=FieldBCs(x=Dirichlet(0.0), y=Dirichlet(0.0)),
+        particle_bcs=ParticleBCs(x=Kill(), y=Kill()),
     )
     with pytest.raises(ValueError, match="dx needs 1 or 2 values"):
         case.check_resolution(dx=[1e-3] * 3, dt=1e-12, radial_axis=1)
@@ -449,8 +452,8 @@ def test_a_resolution_check_of_a_cylinder_with_an_angle_is_refused():
     with pytest.raises(ValueError, match="full turn.*got 3 axes"):
         _case(
             domain=domain,
-            field_bcs=FieldBCs.grounded(3),
-            particle_bcs=ParticleBCs.absorbing(3),
+            field_bcs=FieldBCs(x=Dirichlet(0.0), y=Dirichlet(0.0), z=Dirichlet(0.0)),
+            particle_bcs=ParticleBCs(x=Kill(), y=Kill(), z=Kill()),
         ).check_resolution(dx=1e-3, dt=1e-12, radial_axis=1)
 
 

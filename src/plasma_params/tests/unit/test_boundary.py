@@ -12,6 +12,7 @@ from plasma_params import (
     Dirichlet,
     FaceProfile,
     FieldBCs,
+    Kill,
     Neumann,
     ParticleBC,
     ParticleBCs,
@@ -213,13 +214,13 @@ def test_a_periodic_face_needs_a_periodic_partner_and_has_no_value():
 
 
 def test_helpers_lookups_and_with_face():
-    bcs = FieldBCs.grounded(2)
+    bcs = FieldBCs(x=Dirichlet(0.0), y=Dirichlet(0.0))
     assert bcs.get_bc("y", "min").evaluate(x=0.0) == 0.0
     driven = bcs.with_face("y", "max", Dirichlet(5.0))
     assert driven.get_bc("y", "max").value == 5.0
     assert bcs.get_bc("y", "max").value == 0.0
     assert "x=" in repr(driven) and "Dirichlet(5.0)" in repr(driven)
-    periodic = FieldBCs.periodic(1)
+    periodic = FieldBCs(x=Periodic())
     with pytest.raises(ValueError, match="no boundary conditions along"):
         periodic.get_bc("y", "min")
     with pytest.raises(ValueError, match="no boundary conditions along"):
@@ -309,10 +310,7 @@ def test_particle_conditions():
     # simgeometry reads the name as ``bc_type``
     assert bcs.get_bc("y", "max").bc_type == "periodic"
     assert_roundtrip(bcs)
-    assert ParticleBCs.from_dict({"x": "kill"}) == ParticleBCs.absorbing(1)
-    assert ParticleBCs.absorbing(2).get_bc("y", "max") is ParticleBC.KILL
-    assert ParticleBCs.periodic(3).ndim == 3
-    assert ParticleBCs.uniform(2) == ParticleBCs.absorbing(2)
+    assert ParticleBCs.from_dict({"x": "kill"}) == ParticleBCs(x=Kill())
     with pytest.raises(ValueError, match="unknown particle boundary"):
         ParticleBCs(x="bounce")
     # a marker may wrap at one face and be mirrored at the other

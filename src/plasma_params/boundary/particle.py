@@ -212,60 +212,6 @@ class ParticleBCs(AxisConditions):
             )
         return ParticleBCs(**axes)
 
-    @classmethod
-    def uniform(
-        cls, ndim: int, lower: Any = ParticleBC.KILL, upper: Any = None
-    ) -> ParticleBCs:
-        """Return ``lower`` on every lower face and ``upper`` (default: ``lower``).
-
-        Parameters
-        ----------
-        ndim : int
-            The number of axes.
-        lower : ParticleBC or str, optional
-            The condition of every lower face; default ``kill``.
-        upper : ParticleBC or str, optional
-            The condition of every upper face; by default `lower`.
-
-        Returns
-        -------
-        ParticleBCs
-            The conditions.
-        """
-        return super().uniform(ndim, lower, upper)
-
-    @classmethod
-    def absorbing(cls, ndim: int) -> ParticleBCs:
-        """Return walls that remove the markers reaching them, on every face.
-
-        Parameters
-        ----------
-        ndim : int
-            The number of axes.
-
-        Returns
-        -------
-        ParticleBCs
-            The conditions.
-        """
-        return cls.uniform(ndim, ParticleBC.KILL)
-
-    @classmethod
-    def periodic(cls, ndim: int) -> ParticleBCs:
-        """Return periodic conditions on every axis.
-
-        Parameters
-        ----------
-        ndim : int
-            The number of axes.
-
-        Returns
-        -------
-        ParticleBCs
-            The conditions.
-        """
-        return cls.uniform(ndim, ParticleBC.PERIODIC)
-
     def to_dict(self) -> ConfigDict:
         """Return ``{x: {min: kill, max: reflect}, ...}``, without the unset faces.
 

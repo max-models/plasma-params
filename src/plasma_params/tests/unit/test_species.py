@@ -2,7 +2,7 @@
 
 import pytest
 
-from plasma_params import InitialLoading, ParticleBCs, Species
+from plasma_params import InitialLoading, Kill, ParticleBCs, Species
 from plasma_params.constants import ELEMENTARY_CHARGE
 from plasma_params.testing import assert_roundtrip
 
@@ -124,7 +124,7 @@ def test_a_species_has_its_own_particle_bcs():
     assert electrons.particle_bcs == ParticleBCs(x=(None, "reflect"))
     assert electrons.to_dict()["particle_bcs"] == {"x": {"max": "reflect"}}
     assert_roundtrip(electrons)
-    run = ParticleBCs.absorbing(1)
+    run = ParticleBCs(x=Kill())
     assert electrons.particle_bcs.over(run) == ParticleBCs(x=("kill", "reflect"))
     with pytest.raises(TypeError, match="particle_bcs is a ParticleBCs"):
         Species("e-", particle_bcs=["kill"])
