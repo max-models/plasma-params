@@ -20,7 +20,7 @@ from plasma_params import (
 )
 from plasma_params.capabilities import capabilities_for, named_capabilities
 from plasma_params.scales import ResolutionResult, gyroradius, total_debye_length
-from plasma_params.summary import CaseSummary, ScaleRow
+from plasma_params.summary import CaseSummary, ScaleRow, summarize_species
 
 
 def _case(**kwargs):
@@ -315,3 +315,147 @@ def test_the_summary_leaves_the_case_unchanged():
     before = case.to_dict()
     case.summary(dx=1e-4, magnetic_field=0.05)
     assert case.to_dict() == before
+
+
+def _box(**kwargs):
+    """A periodic box whose cells and time step break several criteria."""
+    plasma = {"number_density": "1e14 m^-3", "particles_per_cell": 20}
+    params = {
+        "domain": UniformGrid(ndim=2, upper_bound=["1 cm", "2 cm"], num_gridpoints=8),
+        "timing": Timing(dt="1 ns", num_steps=100),
+        "species": [
+            Species("e-", temperature="3 eV", **plasma),
+            Species("H+", temperature="1 eV", **plasma),
+        ],
+        "field_bcs": Periodic(),
+        "particle_bcs": Periodic(),
+    }
+    return Case(**(params | kwargs))
+
+
+def test_the_settings_are_shown_in_plasma_scales():
+    case = _box()
+    summary = case.summary()
+    electrons, _ = summary.scales
+    assert summary.dx == pytest.approx((1.25e-3, 2.5e-3))
+    assert (summary.dt, summary.duration) == pytest.approx((1e-9, 1e-7))
+    assert electrons.thermal_step == pytest.approx(electrons.thermal_speed * 1e-9)
+    assert electrons.markers_per_cell == 20
+    rows = {row[0]: row[1:] for row in summary._setting_rows()}
+    debye = 2.5e-3 / summary.total_debye_length
+    phase = electrons.plasma_frequency * 1e-9
+    assert rows["cell"][:2] == ["0.00125 x 0.0025 m", f"{debye:.4g} Debye lengths"]
+    assert rows["time step"][1] == f"{phase:.4g} / omega_p (e-)"
+    periods = 100 * phase / (2 * math.pi)
+    assert rows["simulated time"][1] == f"{periods:.4g} plasma periods (e-)"
+    for page in (summary.text, summary.html):
+        assert "Settings" in page and "Debye lengths" in page
+
+
+@pytest.mark.parametrize("magnetic_field", [None, 0.02])
+def test_the_largest_cell_and_step_pass_and_larger_ones_fail(magnetic_field):
+    case = _box()
+    summary = case.summary(magnetic_field=magnetic_field)
+    assert summary.failed
+
+    def failures(factor, **changed):
+        report = case.resolution_report(
+            **{"dx": summary.dx, "dt": summary.dt, "magnetic_field": magnetic_field}
+            | {name: value * factor for name, value in changed.items()}
+        )
+        return {row.criterion for row in report if row.status == "failure"}
+
+    of_cell = {"debye_length", "gyroradius"}
+    of_step = {"plasma_frequency", "cyclotron_frequency", "particle_cfl"}
+    assert not failures(1 - 1e-9, dx=summary.largest_dx) & of_cell
+    assert failures(1 + 1e-9, dx=summary.largest_dx) & of_cell
+    assert not failures(1 - 1e-9, dt=summary.largest_dt) & of_step
+    assert failures(1 + 1e-9, dt=summary.largest_dt) & of_step
+    # the printed bounds are rounded to the side that passes
+    rows = {row[0]: row[3] for row in summary._setting_rows()}
+    assert 0.998 < float(rows["cell"].split()[0]) / summary.largest_dx <= 1
+    assert 0.998 < float(rows["time step"].split()[0]) / summary.largest_dt <= 1
+
+
+def test_the_least_markers_per_cell_pass():
+    row = _box().summary().scales[0]
+    least = row.least_markers_per_cell
+    assert isinstance(least, int) and least > 20
+    plasma = {"number_density": "1e14 m^-3"}
+    for markers, status in ((least, "warning"), (least - 1, "failure")):
+        case = _box(
+            species=[
+                Species("e-", temperature="3 eV", particles_per_cell=markers, **plasma),
+                Species("H+", temperature="1 eV", **plasma),
+            ]
+        )
+        found = {m.criterion: m.status for m in case.resolution_report()}
+        assert found["debye_markers"] == status
+
+
+def test_a_failure_never_reads_as_its_limit():
+    case = _box()
+    bound = case.summary().largest_dx
+    summary = case.summary(dx=bound * (1 + 1e-7))
+    debye = summary.margins[0]
+    assert (debye.criterion, debye.status) == ("debye_length", "failure")
+    row = next(line for line in summary.text.splitlines() if "debye_length" in line)
+    assert row.split()[2:] == ["1.0000001", "1", "failure"]
+    assert "debye_length 1.0000001 > 1 (failure)" in debye.message
+
+
+def test_species_without_criteria_have_a_summary():
+    species = [Species("e-", number_density="1e14 m^-3", temperature="3 eV")]
+    summary = summarize_species(species)
+    assert summary.margins == () and not summary.failed
+    assert summary.largest_dx is None and summary.largest_dt is None
+    assert "Settings" not in summary.text and "(none)" in summary.text
+    summary = summarize_species(species, dx=(1e-3,), dt=1e-9, duration=1e-7)
+    assert [row[3] for row in summary._setting_rows()] == ["-", "-", "-"]
+    assert "(none)" in summarize_species([], dx=(1e-3,), dt=1e-9).text
+
+
+def test_a_weight_gives_the_markers_per_cell():
+    cell = 1.25e-3 * 2.5e-3
+    weight = 1e14 * cell / 20
+    plasma = {"number_density": "1e14 m^-3", "weight": weight}
+    case = _box(species=[Species("e-", temperature="3 eV", **plasma)])
+    counted = _box(
+        species=[
+            Species(
+                "e-",
+                temperature="3 eV",
+                number_density="1e14 m^-3",
+                particles_per_cell=20,
+            )
+        ]
+    )
+    row, other = case.summary().scales[0], counted.summary().scales[0]
+    assert row.markers_per_cell == pytest.approx(20)
+    assert row.least_markers_per_cell == other.least_markers_per_cell
+    values = [
+        {m.criterion: m.value for m in each.resolution_report()}
+        for each in (case, counted)
+    ]
+    assert values[0] == pytest.approx(values[1])
+    # without a density or a weight there is no count
+    for species in (Species("e-", weight=1.0), Species("e-", number_density=1e14)):
+        report = _box(species=[species]).resolution_report()
+        assert "debye_markers" not in {m.criterion for m in report}
+
+
+def test_a_cylindrical_cell_has_no_single_count_of_a_weight():
+    species = [
+        Species("e-", number_density="1e14 m^-3", temperature="3 eV", weight=1e5)
+    ]
+    case = _box(
+        domain=Domain(ndim=2, upper_bound="1 cm", coordinates="cylindrical"),
+        species=species,
+        field_bcs=FieldBCs(x=(Axis(), Dirichlet(0.0)), y=Periodic()),
+        particle_bcs=ParticleBCs(x=("axis", "kill"), y="periodic"),
+    )
+    summary = case.summary(dx=1e-3)
+    row = summary.scales[0]
+    assert math.isnan(row.markers_per_cell) and row.least_markers_per_cell is None
+    # the criterion is there: it takes the outermost cell
+    assert "debye_markers" in {m.criterion for m in summary.margins}

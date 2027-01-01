@@ -568,9 +568,40 @@ def total_debye_length(species: Iterable[Species]) -> float | None:
 _LOWER_LIMITS = frozenset({"debye_markers"})
 
 
-def _relation(criterion: str) -> str:
-    """Return ``"<"`` for a lower-limit criterion and ``">"`` otherwise."""
-    return "<" if criterion in _LOWER_LIMITS else ">"
+def _relation(criterion: str, value: float, limit: float) -> str:
+    """Return how ``value`` stands to ``limit``, as the criterion asks for it."""
+    if criterion in _LOWER_LIMITS:
+        return "<" if value < limit else ">="
+    return ">" if value > limit else "<="
+
+
+def value_and_limit(value: float, limit: float, digits: int = 3) -> tuple[str, str]:
+    """Return both numbers as text, with enough digits to tell them apart.
+
+    Parameters
+    ----------
+    value : float
+        The value of a criterion.
+    limit : float
+        Its limit.
+    digits : int, optional
+        The significant digits; more are used where the two would read the same.
+
+    Returns
+    -------
+    tuple of str
+        The value and the limit. They are the same text only if they are equal.
+
+    Examples
+    --------
+    >>> value_and_limit(0.31234, 1.0), value_and_limit(1.00004, 1.0)
+    (('0.312', '1'), ('1.00004', '1'))
+    """
+    texts = f"{value:.{digits}g}", f"{limit:.{digits}g}"
+    while texts[0] == texts[1] and value != limit and digits < 17:
+        digits += 1
+        texts = f"{value:.{digits}g}", f"{limit:.{digits}g}"
+    return texts
 
 
 @dataclass(frozen=True)
@@ -602,8 +633,9 @@ class ResolutionIssue:
     def message(self) -> str:
         """Return the issue as a sentence."""
         who = f"species {self.species!r}: " if self.species else ""
-        relation = _relation(self.criterion)
-        return f"{who}{self.criterion} {self.value:.3g} {relation} {self.limit:.3g}"
+        relation = _relation(self.criterion, self.value, self.limit)
+        value, limit = value_and_limit(self.value, self.limit)
+        return f"{who}{self.criterion} {value} {relation} {limit}"
 
 
 @dataclass(frozen=True)
@@ -637,11 +669,9 @@ class ResolutionResult:
         who = f"species {self.species!r}: " if self.species else ""
         if math.isnan(self.value):
             return f"{who}{self.criterion} is not known ({self.status})"
-        relation = _relation(self.criterion)
-        return (
-            f"{who}{self.criterion} {self.value:.3g} {relation} "
-            f"{self.limit:.3g} ({self.status})"
-        )
+        relation = _relation(self.criterion, self.value, self.limit)
+        value, limit = value_and_limit(self.value, self.limit)
+        return f"{who}{self.criterion} {value} {relation} {limit} ({self.status})"
 
 
 def _spacings(dx: float | Sequence[float], ndim: int) -> tuple[float, ...]:
@@ -717,6 +747,28 @@ def cell_volume(
         )
     others = math.prod(d for i, d in enumerate(values) if i != index)
     return math.pi * (r_hi**2 - r_lo**2) * others
+
+
+def markers_per_cell(species: Species, volume: float) -> float | None:
+    """Return the markers of ``species`` in a cell at its ``number_density``.
+
+    Parameters
+    ----------
+    species : Species
+        The species, with ``particles_per_cell`` or with the ``weight`` of a marker.
+    volume : float
+        The volume of the cell [m^ndim], such as that of `cell_volume`.
+
+    Returns
+    -------
+    float or None
+        The number of markers; ``None`` for a species that sets neither.
+    """
+    if species.particles_per_cell is not None:
+        return float(species.particles_per_cell)
+    if species.weight is None:
+        return None
+    return species.number_density * volume / species.weight
 
 
 def _fastest_speed(species: Species, nvel: int) -> float:
@@ -820,7 +872,7 @@ def resolution_report(
     * for an electromagnetic code, the Courant condition ``c dt sqrt(sum 1/dx^2) <=
       light_cfl_limit``;
     * at least ``debye_markers_limit`` markers per Debye length^ndim, for a species with
-      ``particles_per_cell``.
+      ``particles_per_cell``, or with a ``weight`` and a density.
 
     A criterion has the status ``"pass"`` while its value is at most ``warning_fraction *
     limit`` for an upper limit, or at least ``limit / warning_fraction`` for the lower limit
@@ -864,6 +916,7 @@ def resolution_report(
             status = "pass"
         results.append(ResolutionResult(criterion, name, value, limit, status))
 
+    cell = cell_volume(spacings, radial_axis=radial_axis, radial_bounds=radial_bounds)
     debye = total_debye_length(species)
     if debye is not None:
         check("debye_length", "", max(spacings) / debye, debye_length_limit)
@@ -899,16 +952,12 @@ def resolution_report(
             check(
                 "particle_cfl", s.name, speed * dt / min(spacings), particle_cfl_limit
             )
-        if debye is not None and s.particles_per_cell is not None:
-            cell = cell_volume(
-                spacings,
-                radial_axis=radial_axis,
-                radial_bounds=radial_bounds,
-            )
+        markers = markers_per_cell(s, cell)
+        if debye is not None and markers:
             check(
                 "debye_markers",
                 s.name,
-                s.particles_per_cell * debye**ndim / cell,
+                markers * debye**ndim / cell,
                 debye_markers_limit,
             )
     if electromagnetic:
