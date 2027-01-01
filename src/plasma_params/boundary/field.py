@@ -323,6 +323,14 @@ def _side_from_dict(axis: str, side: str, axis_type: str, item: ConfigValue) -> 
     return _SIDE_TYPES[side_type](item)
 
 
+#: the conditions without a value, which their name says completely
+_BY_NAME: dict[str, type[Params]] = {
+    "periodic": Periodic,
+    "absorbing": Absorbing,
+    "axis": Axis,
+}
+
+
 @dataclass(frozen=True, repr=False)
 class FieldBCs(AxisConditions):
     """The field condition on each face, per axis one condition or a (lower, upper) pair.
@@ -335,7 +343,8 @@ class FieldBCs(AxisConditions):
     ----------
     x : condition or pair
         The condition along x: a `Dirichlet`, `Neumann`, `Periodic`, `Axis` or `Absorbing`
-        for both faces, or a ``(lower, upper)`` pair of them.
+        for both faces, or a ``(lower, upper)`` pair of them. Those without a value may be
+        given by name, ``"periodic"``.
     y : condition or pair, optional
         The condition along y.
     z : condition or pair, optional
@@ -343,6 +352,13 @@ class FieldBCs(AxisConditions):
     """
 
     def _condition(self, axis: str, condition: Any) -> Any:
+        if isinstance(condition, str):
+            if condition not in _BY_NAME:
+                raise ValueError(
+                    f"unknown field boundary at {axis}: {condition!r}; by name one of "
+                    f"{list(_BY_NAME)}, or a Dirichlet or Neumann with its value"
+                )
+            return _BY_NAME[condition]()
         known = (FieldBoundaryCondition, Periodic, Axis, Absorbing)
         if not isinstance(condition, known):
             raise TypeError(
@@ -550,6 +566,11 @@ class FieldBCs(AxisConditions):
             "properties": {name: axis for name in AXES},
             "additionalProperties": False,
         }
+
+    @classmethod
+    def box_schema(cls) -> ConfigDict:
+        """Return the schema of a case: per axis, or one name for every face."""
+        return {"anyOf": [{"enum": ["periodic", "absorbing"]}, cls.json_schema()]}
 
     @classmethod
     def from_dict(cls, params: ConfigDict) -> FieldBCs:

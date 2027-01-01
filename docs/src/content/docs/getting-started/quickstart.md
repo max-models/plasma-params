@@ -23,13 +23,17 @@ refused.
 ## Boundary conditions
 
 ```python
-from plasma_params import Dirichlet, FieldBCs, ParticleBCs, Periodic
+from plasma_params import Dirichlet, FieldBCs, Kill, ParticleBCs
 
 field = FieldBCs(
     x=(Dirichlet(5 * u.kV), Dirichlet(0.0)),
 )
-particles = ParticleBCs.absorbing(ndim=1)
+particles = ParticleBCs(x=Kill())
 ```
+
+The markers have `Kill`, `Reflect` and `Reinject`, and share `Periodic` and `Axis` with the field. In
+a `Case` one condition holds on every face, whatever the number of axes:
+`Case(..., field_bcs=Periodic(), particle_bcs=Periodic())`.
 
 ## Domain, time and species
 

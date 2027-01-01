@@ -7,6 +7,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- One boundary condition for every face of a case: `Case(..., field_bcs=Periodic(), particle_bcs=Periodic())`, in a file `particle_bcs: periodic`. The number of axes comes from the domain. `FieldBCs.for_box(value, ndim)` and `ParticleBCs.for_box(value, ndim)` do the same for a code.
+- `Kill`, `Reflect` and `Reinject`: the conditions of the markers as classes, next to `Periodic` and `Axis`, which hold for the field and the markers. `ParticleBCs(x=(Kill(), Reflect()))`; the names, `"kill"`, work as before, and now also in `FieldBCs(x="periodic")`.
 - `units.to_temperature` and `units.temperature_field`, which refuse a temperature without its unit (below).
 - A case file may be JSON: `Case.from_file`, `read_case_file` and `Case.to_file` take the format from the name, `.json` or YAML.
 - `Absorbing`: a field face that light waves leave through, `{type: absorbing}` in a file, for a case with the `maxwell` equations. A code refuses it unless its `Capabilities.field_bcs` name it. With Maxwell's equations a face at a constant potential is a perfect conductor.

@@ -179,7 +179,7 @@ def test_a_periodic_face_needs_a_periodic_partner_and_has_no_value():
     with pytest.raises(
         TypeError, match="Dirichlet, Neumann, Periodic, Axis or Absorbing"
     ):
-        FieldBCs(x="dirichlet")
+        FieldBCs(x=5.0)
     with pytest.raises(ValueError, match="needs a y"):
         FieldBCs(x=Dirichlet(), z=Dirichlet())
     with pytest.raises(ValueError, match="pair"):

@@ -1,14 +1,19 @@
-"""What markers do at the faces of the box: `ParticleBC` and `ParticleBCs`."""
+"""What markers do at the faces of the box.
+
+A face is `Kill`, `Reflect`, `Reinject`, or, as for the field, `Periodic` or `Axis`; `ParticleBCs`
+has one for each face. It keeps them as `ParticleBC`, which the codes compare with.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any
+from typing import Any, ClassVar
 
 from plasma_params._types import ConfigDict
+from plasma_params.base import Params
 from plasma_params.boundary.axes import AxisConditions
-from plasma_params.boundary.field import Axis
+from plasma_params.boundary.field import Absorbing, Axis, Periodic
 from plasma_params.boundary.values import AXES, SIDES
 
 
@@ -32,26 +37,55 @@ class ParticleBC(str, Enum):
         return self.value
 
 
+@dataclass(frozen=True)
+class ParticleCondition(Params):
+    """What happens to a marker at a face: the base of `Kill`, `Reflect` and `Reinject`."""
+
+    bc: ClassVar[ParticleBC]
+
+
+@dataclass(frozen=True)
+class Kill(ParticleCondition):
+    """The marker is removed, and counted as a hit of the wall."""
+
+    bc: ClassVar[ParticleBC] = ParticleBC.KILL
+
+
+@dataclass(frozen=True)
+class Reflect(ParticleCondition):
+    """The marker is mirrored back into the domain."""
+
+    bc: ClassVar[ParticleBC] = ParticleBC.REFLECT
+
+
+@dataclass(frozen=True)
+class Reinject(ParticleCondition):
+    """The marker is removed and a new one loaded in the domain."""
+
+    bc: ClassVar[ParticleBC] = ParticleBC.REINJECT
+
+
 @dataclass(frozen=True, repr=False)
 class ParticleBCs(AxisConditions):
-    """What markers do at each face, per axis one `ParticleBC` (or its name) or a pair.
+    """What markers do at each face, per axis one condition (or its name) or a pair.
 
     ::
 
-        ParticleBCs(x=(ParticleBC.REFLECT, "kill"), y=ParticleBC.PERIODIC)
+        ParticleBCs(x=(Reflect(), Kill()), y=Periodic())
 
     A face may be left unset (``None``): a species' conditions then name only the faces
     where it differs from the run's, and `over` fills in the rest::
 
-        ParticleBCs(x=(None, "reflect")).over(ParticleBCs.absorbing(1))  # x = (kill, reflect)
+        ParticleBCs(x=(None, Reflect())).over(ParticleBCs(x=Kill()))  # x = (kill, reflect)
 
     Parameters
     ----------
-    x : ParticleBC, str, None or pair
-        The condition along x, for both faces or a ``(lower, upper)`` pair.
-    y : ParticleBC, str, None or pair, optional
+    x : condition, str, None or pair
+        The condition along x, for both faces or a ``(lower, upper)`` pair: a `Kill`,
+        `Reflect`, `Reinject`, `Periodic` or `Axis`, or its name.
+    y : condition, str, None or pair, optional
         The condition along y.
-    z : ParticleBC, str, None or pair, optional
+    z : condition, str, None or pair, optional
         The condition along z, which needs one along y.
     """
 
@@ -60,6 +94,15 @@ class ParticleBCs(AxisConditions):
             return None
         if isinstance(condition, Axis):
             return ParticleBC.AXIS
+        if isinstance(condition, Periodic):
+            return ParticleBC.PERIODIC
+        if isinstance(condition, ParticleCondition):
+            return condition.bc
+        if isinstance(condition, Absorbing):
+            raise ValueError(
+                f"particle boundary at {axis}: Absorbing() is for light waves; a wall that "
+                "removes the markers is Kill()"
+            )
         try:
             return ParticleBC(condition)
         except ValueError as error:
@@ -273,6 +316,12 @@ class ParticleBCs(AxisConditions):
             "properties": {name: axis for name in ("x", "y", "z")},
             "additionalProperties": False,
         }
+
+    @classmethod
+    def box_schema(cls) -> ConfigDict:
+        """Return the schema of a case: per axis, or one name for every face."""
+        names = [bc.value for bc in ParticleBC if bc is not ParticleBC.AXIS]
+        return {"anyOf": [{"enum": names}, cls.json_schema()]}
 
     @classmethod
     def from_dict(cls, params: ConfigDict) -> ParticleBCs:
