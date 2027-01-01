@@ -215,6 +215,8 @@ def test_the_report_lists_every_criterion_with_a_status():
     )
     assert by_criterion["debye_length"].limit == 1.0
     assert "pass" in by_criterion["debye_length"].message
+    # the relation is the true one, also where the criterion holds
+    assert " <= " in by_criterion["debye_length"].message
     assert isinstance(by_criterion["debye_length"], ResolutionResult)
 
 

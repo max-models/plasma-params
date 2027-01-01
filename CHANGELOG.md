@@ -7,6 +7,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Case.summary` shows the cell, the time step and the simulated time in Debye lengths and plasma periods, with the largest cell and step that no criterion refuses (`CaseSummary.largest_dx`, `largest_dt`), and for each species the way in one step, the markers per cell and the least ones that pass. `summary.summarize_species` makes it for a code that has the species without a `Case`. A value that fails is printed with enough digits to differ from its limit, and the messages of criteria that hold say `<=`, where they said `>`.
+- The criterion `debye_markers` also holds for a species with a `weight` and a density, whose markers per cell follow (`scales.markers_per_cell`). It was skipped without `particles_per_cell`.
 - One boundary condition for every face of a case: `Case(..., field_bcs=Periodic(), particle_bcs=Periodic())`, in a file `particle_bcs: periodic`. The number of axes comes from the domain. `FieldBCs.for_box(value, ndim)` and `ParticleBCs.for_box(value, ndim)` do the same for a code.
 - `Kill`, `Reflect` and `Reinject`: the conditions of the markers as classes, next to `Periodic` and `Axis`, which hold for the field and the markers. `ParticleBCs(x=(Kill(), Reflect()))`; the names, `"kill"`, work as before, and now also in `FieldBCs(x="periodic")`.
 - `units.to_temperature` and `units.temperature_field`, which refuse a temperature without its unit (below).
