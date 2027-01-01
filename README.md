@@ -85,7 +85,15 @@ uv pip install plasma-params
 ``` python
 import astropy.units as u
 
-from plasma_params import Dirichlet, Domain, FieldBCs, Kill, ParticleBCs, Species, Timing
+from plasma_params import (
+    Dirichlet,
+    Domain,
+    FieldBCs,
+    Kill,
+    ParticleBCs,
+    Species,
+    Timing,
+)
 
 domain = Domain(ndim=1, upper_bound="2 cm")
 time = Timing(t_end="100 ns", num_steps=10000)  # dt = 10 ps
