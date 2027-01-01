@@ -7,6 +7,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A case file may be JSON: `Case.from_file`, `read_case_file` and `Case.to_file` take the format from the name, `.json` or YAML.
 - `Absorbing`: a field face that light waves leave through, `{type: absorbing}` in a file, for a case with the `maxwell` equations. A code refuses it unless its `Capabilities.field_bcs` name it. With Maxwell's equations a face at a constant potential is a perfect conductor.
 - `Case.equations`: `electrostatic` (the default), `darwin`, `maxwell` or `poisson`. A code without the equations of a case refuses it: `Capabilities.equations` has those that a code knows, only `electrostatic` unless it names others. They were in the settings of one code, which the others left out, so a Darwin run was read as an electrostatic one.
 - `Case.replace` and `Scan` can change `timing.dt`, `timing.t_end` or `timing.num_steps` alone: the third follows, as in `Case.from_file(path, changes)`. It was an error.
