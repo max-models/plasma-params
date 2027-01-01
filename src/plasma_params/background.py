@@ -333,8 +333,6 @@ class BackgroundGas(Params):
         ValueError
             If a key is unknown or a value is refused.
         """
-        if "_derived" in params:
-            raise ValueError("background: unknown parameter(s) ['_derived']")
         return super().from_dict(params)
 
     @classmethod

@@ -685,3 +685,15 @@ def test_an_absorbing_face_needs_the_maxwell_equations():
         "aware", equations=("maxwell",), field_bcs=("dirichlet", "absorbing")
     )
     aware.check(case)
+
+
+def test_a_missing_domain_is_named_before_what_depends_on_it():
+    with pytest.raises(ValueError, match="a case needs a domain"):
+        Case.from_dict({"field_bcs": "periodic", "particle_bcs": "periodic"})
+
+
+def test_the_known_parameters_are_those_of_a_file():
+    data = {"domain": {"ndim": 1, "upper_bound": 1.0}, "species": [{"particel": "e-"}]}
+    with pytest.raises(ValueError, match="unknown parameter.*'particel'") as error:
+        Case.from_dict(data)
+    assert "'particle'" in str(error.value) and "_derived" not in str(error.value)

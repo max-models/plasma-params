@@ -185,8 +185,23 @@ def _apply_changes(data: dict[str, Any], changes: Mapping[str, Any]) -> None:
     _leave_out_third(data, changes)
 
 
-def _in_file(path: str | Path, error: Exception) -> Exception:
-    """Return the error with the name of the file in front of its text."""
+def in_file(path: str | Path, error: Exception) -> Exception:
+    """Return an error about a case file with the name of the file in front of its text.
+
+    A code uses it for what it finds wrong itself in a file, after `read_case_file`.
+
+    Parameters
+    ----------
+    path : str or Path
+        The file.
+    error : Exception
+        The error, of a class that takes its message alone.
+
+    Returns
+    -------
+    Exception
+        One of the same class.
+    """
     message = error.args[0] if isinstance(error, KeyError) else error
     return type(error)(f"{path}: {message}")
 
@@ -252,7 +267,7 @@ def read_case_file(
     try:
         _apply_changes(data, changes or {})
     except (KeyError, TypeError, ValueError) as error:
-        raise _in_file(path, error) from error
+        raise in_file(path, error) from error
     return data
 
 
@@ -427,6 +442,8 @@ class Case(Params):
         With a `Normalization`, plain numbers in the mappings of the physical groups are in
         its units and are converted to SI here; groups given as objects are already SI.
         """
+        if self.domain is None:
+            raise ValueError("a case needs a domain")
         normalization = self.normalization
         if normalization is not None:
             if not isinstance(normalization, (dict, Normalization)):
@@ -449,8 +466,6 @@ class Case(Params):
                 self._set(name, cls.for_box(value, self.domain.ndim))
             else:
                 self._set(name, cls.from_value(value))
-        if self.domain is None:
-            raise ValueError("a case needs a domain")
         species = self.species
         if normalization is not None and isinstance(species, (list, tuple)):
             species = [
@@ -1451,4 +1466,4 @@ class Case(Params):
         try:
             return cls.from_dict(data)
         except (AttributeError, KeyError, TypeError, ValueError) as error:
-            raise _in_file(path, error) from error
+            raise in_file(path, error) from error
