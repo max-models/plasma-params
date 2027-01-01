@@ -1,5 +1,6 @@
 """A whole run: `Case`."""
 
+import json
 from dataclasses import dataclass
 
 import pytest
@@ -494,6 +495,30 @@ def test_a_case_writes_its_schema_version(tmp_path):
     assert data["schema_version"] == SCHEMA_VERSION
     assert list(data)[0] == "schema_version"
     assert Case.from_file(path) == case
+
+
+@pytest.mark.parametrize("indent", [None, 2, "\t"])
+def test_a_json_file_is_a_case_too(tmp_path, indent):
+    case = _case()
+    path = tmp_path / "case.json"
+    path.write_text(json.dumps(case.to_dict(), indent=indent))
+    assert Case.from_file(path) == case
+    changed = Case.from_file(path, {"nvel": 2})
+    assert changed == case.replace("nvel", 2)
+
+
+def test_a_case_is_written_as_json_by_its_name(tmp_path):
+    case = _case()
+    path = case.to_file(tmp_path / "case.json")
+    assert json.loads(path.read_text()) == case.to_dict()
+    assert Case.from_file(path) == case
+
+
+def test_a_malformed_json_file_is_named(tmp_path):
+    path = tmp_path / "case.json"
+    path.write_text('{"domain": {"ndim": 1},}')
+    with pytest.raises(ValueError, match=r"case\.json.*line 1"):
+        Case.from_file(path)
 
 
 def test_a_case_keeps_the_settings_of_each_code(tmp_path):

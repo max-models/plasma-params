@@ -190,6 +190,11 @@ def _in_file(path: str | Path, error: Exception) -> Exception:
     return type(error)(f"{path}: {message}")
 
 
+def _is_json(path: Path) -> bool:
+    """Return whether a case file is JSON, by its name; the others are YAML."""
+    return path.suffix.lower() == ".json"
+
+
 def read_case_file(
     path: str | Path, changes: Mapping[str, Any] | None = None
 ) -> dict[str, Any]:
@@ -201,7 +206,7 @@ def read_case_file(
     Parameters
     ----------
     path : str or Path
-        The YAML file.
+        The YAML file, or a JSON file if its name ends in ``.json``.
     changes : mapping of str to object, optional
         The other values, as in :meth:`Case.from_file`. Default: none.
 
@@ -215,7 +220,8 @@ def read_case_file(
     yaml.YAMLError
         If the file is not valid YAML; the message names the file, as those below.
     ValueError
-        If the file does not hold a mapping, or a path of a change is malformed.
+        If the file is not valid JSON or does not hold a mapping, or a path of a change is
+        malformed.
     KeyError
         If a change names an item that a list does not have.
     TypeError
@@ -228,14 +234,18 @@ def read_case_file(
     >>> data["timing"]
     {'dt': '0.4 ns', 'num_steps': 5}
     """
+    import json
+
     import yaml
 
     path = Path(path)
     try:
         with path.open(encoding="utf-8") as file:
-            data = yaml.safe_load(file)
+            data = json.load(file) if _is_json(path) else yaml.safe_load(file)
     except yaml.YAMLError as error:
         raise yaml.YAMLError(f"{path}: {error}") from error
+    except json.JSONDecodeError as error:
+        raise ValueError(f"{path}: {error}") from error
     if not isinstance(data, dict):
         raise ValueError(f"{path}: a case file holds a mapping, got {data!r}")
     try:
@@ -1325,9 +1335,9 @@ class Case(Params):
     def to_file(
         self, path: str | Path, provenance: Mapping[str, Any] | None = None
     ) -> Path:
-        """Write the case to the YAML file ``path`` and return it.
+        """Write the case to the file ``path`` and return it.
 
-        The file starts with :data:`plasma_params.schema.YAML_SCHEMA_HEADER`, pointing
+        It is JSON if its name ends in ``.json``, else YAML. A YAML file starts with :data:`plasma_params.schema.YAML_SCHEMA_HEADER`, pointing
         at the published schema, and starts its data with ``schema_version``.
 
         Parameters
@@ -1350,14 +1360,17 @@ class Case(Params):
         ValueError
             If the provenance is invalid; no file is written then.
         """
+        import json
         import os
 
         import yaml
 
         path = Path(path)
-        text = (
-            f"{YAML_SCHEMA_HEADER}\n{yaml.safe_dump(self.to_dict(), sort_keys=False)}"
-        )
+        if _is_json(path):
+            text = json.dumps(self.to_dict(), indent=2, ensure_ascii=False) + "\n"
+        else:
+            data = yaml.safe_dump(self.to_dict(), sort_keys=False)
+            text = f"{YAML_SCHEMA_HEADER}\n{data}"
         checked = None if provenance is None else _check_provenance(provenance)
         provenance_path = (
             None if checked is None else path.with_name(f"{path.stem}.provenance.yaml")
@@ -1390,7 +1403,7 @@ class Case(Params):
     def from_file(
         cls, path: str | Path, changes: Mapping[str, Any] | None = None
     ) -> Case:
-        """Read a case from the YAML file ``path`` (see :meth:`to_file`).
+        """Read a case from the YAML or JSON file ``path`` (see :meth:`to_file`).
 
         Parameters
         ----------
