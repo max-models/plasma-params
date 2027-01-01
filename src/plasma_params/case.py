@@ -897,6 +897,11 @@ class Case(Params):
                     s.loading.check(s.name, self.domain.ndim, self.nvel)
                 except ValueError as error:
                     problems.append(str(error))
+                if s.loading.region is not None:
+                    try:
+                        self.domain.check_region(s.loading.region)
+                    except ValueError as error:
+                        problems.append(f"species {s.name!r}: {error}")
         if self.external_field is not None:
             problems += self.external_field.problems(axes)
         names = [gas.name for gas in self.backgrounds]

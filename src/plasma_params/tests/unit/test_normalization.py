@@ -81,6 +81,12 @@ def _assert_same_si(actual: Case, expected: Case) -> None:
             want.loading.jitter, rel=1e-12, abs=0.0
         )
         assert got.loading.velocity_bases == want.loading.velocity_bases
+        assert (got.loading.region is None) == (want.loading.region is None)
+        if want.loading.region is not None:
+            for side in ("lower_bound", "upper_bound"):
+                assert getattr(got.loading.region, side) == _cols(
+                    getattr(want.loading.region, side)
+                )
         assert isinstance(got.loading.distribution, type(want.loading.distribution))
     if expected.random is not None:
         assert actual.random.seed == expected.random.seed

@@ -7116,6 +7116,78 @@
                       ]
                     },
                     "default": []
+                  },
+                  "region": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "title": "LoadingRegion",
+                        "properties": {
+                          "lower_bound": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "x-unit": "m",
+                            "default": null
+                          },
+                          "upper_bound": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "x-unit": "m",
+                            "default": null
+                          }
+                        },
+                        "additionalProperties": false,
+                        "description": "A box [m] in which markers are loaded or injected, from ``lower_bound`` to ``upper_bound``."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
                   }
                 },
                 "additionalProperties": false,
@@ -8115,6 +8187,9 @@
                       "temperature_perturbations": {
                         "type": "array",
                         "maxItems": 0
+                      },
+                      "region": {
+                        "type": "null"
                       }
                     },
                     "additionalProperties": false,
@@ -8567,6 +8642,9 @@
                       "temperature_perturbations": {
                         "type": "array",
                         "maxItems": 0
+                      },
+                      "region": {
+                        "type": "null"
                       }
                     },
                     "additionalProperties": false,

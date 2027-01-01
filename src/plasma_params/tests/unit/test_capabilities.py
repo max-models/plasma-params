@@ -11,6 +11,7 @@ from plasma_params import (
     FaceProfile,
     FieldBCs,
     InitialLoading,
+    LoadingRegion,
     Neumann,
     ParticleBCs,
     Periodic,
@@ -96,6 +97,7 @@ def test_species_features():
         perturbations=[DensityPerturbation(amplitude=0.1)],
         temperature_perturbations=[TemperaturePerturbation(amplitude=0.1)],
         jitter=0.01,
+        region=LoadingRegion(0.0, 0.01),
     )
     species = [
         Species("e-", loading=loading),
@@ -107,6 +109,7 @@ def test_species_features():
         perturbations=False,
         temperature_perturbations=False,
         jitter=False,
+        loading_region=False,
         custom_species=False,
     )
     assert code.problems(_case(species=species)) == [
@@ -114,6 +117,7 @@ def test_species_features():
         "species 'e-': density perturbations",
         "species 'e-': temperature perturbations",
         "species 'e-': jitter",
+        "species 'e-': a loading region",
         "species 'dust': a custom species (no particle)",
     ]
 

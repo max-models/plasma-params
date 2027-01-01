@@ -9,6 +9,7 @@
         perturbations=[DensityPerturbation(amplitude=0.01, mode=1)],
         temperature_perturbations=[TemperaturePerturbation(amplitude=0.5)],
     )
+    InitialLoading(region=LoadingRegion(["4 mm", "0 mm"], ["6 mm", "15 mm"]))
     InitialLoading(distribution=Kappa(kappa=5.0, temperatures=["2 eV"]))
 
 The velocity shape is ``distribution`` (`Maxwellian` by default, which reads the legacy
@@ -178,6 +179,121 @@ _PERTURBATIONS: dict[str, type[CosinePerturbation]] = {
 
 
 @dataclass(frozen=True)
+class LoadingRegion(Params):
+    """A box [m] in which markers are loaded or injected, from ``lower_bound`` to ``upper_bound``.
+
+    Parameters
+    ----------
+    lower_bound : float, quantity or sequence, optional
+        The lower corner [m], one value per axis; a scalar applies to every axis once
+        the number of axes is known (:meth:`bounds`).
+    upper_bound : float, quantity or sequence, optional
+        The upper corner [m], in the same form. Give both bounds, or neither for the
+        whole domain.
+    """
+
+    lower_bound: Any = unit_field("m", None)
+    upper_bound: Any = unit_field("m", None)
+
+    def normalize(self) -> None:
+        """Store the bounds as tuples of floats."""
+        if (self.lower_bound is None) != (self.upper_bound is None):
+            raise ValueError("a loading region needs both lower_bound and upper_bound")
+        for name in ("lower_bound", "upper_bound"):
+            value = getattr(self, name)
+            if value is not None and not isinstance(value, tuple):
+                self._set(
+                    name, tuple(value) if isinstance(value, list) else (float(value),)
+                )
+            elif value is not None:
+                self._set(name, tuple(float(v) for v in value))
+
+    def validate(self) -> None:
+        """Check that the box is not empty."""
+        if self.lower_bound is None:
+            return
+        if len(self.lower_bound) != len(self.upper_bound):
+            raise ValueError("lower_bound and upper_bound need as many values")
+        if any(
+            hi < lo for lo, hi in zip(self.lower_bound, self.upper_bound, strict=True)
+        ):
+            raise ValueError(
+                f"upper_bound {self.upper_bound} must not be below lower_bound "
+                f"{self.lower_bound}"
+            )
+
+    @property
+    def is_whole_domain(self) -> bool:
+        """Return whether no box is given: the markers fill the whole domain."""
+        return self.lower_bound is None
+
+    def bounds(
+        self,
+        ndim: int,
+        domain_lower: Any = None,
+        domain_upper: Any = None,
+    ) -> tuple[tuple[float, ...], tuple[float, ...]]:
+        """Return the lower and upper corner [m] with one value per axis.
+
+        A scalar bound or a one-value region applies to every axis. A region with no
+        bounds fills the whole domain.
+
+        Parameters
+        ----------
+        ndim : int
+            The number of axes.
+        domain_lower : float, quantity or sequence, optional
+            The lower corner of the domain [m], required for a region with no bounds.
+        domain_upper : float, quantity or sequence, optional
+            The upper corner of the domain [m], required for a region with no bounds.
+
+        Returns
+        -------
+        tuple of tuple of float
+            The lower and the upper corner.
+
+        Raises
+        ------
+        ValueError
+            If the domain's corners are needed and missing, or a bound does not have
+            `ndim` values.
+        """
+        from plasma_params.domain import per_axis
+
+        if self.is_whole_domain:
+            if domain_lower is None or domain_upper is None:
+                raise ValueError(
+                    "a whole-domain loading needs the domain's lower and upper bounds"
+                )
+            return (
+                tuple(
+                    float(to_unit(value, "m", "domain_lower"))
+                    for value in per_axis(domain_lower, ndim, "domain_lower")
+                ),
+                tuple(
+                    float(to_unit(value, "m", "domain_upper"))
+                    for value in per_axis(domain_upper, ndim, "domain_upper")
+                ),
+            )
+        assert self.lower_bound is not None and self.upper_bound is not None
+        lower = self.lower_bound[0] if len(self.lower_bound) == 1 else self.lower_bound
+        upper = self.upper_bound[0] if len(self.upper_bound) == 1 else self.upper_bound
+        return (
+            tuple(float(v) for v in per_axis(lower, ndim, "lower_bound")),
+            tuple(float(v) for v in per_axis(upper, ndim, "upper_bound")),
+        )
+
+    def to_dict(self) -> ConfigDict:
+        """Return the bounds in metres, or ``{}`` for the whole domain."""
+        if self.lower_bound is None:
+            return {}
+        return {
+            "lower_bound": with_unit(self.lower_bound, "m"),
+            "upper_bound": with_unit(self.upper_bound, "m"),
+        }
+
+
+@dataclass(frozen=True)
 class InitialLoading(Params):
     """How the markers of a species are placed at the start.
 
@@ -209,6 +325,10 @@ class InitialLoading(Params):
     temperature_perturbations : sequence of TemperaturePerturbation or dict, optional
         Cosines that modulate the temperature of a Maxwellian, combined like
         `perturbations`.
+    region : LoadingRegion or dict, optional
+        The box in which the markers are placed, such as a layer or a slab; by default the
+        whole domain. The ``number_density`` of the species is that in the box, outside it
+        there are no markers, and the perturbations and the jitter are relative to the box.
     """
 
     drift: tuple[float, ...] = ()
@@ -219,6 +339,7 @@ class InitialLoading(Params):
     jitter: float = 0.0
     distribution: Distribution = field(default_factory=Maxwellian)
     temperature_perturbations: tuple[TemperaturePerturbation, ...] = ()
+    region: LoadingRegion | None = None
 
     def normalize(self) -> None:
         """Convert the units, read the distribution and convert the perturbations."""
@@ -283,6 +404,9 @@ class InitialLoading(Params):
                 name, tuple(p if isinstance(p, kind) else kind(**p) for p in given)
             )
         self._set("jitter", float(self.jitter))
+        region = LoadingRegion.from_value(self.region)
+        whole = region is None or region.is_whole_domain
+        self._set("region", None if whole else region)
 
     def validate(self) -> None:
         """Check the values."""
@@ -304,6 +428,16 @@ class InitialLoading(Params):
             raise ValueError(
                 "temperature_perturbations need a Maxwellian distribution, got "
                 f"{type(self.distribution).__name__}"
+            )
+        if self.region is not None and any(
+            not (math.isfinite(lo) and math.isfinite(hi) and lo < hi)
+            for lo, hi in zip(
+                self.region.lower_bound, self.region.upper_bound, strict=True
+            )
+        ):
+            raise ValueError(
+                "the region of a loading needs finite bounds a distance apart, got "
+                f"{self.region.lower_bound} to {self.region.upper_bound} m"
             )
 
     @classmethod
@@ -498,119 +632,6 @@ class InitialLoading(Params):
             ]
         if self.jitter:
             params["jitter"] = self.jitter
+        if self.region is not None:
+            params["region"] = self.region.to_dict()
         return params
-
-
-@dataclass(frozen=True)
-class LoadingRegion(Params):
-    """A box [m] in which markers are loaded or injected, from ``lower_bound`` to ``upper_bound``.
-
-    Parameters
-    ----------
-    lower_bound : float, quantity or sequence, optional
-        The lower corner [m], one value per axis; a scalar applies to every axis once
-        the number of axes is known (:meth:`bounds`).
-    upper_bound : float, quantity or sequence, optional
-        The upper corner [m], in the same form. Give both bounds, or neither for the
-        whole domain.
-    """
-
-    lower_bound: Any = unit_field("m", None)
-    upper_bound: Any = unit_field("m", None)
-
-    def normalize(self) -> None:
-        """Store the bounds as tuples of floats."""
-        if (self.lower_bound is None) != (self.upper_bound is None):
-            raise ValueError("a loading region needs both lower_bound and upper_bound")
-        for name in ("lower_bound", "upper_bound"):
-            value = getattr(self, name)
-            if value is not None and not isinstance(value, tuple):
-                self._set(
-                    name, tuple(value) if isinstance(value, list) else (float(value),)
-                )
-            elif value is not None:
-                self._set(name, tuple(float(v) for v in value))
-
-    def validate(self) -> None:
-        """Check that the box is not empty."""
-        if self.lower_bound is None:
-            return
-        if len(self.lower_bound) != len(self.upper_bound):
-            raise ValueError("lower_bound and upper_bound need as many values")
-        if any(
-            hi < lo for lo, hi in zip(self.lower_bound, self.upper_bound, strict=True)
-        ):
-            raise ValueError(
-                f"upper_bound {self.upper_bound} must not be below lower_bound "
-                f"{self.lower_bound}"
-            )
-
-    @property
-    def is_whole_domain(self) -> bool:
-        """Return whether no box is given: the markers fill the whole domain."""
-        return self.lower_bound is None
-
-    def bounds(
-        self,
-        ndim: int,
-        domain_lower: Any = None,
-        domain_upper: Any = None,
-    ) -> tuple[tuple[float, ...], tuple[float, ...]]:
-        """Return the lower and upper corner [m] with one value per axis.
-
-        A scalar bound or a one-value region applies to every axis. A region with no
-        bounds fills the whole domain.
-
-        Parameters
-        ----------
-        ndim : int
-            The number of axes.
-        domain_lower : float, quantity or sequence, optional
-            The lower corner of the domain [m], required for a region with no bounds.
-        domain_upper : float, quantity or sequence, optional
-            The upper corner of the domain [m], required for a region with no bounds.
-
-        Returns
-        -------
-        tuple of tuple of float
-            The lower and the upper corner.
-
-        Raises
-        ------
-        ValueError
-            If the domain's corners are needed and missing, or a bound does not have
-            `ndim` values.
-        """
-        from plasma_params.domain import per_axis
-
-        if self.is_whole_domain:
-            if domain_lower is None or domain_upper is None:
-                raise ValueError(
-                    "a whole-domain loading needs the domain's lower and upper bounds"
-                )
-            return (
-                tuple(
-                    float(to_unit(value, "m", "domain_lower"))
-                    for value in per_axis(domain_lower, ndim, "domain_lower")
-                ),
-                tuple(
-                    float(to_unit(value, "m", "domain_upper"))
-                    for value in per_axis(domain_upper, ndim, "domain_upper")
-                ),
-            )
-        assert self.lower_bound is not None and self.upper_bound is not None
-        lower = self.lower_bound[0] if len(self.lower_bound) == 1 else self.lower_bound
-        upper = self.upper_bound[0] if len(self.upper_bound) == 1 else self.upper_bound
-        return (
-            tuple(float(v) for v in per_axis(lower, ndim, "lower_bound")),
-            tuple(float(v) for v in per_axis(upper, ndim, "upper_bound")),
-        )
-
-    def to_dict(self) -> ConfigDict:
-        """Return the bounds in metres, or ``{}`` for the whole domain."""
-        if self.lower_bound is None:
-            return {}
-        return {
-            "lower_bound": with_unit(self.lower_bound, "m"),
-            "upper_bound": with_unit(self.upper_bound, "m"),
-        }

@@ -122,7 +122,22 @@ temperature_perturbations = st.builds(
 
 
 @st.composite
-def loadings(draw, ndim=3):
+def loading_regions(draw, lower, upper):
+    """Return a region with a thickness along every axis of the box from lower to upper."""
+    parts = [
+        (draw(st.floats(0.0, 0.4)), draw(st.floats(0.6, 1.0)))
+        for _ in range(len(lower))
+    ]
+    box = list(zip(lower, upper, parts, strict=True))
+    return LoadingRegion(
+        lower_bound=[lo + a * (hi - lo) for lo, hi, (a, _) in box],
+        upper_bound=[lo + b * (hi - lo) for lo, hi, (_, b) in box],
+    )
+
+
+@st.composite
+def loadings(draw, ndim=3, box=None):
+    lower, upper = box or ((0.0,) * ndim, (1.0,) * ndim)
     quiet = draw(st.booleans())
     return InitialLoading(
         drift=draw(st.lists(st.floats(-1e8, 1e8), max_size=3)),
@@ -147,6 +162,7 @@ def loadings(draw, ndim=3):
             )
         ),
         jitter=draw(st.one_of(st.just(0.0), st.floats(0.0, 0.5))),
+        region=draw(st.one_of(st.none(), loading_regions(lower, upper))),
     )
 
 
@@ -164,13 +180,13 @@ def own_particle_bcs(draw):
 
 
 @st.composite
-def species(draw, ndim=3, name=None, own_bcs=True):
+def species(draw, ndim=3, name=None, own_bcs=True, box=None):
     common = {
         "number_density": draw(NONNEGATIVE),
         "temperature": draw(st.one_of(st.just(0.0), TEMPERATURES)),
         "weight": draw(st.one_of(st.none(), POSITIVE)),
         "particles_per_cell": draw(st.one_of(st.none(), st.integers(1, 10**6))),
-        "loading": draw(st.one_of(st.none(), loadings(ndim))),
+        "loading": draw(st.one_of(st.none(), loadings(ndim, box))),
         "particle_bcs": draw(st.one_of(st.none(), own_particle_bcs()))
         if own_bcs
         else None,
@@ -482,7 +498,17 @@ def cases(draw):
         electrodes=powered,
         sources=[draw(sources(domain, name, periodic)) for name in names[:2]],
         timing=draw(st.one_of(st.none(), timings())),
-        species=[draw(species(domain.ndim, name, own_bcs=False)) for name in names],
+        species=[
+            draw(
+                species(
+                    domain.ndim,
+                    name,
+                    own_bcs=False,
+                    box=(domain.lower_bound, domain.upper_bound),
+                )
+            )
+            for name in names
+        ],
         field_bcs=draw(st.one_of(st.none(), st.just(field_bcs))),
         particle_bcs=draw(st.one_of(st.none(), st.just(particle_bcs))),
         external_field=draw(st.one_of(st.none(), external_fields)),

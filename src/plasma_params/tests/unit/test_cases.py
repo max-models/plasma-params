@@ -107,6 +107,9 @@ def test_the_diocotron_case_has_the_grounded_walls_and_periodic_y():
     assert case.particle_bcs.pair("x") == ("kill", "kill")
     assert case.particle_bcs.pair("y") == ("periodic", "periodic")
     assert case.check_resolution() == []
+    assert case.external_field.magnetic.z == 0.1
+    region = case.species_named("electrons").loading.region
+    assert (region.lower_bound[0], region.upper_bound[0]) == (4e-3, 6e-3)
 
 
 def test_the_turner_case_drives_the_electrode_with_an_rf_waveform():

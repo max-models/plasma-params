@@ -4,10 +4,13 @@ import astropy.units as u
 import pytest
 
 from plasma_params import (
+    Case,
     DensityPerturbation,
+    Domain,
     InitialLoading,
     Kappa,
     LoadingRegion,
+    Species,
     TemperaturePerturbation,
 )
 from plasma_params.constants import ELECTRON_VOLT
@@ -54,6 +57,7 @@ def test_loading_with_units():
         ({"temperatures": [-1.0]}, "temperatures must be finite"),
         ({"velocity_bases": [2]}, "need a quiet start"),
         ({"jitter": -1.0}, "jitter must be finite"),
+        ({"region": LoadingRegion([0.0, 1.0], [1.0, 1.0])}, "a distance apart"),
     ],
 )
 def test_invalid_loadings(kwargs, match):
@@ -189,3 +193,17 @@ def test_a_loading_region_expands_its_bounds_per_axis():
     assert LoadingRegion([0.5], [2.0]).bounds(2) == ((0.5, 0.5), (2.0, 2.0))
     with pytest.raises(ValueError, match="needs 2 values"):
         LoadingRegion([0.0, 0.0, 0.0], [1.0, 1.0, 1.0]).bounds(2)
+
+
+def test_a_loading_has_a_region_of_the_domain():
+    loading = InitialLoading(
+        region={"lower_bound": ["4 mm", 0.0], "upper_bound": ["6 mm", 0.1]}
+    )
+    assert loading.region == LoadingRegion([4e-3, 0.0], [6e-3, 0.1])
+    assert_roundtrip(loading)
+    # a region without bounds is the whole domain, as none is
+    assert InitialLoading(region=LoadingRegion()) == InitialLoading()
+    layer = Species("e-", number_density=1e15, temperature=0.0, loading=loading)
+    Case(domain=Domain(ndim=2, upper_bound=[1e-2, 0.1]), species=[layer])
+    with pytest.raises(ValueError, match="species 'e-': the region .* leaves"):
+        Case(domain=Domain(ndim=2, upper_bound=[5e-3, 0.1]), species=[layer])
