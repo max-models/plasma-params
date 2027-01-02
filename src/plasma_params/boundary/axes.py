@@ -163,27 +163,6 @@ class AxisConditions(Params):
         return dataclasses.replace(self, **{dir: tuple(faces)})
 
     @classmethod
-    def uniform(cls, ndim: int, lower: Any, upper: Any = None) -> Any:
-        """Return ``lower`` on every lower face and ``upper`` (default: ``lower``).
-
-        Parameters
-        ----------
-        ndim : int
-            The number of axes.
-        lower : object
-            The condition of every lower face.
-        upper : object, optional
-            The condition of every upper face; by default `lower`.
-
-        Returns
-        -------
-        AxisConditions
-            The conditions, of the class it is called on.
-        """
-        upper = lower if upper is None else upper
-        return cls(*[(lower, upper)] * ndim)
-
-    @classmethod
     def for_box(cls, value: Any, ndim: int) -> Any:
         """Return the conditions of a box with `ndim` axes, from whatever a user gives.
 

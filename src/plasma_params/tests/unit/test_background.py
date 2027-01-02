@@ -471,6 +471,9 @@ def test_a_bad_normalization_is_reported_once_with_backgrounds():
 
 
 def test_periodic_boundaries_and_gases_go_together():
-    bcs = {"field_bcs": FieldBCs(x=Periodic()), "particle_bcs": ParticleBCs.periodic(1)}
+    bcs = {
+        "field_bcs": FieldBCs(x=Periodic()),
+        "particle_bcs": ParticleBCs(x=Periodic()),
+    }
     case = _case(BASE, **bcs)
     assert case.backgrounds[0].density_on(case.domain, case.field_bcs).shape == (5,)

@@ -56,6 +56,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `FieldBCs.periodic(ndim)`, `FieldBCs.grounded(ndim)`, `ParticleBCs.periodic(ndim)`, `ParticleBCs.absorbing(ndim)` and `uniform` of both are removed. Give a case the one condition, `field_bcs=Dirichlet(0.0), particle_bcs=Kill()`; elsewhere name the axes, `FieldBCs(x=Periodic(), y=Periodic())`, or use `for_box(condition, ndim)`.
 - A function given as a value (`Dirichlet(f)`, `MagneticField(z=f)`) is a plain `def f(x, y, z)`: its parameters are those of `x`, `y`, `z` and `t` that it needs, in any order, and annotations are optional. It had to be `def f(x: float, y: float, z: float, t: float) -> float`. Lambdas are still refused, as their source cannot be written to a file.
 - A temperature given as a bare number above 1e-9 J is refused: `temperature=3` was 3 J (2e19 eV) where 3 eV was meant. Write `"3 eV"` or `3 * u.eV`; a number of joules such as `4.8e-19` is taken as before, and so are the plain numbers of a case with a `normalization`.
 - The library cases ask for the product `density`, the name that a run's dataset has for it, instead of `number_density`. `Species.number_density` keeps its name.

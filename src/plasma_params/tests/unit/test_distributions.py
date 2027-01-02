@@ -10,10 +10,12 @@ import pytest
 from plasma_params import (
     Beam,
     Case,
+    Dirichlet,
     Domain,
     FieldBCs,
     InitialLoading,
     Kappa,
+    Kill,
     LossCone,
     Maxwellian,
     ParticleBCs,
@@ -355,8 +357,8 @@ def test_distributions_round_trip_through_dict_yaml_and_schema(tmp_path):
                 ),
             )
         ],
-        field_bcs=FieldBCs.grounded(2),
-        particle_bcs=ParticleBCs.absorbing(2),
+        field_bcs=FieldBCs(x=Dirichlet(0.0), y=Dirichlet(0.0)),
+        particle_bcs=ParticleBCs(x=Kill(), y=Kill()),
     )
     path = tmp_path / "case.yaml"
     case.to_file(path)

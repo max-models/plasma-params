@@ -18,6 +18,7 @@ from plasma_params import (
     FieldBCs,
     InitialLoading,
     Kappa,
+    Kill,
     LoadingRegion,
     LossCone,
     Maxwellian,
@@ -511,11 +512,11 @@ def test_the_loading_fits_the_velocity_components():
 
 
 def test_a_periodic_face_is_a_problem():
-    walls = ParticleBCs.absorbing(1)
+    walls = ParticleBCs(x=Kill())
     text = r"sources\.0: surface source of 'e': face x/min is periodic"
     for bcs in (
         {"field_bcs": FieldBCs(x=Periodic())},
-        {"particle_bcs": ParticleBCs.periodic(1)},
+        {"particle_bcs": ParticleBCs(x=Periodic())},
         {"particle_bcs": ParticleBCs((ParticleBC.PERIODIC, ParticleBC.KILL))},
     ):
         with pytest.raises(ValueError, match=text):

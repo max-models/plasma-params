@@ -12,6 +12,7 @@ from plasma_params import (
     Dirichlet,
     Domain,
     FieldBCs,
+    Kill,
     ParticleBCs,
     Periodic,
     Species,
@@ -303,8 +304,8 @@ def test_the_summary_of_a_cylindrical_case_uses_its_radial_axis():
             coordinates="cylindrical",
         ),
         species=[species],
-        field_bcs=FieldBCs.grounded(2),
-        particle_bcs=ParticleBCs.absorbing(2),
+        field_bcs=FieldBCs(x=Dirichlet(0.0), y=Dirichlet(0.0)),
+        particle_bcs=ParticleBCs(x=Kill(), y=Kill()),
     )
     with pytest.raises(ValueError, match="needs radial_axis"):
         bare.summary(dx=1e-4, dt=1e-12)

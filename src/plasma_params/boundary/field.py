@@ -420,38 +420,6 @@ class FieldBCs(AxisConditions):
                 return AXES.index(axis)
         return None
 
-    @classmethod
-    def grounded(cls, ndim: int) -> FieldBCs:
-        """Return 0 V on every face.
-
-        Parameters
-        ----------
-        ndim : int
-            The number of axes.
-
-        Returns
-        -------
-        FieldBCs
-            The conditions.
-        """
-        return cls.uniform(ndim, Dirichlet(0.0))
-
-    @classmethod
-    def periodic(cls, ndim: int) -> FieldBCs:
-        """Return periodic conditions on every axis.
-
-        Parameters
-        ----------
-        ndim : int
-            The number of axes.
-
-        Returns
-        -------
-        FieldBCs
-            The conditions.
-        """
-        return cls.uniform(ndim, Periodic())
-
     @property
     def is_time_dependent(self) -> bool:
         """Return whether any face changes in time."""
